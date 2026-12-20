@@ -1,0 +1,831 @@
+// Draws one Field: towers, creatures, projectiles, health bars and effects,
+// interpolated between the host's snapshots.
+import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Color, ShapeGeometry, Shape, Vector2, InstancedMesh, MeshBasicMaterial, Mesh, PlaneGeometry, RingGeometry, CircleGeometry, Quaternion, AnimationMixer, LoopOnce, IcosahedronGeometry, Box3, BufferGeometry, Float32BufferAttribute } from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { TOWERS, UNITS } from "../rules/config.js";
+import { spec, clips as modelClips, prop } from "../models/models.js";
+import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
+import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel } from "./looks.js";
+export const unitIcon = r => r.unit || (r.model === "skeleton" ? "wk" : "w" + r.model[0]);
+const TOWER_BASE_GEOMETRY = new RoundedBoxGeometry(0.9, 0.16, 0.9, 2, 0.06);
+const SHOT_GEOMETRY = new OctahedronGeometry(0.07);
+const SHOT_MATERIAL = new MeshStandardMaterial({
+  color: 16762941,
+  emissive: 7030016,
+  roughness: 0.4,
+  metalness: 0.4
+});
+export const ArenaView = class {
+  constructor(e) {
+    this.world = e, this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
+      color: 9211801,
+      roughness: 0.9
+    });
+    e.actorView = this;
+    this.towerVersion = 0;
+    this.visualVersion = 0;
+    this.frameMatrix = new Matrix4();
+    this.framePosition = new Vector3();
+    this.frameScale = new Vector3();
+    this.frameColor = new Color();
+    this.frameOffset = new Vector3();
+    this.root.name = "arena-actors";
+    let t = new ShapeGeometry(new Shape([new Vector2(-0.16, -0.08), new Vector2(0, 0.1), new Vector2(0.16, -0.08), new Vector2(0.16, -0.16), new Vector2(0, -0.02), new Vector2(-0.16, -0.16)]));
+    t.rotateX(-Math.PI / 2), this.route = new InstancedMesh(t, new MeshBasicMaterial({
+      color: 16774358,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false
+    }), 121), this.route.count = 0, this.route.renderOrder = 2, this.root.add(this.route), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+      color: 4521830,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false
+    })), this.ghostTile.position.y = 0.09, this.ring = new Mesh(new RingGeometry(0.96, 1, 64).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false
+    })), this.ring.position.y = 0.1, this.disc = new Mesh(new CircleGeometry(1, 64).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+      color: 16777215,
+      transparent: true,
+      opacity: 0.12,
+      depthWrite: false
+    })), this.disc.position.y = 0.095, this.ghost.add(this.ghostTile, this.ring, this.disc), this.ghost.visible = false, this.root.add(this.ghost), this.ghostModel = null;
+    let n = new PlaneGeometry(1, 1);
+    this.barBg = new InstancedMesh(n, new MeshBasicMaterial({
+      color: 1710618,
+      depthTest: false,
+      transparent: true,
+      opacity: 0.8
+    }), 200), this.barFg = new InstancedMesh(n, new MeshBasicMaterial({
+      color: 16777215,
+      depthTest: false,
+      transparent: true
+    }), 200), this.barBg.renderOrder = 10, this.barFg.renderOrder = 11;
+    for (let i = 0; i < 200; i++) this.barFg.setColorAt(i, new Color(6217822));
+    this.barBg.frustumCulled = false, this.barFg.frustumCulled = false, this.root.add(this.barBg, this.barFg), this.fx = [];
+    this.contactShadows = new InstancedMesh(new CircleGeometry(.38, 12).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+      color: 0x152211,
+      transparent: true,
+      opacity: .2,
+      depthWrite: false,
+      clippingPlanes: e.creaturePortalPlanes
+    }), 200);
+    this.contactShadows.count = 0;
+    this.contactShadows.frustumCulled = false;
+    this.contactRotation = new Quaternion();
+    this.root.add(this.contactShadows);
+  }
+  setColor(e) {
+    this.color = e, this.plinthMat.color.set(e).lerp(new Color(10132134), 0.45);
+  }
+  syncTowers(e) {
+    this.towerVersion++;
+    this.visualVersion++;
+    this.world.shadowDirty = this.world.portalMaterialsDirty = true;
+    let t = new Set();
+    for (let n of e) {
+      let i = n.c + "," + n.r;
+      t.add(i);
+      let s = this.towers.get(i);
+      s && s.type !== n.type && (this.root.remove(s.obj), s = null), s || (s = this.makeTower(n), this.towers.set(i, s), s.pop = 0), s.lvl !== n.lvl && this.setLevel(s, n.lvl);
+    }
+    for (let [n, i] of this.towers) t.has(n) || (this.root.remove(i.obj), this.towers.delete(n), this.puff(i.obj.position, 14272416, 10));
+  }
+  makeTower(e) {
+    let t = new Group();
+    t.position.set(colX(e.c), 0.07, rowZ(e.r));
+    let n = new Mesh(TOWER_BASE_GEOMETRY, this.plinthMat);
+    n.position.y = 0.08, n.castShadow = true, n.receiveShadow = true, t.add(n);
+    let i = towerModel(e.type);
+    i.position.y = 0.16, t.add(i);
+    let s = new Group();
+    t.add(s), this.root.add(t);
+    let a = {
+        obj: t,
+        model: i,
+        pips: s,
+        type: e.type,
+        lvl: -1,
+        kick: 0,
+        mixer: null,
+        fire: null,
+        c: e.c,
+        r: e.r,
+        pulse: 0,
+        aimObj: towerAimPivot(e.type, i),
+        yaw: 0,
+        aim: 0,
+        lock: null,
+        seek: 0,
+        snap: 0
+      },
+      o = towerClips(e.type);
+    if (["drum", "totem", "mine"].includes(e.type)) this.towerEffect(e);
+    return o.length && (a.mixer = new AnimationMixer(i), a.fire = a.mixer.clipAction(o[0]), a.fire.setLoop(LoopOnce, 1), a.fire.clampWhenFinished = false), this.setLevel(a, e.lvl), a;
+  }
+  setLevel(e, t) {
+    e.lvl >= 0 && t > e.lvl && this.puff(e.obj.position, 16766814, 14), e.lvl = t, e.model.scale.setScalar(1 + t * 0.09), e.pips.clear();
+    for (let n = 0; n < t; n++) {
+      let i = new Mesh(SHOT_GEOMETRY, SHOT_MATERIAL);
+      i.position.set(-0.32 + n * 0.16, 0.2, 0.4), e.pips.add(i);
+    }
+  }
+  fired(e, t, aim) {
+    let n = this.towers.get(e + "," + t);
+    n && (n.kick = 1, n.fire && (n.fire.reset(), n.fire.play()), n.aimObj && this.aimAt(n, aim));
+  }
+  aimAt(tower, aim) {
+    tower.snap = 0.18;
+    if (aim === undefined) {
+      tower.seek = 0;
+      return;
+    }
+    tower.aim = aim;
+    let best = 0.35,
+      x = tower.obj.position.x,
+      z = tower.obj.position.z;
+    for (const [id, creep] of this.creeps) {
+      if (creep.dying) continue;
+      const off = Math.abs(angleDelta(aim, Math.atan2(creep.obj.position.x - x, creep.obj.position.z - z)));
+      if (off < best) best = off, tower.lock = id;
+    }
+  }
+  turnTower(tower, dt) {
+    if ((tower.seek -= dt) <= 0) {
+      tower.seek = 0.15;
+      const stats = TOWERS[tower.type].lv[Math.max(0, tower.lvl)],
+        x = tower.obj.position.x,
+        z = tower.obj.position.z;
+      let best = Infinity,
+        pick = null,
+        near = Infinity,
+        next = null;
+      for (const [id, creep] of this.creeps) {
+        if (creep.dying) continue;
+        const d = Math.hypot(creep.obj.position.x - x, creep.obj.position.z - z),
+          score = creep.left ?? d;
+        if (d <= stats.range && creep.obj.position.z >= -7.7) {
+          if (score < best) best = score, pick = id;
+        } else if (d <= stats.range + 1.5 && score < near) near = score, next = id;
+      }
+      if (pick === null) pick = next;
+      if (pick !== null || !this.creeps.has(tower.lock)) tower.lock = pick;
+    }
+    const lock = tower.lock !== null && this.creeps.get(tower.lock);
+    if (lock && !lock.dying) tower.aim = Math.atan2(lock.obj.position.x - tower.obj.position.x, lock.obj.position.z - tower.obj.position.z);
+    const diff = angleDelta(tower.yaw, tower.aim);
+    if (Math.abs(diff) < 1e-3 && tower.snap <= 0) return;
+    const max = (tower.snap > 0 ? 16 : 4.5) * dt;
+    tower.snap -= dt;
+    tower.yaw += Math.max(-max, Math.min(max, diff * Math.min(1, dt * (tower.snap > 0 ? 30 : 8))));
+    tower.aimObj.rotation.y = tower.yaw;
+  }
+  syncCreeps(e, t) {
+    let seen = new Set();
+    for (let creep of e) {
+      seen.add(creep.id);
+      let visual = this.creeps.get(creep.id);
+      if (!visual) {
+        visual = this.spawnCreep(creep);
+        this.creeps.set(creep.id, visual);
+      }
+      visual.missing = false;
+      let x = colEdge(creep.x),
+        z = rowEdge(creep.y),
+        dx = x - visual.obj.position.x,
+        dz = z - visual.obj.position.z;
+      if (dx * dx + dz * dz > 1e-6 && !creep.dying) visual.face = Math.atan2(dx, dz);
+      visual.obj.position.set(x, 0.07, z);
+      if (!visual.enteredPortal && z >= this.world.entrancePortal.position.z + .315) {
+        visual.enteredPortal = true;
+        this.portalPassage(visual, false);
+      }
+      visual.obj.rotation.y += angleDelta(visual.obj.rotation.y, visual.face) * Math.min(1, t * 12);
+      visual.hp = creep.hp;
+      visual.left = creep.left;
+      if (creep.dying && !visual.dying) this.kill(visual);
+      if (visual.walk) visual.walk.timeScale = visual.speedHint;
+    }
+    for (let [id, visual] of this.creeps) if (!seen.has(id)) {
+      if (visual.dying) visual.missing = true;else if (visual.obj.position.z >= this.world.exitPortal.position.z - 0.5) {
+        if (!visual.exiting) this.portalPassage(visual, true);
+        visual.exiting = true;
+      } else {
+        this.release(visual);
+        this.creeps.delete(id);
+      }
+    }
+  }
+  spawnCreep(e) {
+    this.visualVersion++;
+    let look = unitLook(e.key),
+      pool = this.pool.get(e.key),
+      visual = pool && pool.pop();
+    if (!visual) {
+      let obj = creatureModel(e.key, look);
+      obj.scale.setScalar(look.scale);
+      let mixer = new AnimationMixer(obj),
+        metadata = spec(look.model),
+        clips = modelClips(look.model);
+      let walkClip = clips.find(clip => clip.name === metadata.walk),
+        deathClip = clips.find(clip => clip.name === metadata.die);
+      let walk = walkClip ? mixer.clipAction(walkClip) : null,
+        die = deathClip ? mixer.clipAction(deathClip) : null;
+      if (die) {
+        die.setLoop(LoopOnce, 1);
+        die.clampWhenFinished = true;
+      }
+      visual = {
+        obj,
+        mixer,
+        walk,
+        die,
+        key: e.key,
+        look,
+        height: metadata.size * look.scale
+      };
+      mixer.addEventListener("finished", event => {
+        if (visual.dying && event.action === visual.die) visual.deathFinished = true;
+      });
+      obj.traverse(mesh => {
+        if (!mesh.isMesh) return;
+        mesh.castShadow = true;
+        mesh.frustumCulled = false;
+        const portalMaterial = material => {
+          let clipped = this.world.creaturePortalMaterials.get(material);
+          if (!clipped) {
+            clipped = material.clone();
+            clipped.userData.portalLight = false;
+            clipped.clippingPlanes = this.world.creaturePortalPlanes;
+            clipped.clipShadows = true;
+            this.world.creaturePortalMaterials.set(material, clipped);
+          }
+          return clipped;
+        };
+        mesh.material = Array.isArray(mesh.material) ? mesh.material.map(portalMaterial) : portalMaterial(mesh.material);
+      });
+      this.world.lightPortalMaterials(obj);
+    }
+    visual.dying = false;
+    visual.passageGeneration = (visual.passageGeneration || 0) + 1;
+    visual.exiting = false;
+    visual.enteredPortal = rowEdge(e.y) > this.world.entrancePortal.position.z + 1;
+    visual.missing = false;
+    visual.deathFinished = false;
+    visual.deathAge = 0;
+    visual.finalPoseAge = 0;
+    visual.face = 0;
+    visual.hp = 100;
+    visual.obj.rotation.y = 0;
+    visual.obj.visible = true;
+    visual.speedHint = UNITS[e.key] ? UNITS[e.key].speed / 1.4 : 1;
+    visual.obj.position.set(colEdge(e.x), 0.07, rowEdge(e.y));
+    if (visual.die) visual.die.stop();
+    if (visual.walk) {
+      visual.walk.reset();
+      visual.walk.time = Math.random() * 2;
+      visual.walk.play();
+    }
+    this.root.add(visual.obj);
+    return visual;
+  }
+  kill(e) {
+    e.dying = true;
+    e.deathFinished = false;
+    e.deathAge = 0;
+    e.finalPoseAge = 0;
+    if (e.walk) e.walk.fadeOut(0.15);
+    if (e.die) {
+      e.die.reset();
+      e.die.fadeIn(0.1);
+      e.die.play();
+    }
+    this.puff(e.obj.position, 16769162, 6);
+  }
+  release(e) {
+    this.visualVersion++;
+    this.root.remove(e.obj), e.walk && e.walk.stop(), e.die && e.die.stop();
+    let t = this.pool.get(e.key);
+    t || (t = [], this.pool.set(e.key, t)), t.length < 30 && t.push(e);
+  }
+  portalPassage(visual, exit) {
+    const portal = exit ? this.world.exitPortal : this.world.entrancePortal;
+    portal.userData.passageTime.value = performance.now() / 1000;
+    if (!this.passagePool) {
+      this.passagePool = Array.from({
+        length: 24
+      }, () => ({
+        age: 1,
+        position: new Vector3()
+      }));
+      this.passageCursor = 0;
+      this.passageRings = new InstancedMesh(new RingGeometry(.42, .48, 20), new MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: .65,
+        depthWrite: false,
+        side: 2
+      }), 24);
+      this.passageSparks = new InstancedMesh(new IcosahedronGeometry(.055, 4, 3), new MeshBasicMaterial({
+        color: 0xffffff
+      }), 96);
+      this.passageRings.frustumCulled = this.passageSparks.frustumCulled = false;
+      this.passageRings.count = this.passageSparks.count = 0;
+      this.root.add(this.passageRings, this.passageSparks);
+      this.passageMatrix = new Matrix4();
+      this.passageScale = new Vector3();
+      this.passagePosition = new Vector3();
+    }
+    const effect = this.passagePool[this.passageCursor++ % 24];
+    effect.age = 0;
+    effect.visual = visual;
+    effect.generation = visual.passageGeneration;
+    effect.height = Math.max(.7, visual.height);
+    effect.color = exit ? 0x45baff : 0xff503b;
+    effect.tint = effect.tint || new Color();
+    effect.tint.set(effect.color);
+    effect.position.copy(visual.obj.position);
+  }
+  framePassages(dt, camera) {
+    if (!this.passagePool) return;
+    let rings = 0,
+      sparks = 0;
+    const matrix = this.passageMatrix,
+      scale = this.passageScale,
+      position = this.passagePosition;
+    for (const effect of this.passagePool) {
+      effect.age += dt;
+      if (effect.age >= .9) continue;
+      if (effect.visual.passageGeneration === effect.generation && effect.visual.obj.parent === this.root) effect.position.copy(effect.visual.obj.position);
+      const fade = 1 - effect.age / .9,
+        height = effect.height,
+        radius = height * (.6 + effect.age * .4);
+      position.copy(effect.position);
+      position.y += height * .5;
+      matrix.compose(position, camera.quaternion, scale.set(radius, height * fade, 1));
+      this.passageRings.setMatrixAt(rings, matrix);
+      this.passageRings.setColorAt(rings++, effect.tint);
+      for (let j = 0; j < 4; j++) {
+        const angle = j * Math.PI * .5 + effect.age * 5;
+        position.copy(effect.position);
+        position.x += Math.cos(angle) * height * .4;
+        position.z += Math.sin(angle) * height * .4;
+        position.y += height * (.2 + j * .2) + effect.age * .5;
+        matrix.compose(position, camera.quaternion, scale.setScalar(fade * (height > 1.6 ? 1.5 : 1)));
+        this.passageSparks.setMatrixAt(sparks, matrix);
+        this.passageSparks.setColorAt(sparks++, effect.tint);
+      }
+    }
+    this.passageRings.count = rings;
+    this.passageSparks.count = sparks;
+    for (const mesh of [this.passageRings, this.passageSparks]) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+  }
+  syncShots(e) {
+    let t = new Set();
+    for (let n of e) {
+      t.add(n.id);
+      let i = this.shots.get(n.id);
+      i || (i = this.makeShot(n), this.root.add(i), this.shots.set(n.id, i));
+      if (i.userData.beam) {
+        const dx = n.tx - n.sx,
+          dz = n.ty - n.sy;
+        i.position.set(colEdge((n.sx + n.tx) / 2), 0.95, rowEdge((n.sy + n.ty) / 2));
+        i.rotation.y = -Math.atan2(dz, dx);
+        i.scale.x = Math.max(0.01, Math.hypot(dx, dz));
+        continue;
+      }
+      let s = colEdge(n.x),
+        a = rowEdge(n.y),
+        o = Math.hypot(n.tx - n.sx, n.ty - n.sy) || 1,
+        c = Math.hypot(n.x - n.sx, n.y - n.sy),
+        l = Math.min(1, c / o),
+        h = n.kind === "rock" ? 1.2 + Math.sin(l * Math.PI) * 1.4 - l * 0.9 : 0.9 - l * 0.55;
+      i.userData.last && i.lookAt(s, h, a), i.position.set(s, h, a), i.userData.last = true, n.kind === "rock" && (i.rotation.x += 0.2);
+    }
+    for (let [n, i] of this.shots) if (!t.has(n)) {
+      this.root.remove(i), this.shots.delete(n);
+      let s = i.userData.kind;
+      this.puff(i.position, s === "frost" ? 10217471 : s === "rock" ? 11569754 : 16777215, s === "rock" || s === "frost" ? 12 : 4);
+      if (i.userData.owned) {
+        i.geometry.dispose();
+        i.material.dispose();
+      }
+    }
+  }
+  makeShot(shot) {
+    const e = shot.kind;
+    if (shot.type === "prism" || shot.type === "chain") {
+      const beam = new Mesh(new PlaneGeometry(1, shot.type === "prism" ? .07 : .04).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+        color: TOWERS[shot.type].color,
+        transparent: true,
+        opacity: .85,
+        side: 2
+      }));
+      beam.userData.kind = e;
+      beam.userData.beam = true;
+      beam.userData.owned = true;
+      return beam;
+    }
+    if (["poison", "flame", "curse"].includes(shot.type)) {
+      const orb = new Mesh(new IcosahedronGeometry(.13), new MeshStandardMaterial({
+        color: TOWERS[shot.type].color,
+        emissive: TOWERS[shot.type].color,
+        emissiveIntensity: 1.2
+      }));
+      orb.userData.kind = e;
+      orb.userData.owned = true;
+      return orb;
+    }
+    let t;
+    return e === "frost" ? t = new Mesh(new IcosahedronGeometry(0.12), new MeshStandardMaterial({
+      color: 11463423,
+      emissive: 3844351,
+      emissiveIntensity: 1.5
+    })) : e === "rock" ? (t = prop("weapon-ammo-boulder"), t.scale.setScalar(0.9)) : (t = prop("weapon-ammo-arrow"), t.scale.setScalar(e === "bolt" ? 1.1 : 0.8)), t.userData.kind = e, t.traverse(n => {
+      n.isMesh && (n.castShadow = true);
+    }), t;
+  }
+  setRoute(e) {
+    this.routeCells = e;
+    let t = new Matrix4(),
+      n = new Quaternion(),
+      i = new Vector3(0, 1, 0),
+      s = 0;
+    for (let a = 0; a < e.length - 1; a++) {
+      let [o, c] = e[a],
+        [l, h] = e[a + 1];
+      n.setFromAxisAngle(i, Math.atan2(o - l, c - h)), t.compose(new Vector3((colX(o) + colX(l)) / 2, 0.085, (rowZ(c) + rowZ(h)) / 2), n, new Vector3(1, 1, 1)), this.route.setMatrixAt(s++, t);
+    }
+    this.route.count = s, this.route.instanceMatrix.needsUpdate = true;
+  }
+  setObstacles(cells) {
+    const signature = cells.join(",");
+    if (this.obstacles?.parent === this.root && this.obstacleSignature === signature) return;
+    this.obstacleSignature = signature;
+    this.world.shadowDirty = this.world.staticDirty = true;
+    if (this.obstacles) {
+      this.obstacles.traverse(mesh => {
+        if (mesh.isInstancedMesh) mesh.dispose();
+      });
+      this.root.remove(this.obstacles);
+    }
+    this.obstacles = new Group();
+    this.obstacles.name = "shared-obstacles";
+    for (let cell of cells) {
+      let rock = prop("detail-rocks");
+      rock.updateMatrixWorld(true);
+      let box = new Box3().setFromObject(rock),
+        size = box.getSize(new Vector3());
+      rock.scale.setScalar(0.86 / Math.max(size.x, size.z));
+      rock.updateMatrixWorld(true);
+      box.setFromObject(rock);
+      let center = box.getCenter(new Vector3());
+      rock.position.set(colX(cell % 11) - center.x, 0.08 - box.min.y, rowZ(Math.floor(cell / 11)) - center.z);
+      rock.traverse(mesh => {
+        if (mesh.isMesh) mesh.castShadow = mesh.receiveShadow = true;
+      });
+      this.obstacles.add(rock);
+    }
+    this.root.add(this.obstacles);
+    this.batchObstacles();
+  }
+  batchObstacles() {
+    const root = this.obstacles,
+      batches = new Map();
+    root.updateWorldMatrix(true, true);
+    const inverse = root.matrixWorld.clone().invert();
+    root.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      const key = mesh.geometry.uuid + ":" + (Array.isArray(mesh.material) ? mesh.material.map(material => material.uuid).join(",") : mesh.material.uuid);
+      if (!batches.has(key)) batches.set(key, {
+        geometry: mesh.geometry,
+        material: mesh.material,
+        matrices: []
+      });
+      batches.get(key).matrices.push(new Matrix4().multiplyMatrices(inverse, mesh.matrixWorld));
+    });
+    root.clear();
+    for (const batch of batches.values()) {
+      const instances = new InstancedMesh(batch.geometry, batch.material, batch.matrices.length);
+      instances.castShadow = instances.receiveShadow = true;
+      batch.matrices.forEach((matrix, i) => instances.setMatrixAt(i, matrix));
+      instances.instanceMatrix.needsUpdate = true;
+      root.add(instances);
+    }
+  }
+  showGhost(e, t, n, i) {
+    if (!e) {
+      this.ghost.visible = false;
+      return;
+    }
+    this.ghost.visible = true, this.ghost.position.set(colX(e.c), 0, rowZ(e.r)), this.ghostTile.material.color.set(n ? 6160250 : 16731469), this.ring.scale.setScalar(i || 0.01), this.disc.scale.setScalar(i || 0.01), this.ring.visible = this.disc.visible = !!i, this.ghostType !== t && (this.ghostModel && this.ghost.remove(this.ghostModel), this.ghostModel = null, this.ghostType = t, t && (this.ghostModel = towerModel(t), this.ghostModel.position.y = 0.16, this.ghostModel.traverse(s => {
+      s.isMesh && (s.material = (Array.isArray(s.material) ? s.material[0] : s.material).clone(), s.material.transparent = true, s.material.opacity = 0.6, s.castShadow = false);
+    }), this.ghost.add(this.ghostModel))), this.ghostModel && (this.ghostModel.visible = !!t);
+  }
+  puff(e, t, n) {
+    for (let i = 0; i < Math.min(n, 96 - this.fx.length); i++) {
+      let s = new Mesh(new OctahedronGeometry(0.05 + Math.random() * 0.05), new MeshBasicMaterial({
+        color: t,
+        transparent: true
+      }));
+      s.position.copy(e), s.position.y += 0.3;
+      let a = Math.random() * Math.PI * 2,
+        o = 0.6 + Math.random() * 1.2;
+      this.fx.push({
+        m: s,
+        vx: Math.cos(a) * o,
+        vy: 1 + Math.random() * 1.5,
+        vz: Math.sin(a) * o,
+        t: 0
+      }), this.root.add(s);
+    }
+  }
+  lightning(from, to) {
+    const points = [from];
+    const dx = to.x - from.x,
+      dy = to.y - from.y,
+      length = Math.hypot(dx, dy) || 1;
+    for (let j = 1; j < 4; j++) {
+      const offset = (j % 2 ? 1 : -1) * .12;
+      points.push({
+        x: from.x + dx * j / 4 - dy / length * offset,
+        y: from.y + dy * j / 4 + dx / length * offset
+      });
+    }
+    points.push(to);
+    const bolt = new Group();
+    for (let j = 1; j < points.length; j++) {
+      const a = points[j - 1],
+        b = points[j];
+      const mesh = new Mesh(new PlaneGeometry(Math.hypot(b.x - a.x, b.y - a.y), .045).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+        color: TOWERS.chain.color,
+        transparent: true,
+        opacity: .85,
+        side: 2,
+        depthWrite: false
+      }));
+      mesh.position.set(colEdge((a.x + b.x) / 2), .85, rowEdge((a.y + b.y) / 2));
+      mesh.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x);
+      bolt.add(mesh);
+    }
+    this.effect(bolt, .22);
+  }
+  effect(mesh, duration = .65, expand = 0) {
+    if (this.fx.length >= 96) {
+      mesh.traverse(child => {
+        if (child.isMesh) {
+          child.geometry.dispose();
+          child.material.dispose();
+        }
+      });
+      return;
+    }
+    mesh.traverse(child => {
+      if (child.isMesh) child.userData.opacity = child.material.opacity;
+    });
+    this.root.add(mesh);
+    this.fx.push({
+      m: mesh,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      t: 0,
+      stationary: true,
+      duration,
+      expand
+    });
+  }
+  ripple(x, y, color, radius, duration = .65) {
+    const ring = new Mesh(new RingGeometry(.92, 1, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: .65,
+      side: 2,
+      depthWrite: false
+    }));
+    ring.position.set(x, .13, y);
+    ring.scale.setScalar(.12);
+    this.effect(ring, duration, radius);
+  }
+  towerEffect(tower) {
+    const type = tower.type,
+      x = colX(tower.c),
+      z = rowZ(tower.r),
+      color = TOWERS[type].color;
+    tower.fire && (tower.fire.reset(), tower.fire.play());
+    if (type === "quake") return this.quake(tower);
+    if (["drum", "totem"].includes(type)) {
+      this.ripple(x, z, color, TOWERS[type].lv[tower.lvl || 0].range, .9);
+    } else if (type === "mine") {
+      this.puff(new Vector3(x, .55, z), color, 2);
+    } else if (type === "cannon") {
+      this.puff(new Vector3(x, .65, z), 0xc9bca4, 4);
+      this.ripple(x, z, 0xe0bf78, .45, .25);
+    } else if (["poison", "flame", "curse"].includes(type)) {
+      this.puff(new Vector3(x, .75, z), color, 2);
+    } else if (["sniper", "executioner"].includes(type)) {
+      this.ripple(x, z, color, .55, .25);
+    } else if (type === "prism") {
+      this.ripple(x, z, color, .4, .3);
+    }
+  }
+  impact(shot) {
+    if (!TOWERS[shot.type]?.role) return;
+    const x = colEdge(shot.x),
+      z = rowEdge(shot.y),
+      color = TOWERS[shot.type].color;
+    if (shot.type === "chain") {
+      this.lightning({
+        x: shot.sx,
+        y: shot.sy
+      }, {
+        x: shot.x,
+        y: shot.y
+      });
+    } else if (shot.type === "executioner" || shot.type === "sniper") {
+      const slash = new Mesh(new PlaneGeometry(shot.type === "sniper" ? .45 : .7, .045), new MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: .85,
+        side: 2,
+        depthWrite: false
+      }));
+      slash.position.set(x, .55, z);
+      slash.rotation.z = Math.PI / 4;
+      this.effect(slash, .25);
+    } else {
+      this.ripple(x, z, color, shot.type === "cannon" ? 1.3 : shot.type === "flame" ? 1.1 : .45, .5);
+      if (shot.type === "cannon" || shot.type === "flame") this.puff(new Vector3(x, .2, z), color, 4);
+      if (shot.type === "poison") this.puff(new Vector3(x, .4, z), color, 3);
+      if (shot.type === "curse") {
+        const rune = new Mesh(new RingGeometry(.28, .32, 4), new MeshBasicMaterial({
+          color,
+          transparent: true,
+          opacity: .8,
+          side: 2,
+          depthWrite: false
+        }));
+        rune.position.set(x, .65, z);
+        rune.rotation.z = Math.PI / 4;
+        this.effect(rune, .65);
+      }
+    }
+  }
+  quake(tower) {
+    const radius = TOWERS.quake.lv[tower.lvl].range;
+    const x = colX(tower.c),
+      z = rowZ(tower.r);
+    this.ripple(x, z, 0xdfc68c, radius, .75);
+    this.ripple(x, z, 0x92785e, radius * .75, .55);
+    const vertices = [];
+    for (let j = 0; j < 7; j++) {
+      const angle = j * Math.PI * 2 / 7 + .15;
+      for (let k = 0; k < 3; k++) {
+        const d = .45 + k * .48,
+          turn = angle + (k % 2 ? .16 : -.16);
+        const cx = x + Math.sin(turn) * d,
+          cz = z + Math.cos(turn) * d;
+        const alongX = Math.sin(turn) * .29,
+          alongZ = Math.cos(turn) * .29;
+        const sideX = Math.cos(turn) * .0225,
+          sideZ = -Math.sin(turn) * .0225;
+        const corners = [[cx - alongX - sideX, .125, cz - alongZ - sideZ], [cx - alongX + sideX, .125, cz - alongZ + sideZ], [cx + alongX + sideX, .125, cz + alongZ + sideZ], [cx + alongX - sideX, .125, cz + alongZ - sideZ]];
+        for (const index of [0, 1, 2, 0, 2, 3]) vertices.push(...corners[index]);
+      }
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+    const cracks = new Mesh(geometry, new MeshBasicMaterial({
+      color: 0x554534,
+      transparent: true,
+      opacity: .7,
+      side: 2,
+      depthWrite: false
+    }));
+    this.effect(cracks, .75);
+    this.puff(new Vector3(x, .1, z), 0xb5a284, 8);
+  }
+  frame(e, t) {
+    this.framePassages(e, t);
+    for (let [id, visual] of this.creeps) {
+      let finishedBeforeFrame = visual.deathFinished;
+      visual.mixer.update(e);
+      if (visual.exiting) {
+        visual.obj.position.z += Math.max(1.4, visual.speedHint * 1.4) * e;
+        visual.obj.rotation.y = 0;
+        if (visual.obj.position.z >= this.world.exitPortal.position.z + 0.315 + Math.max(1, visual.height)) {
+          this.release(visual);
+          this.creeps.delete(id);
+        }
+        continue;
+      }
+      if (!visual.dying) continue;
+      visual.deathAge += e;
+      if (!visual.die && visual.deathAge >= 0.35) visual.deathFinished = true;
+      if (finishedBeforeFrame) visual.finalPoseAge += e;
+      if (visual.missing && visual.deathFinished && visual.finalPoseAge >= 0.2) {
+        this.release(visual);
+        this.creeps.delete(id);
+      }
+    }
+    for (let l of this.towers.values()) {
+      l.kick > 0 && (l.kick = Math.max(0, l.kick - e * 5), l.model.scale.y = (1 + l.lvl * 0.09) * (1 - l.kick * 0.08));
+      l.mixer && l.mixer.update(e);
+      l.aimObj && this.turnTower(l, e);
+      if (["drum", "totem", "mine"].includes(l.type)) {
+        l.pulse += e;
+        if (l.pulse > 3) {
+          l.pulse = 0;
+          this.towerEffect(l);
+        }
+      }
+    }
+    let n = this.frameMatrix,
+      i = t.quaternion,
+      s = this.framePosition,
+      a = this.frameScale,
+      o = 0,
+      c = this.frameColor,
+      shadowCount = 0;
+    for (let l of this.creeps.values()) {
+      if (shadowCount < 200) {
+        s.copy(l.obj.position);
+        s.y = .075;
+        n.compose(s, this.contactRotation, a.setScalar(Math.max(.7, l.height * .65)));
+        this.contactShadows.setMatrixAt(shadowCount++, n);
+      }
+      if (l.dying || l.hp >= 100 || o >= 200 || l.obj.position.z < this.world.entrancePortal.position.z || l.obj.position.z > this.world.exitPortal.position.z) continue;
+      s.copy(l.obj.position), s.y += l.height + 0.22, n.compose(s, i, a.set(0.56, 0.1, 1)), this.barBg.setMatrixAt(o, n);
+      let h = Math.max(0, l.hp) / 100,
+        u = this.frameOffset.set(-(1 - h) * 0.26, 0, 0).applyQuaternion(i);
+      n.compose(s.add(u), i, a.set(0.52 * h, 0.065, 1)), this.barFg.setMatrixAt(o, n), this.barFg.setColorAt(o, c.set(h > 0.5 ? 6217822 : h > 0.25 ? 16763196 : 16734797)), o++;
+    }
+    this.barBg.count = this.barFg.count = o, this.barBg.instanceMatrix.needsUpdate = true, this.barFg.instanceMatrix.needsUpdate = true, this.barFg.instanceColor && (this.barFg.instanceColor.needsUpdate = true);
+    this.contactShadows.count = shadowCount;
+    this.contactShadows.instanceMatrix.needsUpdate = true;
+    for (let l of this.fx) {
+      l.t += e;
+      l.vy -= l.stationary ? 0 : 5 * e;
+      l.m.position.x += l.vx * e;
+      l.m.position.y += l.vy * e;
+      l.m.position.z += l.vz * e;
+      const age = l.t / (l.duration || .7),
+        fade = Math.max(0, 1 - age);
+      if (l.expand) l.m.scale.setScalar(.12 + (l.expand - .12) * Math.min(1, age));
+      l.m.traverse(child => {
+        if (child.isMesh) child.material.opacity = (child.userData.opacity ?? 1) * fade;
+      });
+      if (age > 1) {
+        this.root.remove(l.m);
+        l.m.traverse(child => {
+          if (child.isMesh) {
+            child.geometry.dispose();
+            child.material.dispose();
+          }
+        });
+      }
+    }
+    this.fx = this.fx.filter(l => l.t <= (l.duration || .7));
+  }
+  clear() {
+    this.towerVersion++;
+    this.visualVersion++;
+    this.world.shadowDirty = true;
+    this.contactShadows.count = 0;
+    if (this.passagePool) {
+      for (const effect of this.passagePool) effect.age = 1;
+      this.passageRings.count = this.passageSparks.count = 0;
+    }
+    for (const effect of this.fx) {
+      this.root.remove(effect.m);
+      effect.m.traverse(child => {
+        if (child.isMesh) {
+          child.geometry.dispose();
+          child.material.dispose();
+        }
+      });
+    }
+    this.fx = [];
+    if (this.obstacles) this.root.remove(this.obstacles);
+    for (let e of this.towers.values()) this.root.remove(e.obj);
+    this.towers.clear();
+    for (let e of this.creeps.values()) this.release(e);
+    this.creeps.clear();
+    for (let e of this.shots.values()) {
+      this.root.remove(e);
+      if (e.userData.owned) {
+        e.geometry.dispose();
+        e.material.dispose();
+      }
+    }
+    this.shots.clear(), this.route.count = 0;
+  }
+};
+function angleDelta(r, e) {
+  return Math.atan2(Math.sin(e - r), Math.cos(e - r));
+}

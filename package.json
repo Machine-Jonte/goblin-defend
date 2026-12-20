@@ -1,0 +1,16 @@
+{
+  "name": "goblin-defend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild index.jsx --bundle --format=iife --target=es2020 --jsx=automatic --minify --define:process.env.NODE_ENV=\\\"production\\\" --outfile=index.js",
+    "dev": "node dev/serve.mjs",
+    "test": "node tests/combat-balance.cjs && node tests/build-rocks.cjs && node tests/rock-remover.cjs && node tests/render-performance.cjs"
+  },
+  "dependencies": {
+    "three": "0.181.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
