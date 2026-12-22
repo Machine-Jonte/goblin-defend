@@ -8,6 +8,7 @@ Every model in `assets/` is built by these scripts; nothing is drawn by hand.
     $B -b --python blender/towers.py
     $B -b --python blender/props.py
     $B -b --python blender/scenery.py      # -- --render also draws a preview
+    $B -b --python blender/portals.py      # the two gates; same preview flag
 
 They write to `blender/out/`. Pack each file before it goes into `assets/`:
 
