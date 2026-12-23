@@ -6,6 +6,9 @@ import { GLTFLoader } from "../vendor/three/addons/loaders/GLTFLoader.js";
 import { clone } from "../vendor/three/addons/utils/SkeletonUtils.js";
 import { CREATURES } from "./creatures.js";
 import { TOWERS } from "./towers.js";
+import { props } from "./props.js";
+import { scenery } from "./scenery.js";
+import { portals } from "./portals.js";
 const MODELS = {
   "gd2-ghoul": {
     file: "gd2-ghoul-2.glb",
@@ -18,16 +21,13 @@ const MODELS = {
     idle: "Idle"
   },
   gd2props: {
-    file: "gd2-props.glb",
-    fit: null
+    build: props
   },
   gd2scenery: {
-    file: "gd2-scenery.glb",
-    fit: null
+    build: scenery
   },
   gd2portals: {
-    file: "gd2-portals.glb",
-    fit: null
+    build: portals
   }
 };
 for (const name in CREATURES) MODELS["gd2-" + name] = {

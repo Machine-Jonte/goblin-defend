@@ -58,6 +58,6 @@ Third-party code, copied into `src/vendor/three/` and bundled into `index.js`:
 Tools used, not redistributed: Blender (GPL; files made with Blender are not
 covered by its license) and gltfpack (part of meshoptimizer, MIT).
 
-Every 3D model here is original: the scenery and the Ghoul come from Blender,
-the other creatures and the towers are built in code (`src/models/`).
+Every 3D model here is original: the Ghoul comes from Blender, everything
+else is built in code (`src/models/`).
 No third-party models or textures are included.
