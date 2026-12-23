@@ -21,7 +21,7 @@ PAL = {
     "gold": "#e8b84a", "brass": "#c9953a", "iron": "#4c525c", "iron2": "#6c7480", "rope": "#d8c08a",
     "cloth_red": "#b8402f", "cloth_blue": "#3c62a8", "cloth_purple": "#6e3f8f", "cloth_brown": "#7a5a3a",
     "leather": "#6b4428", "leather2": "#8c5c34",
-    "goblin": "#7fae4a", "goblin2": "#5e8c36", "ghoul": "#8fa58a", "ghoul2": "#6a8167",
+    "goblin": "#7fae4a", "goblin2": "#5e8c36", "ghoul": "#8fa58a", "ghoul2": "#6a8167", "ghoul3": "#475c4d", "rope": "#c8a468", "goblin3": "#3f6327",
     "orc": "#5f8f3a", "orc2": "#46702a", "troll": "#6f8f4a", "troll2": "#526d36", "moss": "#5e8a36",
     "imp": "#d0533f", "imp2": "#9e3426", "lord": "#b8546a", "lord2": "#8a3a4e",
     "bone": "#ece2c6", "bone2": "#c9bd9c", "slime": "#7ccf5a", "slime2": "#4fa23d",
@@ -98,7 +98,63 @@ def _bevel(bm, width, angle=50):
             if a > math.radians(angle):
                 edges.append(e)
     if edges:
-        bmesh.ops.bevel(bm, geom=edges, offset=width, segments=1, profile=0.5, affect="EDGES", clamp_overlap=True)
+        r = bmesh.ops.bevel(bm, geom=edges, offset=width, segments=1, profile=0.5, affect="EDGES", clamp_overlap=True)
+        for f in r["faces"]:
+            f.tag = True  # worn edges are painted lighter, see EDGE
+
+
+# ---- painted shading -------------------------------------------------------
+# The game lights everything with one sun and a sky, so flat colours read as
+# plain toy blocks. The shading is painted into the vertex colours instead: it
+# costs no texture, no draw call and nothing per frame.
+EDGE = 1.16                     # bevelled edges, as if the light caught them
+AO_TINT = (0.42, 0.36, 0.50)    # what a fully hidden corner is multiplied by
+LOW, HIGH = 0.80, 1.07          # the ground end and the top end of a model
+
+
+def _dirs(n=28):
+    out = []
+    for i in range(n):
+        z = 1 - (i + 0.5) / n
+        r, a = math.sqrt(1 - z * z), i * 2.399963
+        out.append(Vector((r * math.cos(a), r * math.sin(a), z)))
+    return out
+
+
+def shade(ob, reach=0.3, low=LOW, high=HIGH, zspan=None):
+    """Multiply the "Color" attribute by ambient occlusion and a light-to-dark
+    gradient. Glow faces keep their colour: it only mirrors the emission.
+    reach is how far away a part can still darken another; zspan is (floor,
+    top) when the gradient belongs to more than this one object."""
+    from mathutils.bvhtree import BVHTree
+    me = ob.data
+    vs = [v.co.copy() for v in me.vertices]
+    tree = BVHTree.FromPolygons(vs, [tuple(p.vertices) for p in me.polygons])
+    zs = [v.z for v in vs]
+    z0, z1 = zspan or (min(zs), max(zs))
+    col = me.color_attributes["Color"].data
+    dirs = _dirs()
+    for p in me.polygons:
+        if me.materials[p.material_index].name != "paint":
+            continue
+        n = p.normal
+        q = Vector((0, 0, 1)).rotation_difference(n)
+        rays = [q @ d for d in dirs]
+        for li in p.loop_indices:
+            co = vs[me.loops[li].vertex_index]
+            o = co.lerp(p.center, 0.12) + n * 0.004
+            hid = 0.0
+            for d in rays:
+                hit = tree.ray_cast(o, d, reach)
+                if hit[0] is not None:
+                    hid += 1 - 0.6 * hit[3] / reach
+            ao = max(0.0, 1 - 1.15 * hid / len(rays))
+            t = min(1, max(0, (co.z - z0) / max(1e-4, z1 - z0)))
+            g = low + (high - low) * t ** 0.8
+            c = list(col[li].color_srgb)
+            for i in range(3):
+                c[i] = min(1.0, c[i] * (AO_TINT[i] + (1 - AO_TINT[i]) * ao) * g)
+            col[li].color_srgb = c
 
 
 class Builder:
@@ -109,8 +165,8 @@ class Builder:
         self.parts = []
 
     def add(self, kind, size=(1, 1, 1), loc=(0, 0, 0), rot=(0, 0, 0), color="stone", bone=None,
-            bevel=0.0, glow=None, smooth=False, seg=8, r2=None, sub=1, taper=None, name=None, ring=4):
-        """kind: box | cyl | cone | ico | sphere | wedge | prism.
+            bevel=0.0, glow=None, smooth=False, seg=8, r2=None, sub=1, taper=None, name=None, ring=4, pts=None):
+        """kind: box | cyl | cone | ico | sphere | wedge | panel | loft | pyramid.
         size is (x, y, z) full extents; rot in degrees (XYZ)."""
         bm = bmesh.new()
         sx, sy, sz = size
@@ -129,6 +185,30 @@ class Builder:
             for f in [(0, 1, 2, 3), (0, 4, 5, 1), (3, 2, 5, 4), (0, 3, 4), (1, 5, 2)]:
                 bm.faces.new([vs[i] for i in f])
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        elif kind == "panel":  # a flat outline (pts, roughly in the XZ plane) given size[1] of thickness along Y
+            n = len(pts)
+            vs = [bm.verts.new((x, y - sy / 2, z)) for (x, y, z) in pts] + [bm.verts.new((x, y + sy / 2, z)) for (x, y, z) in pts]
+            bm.faces.new(vs[:n])
+            bm.faces.new(vs[n:][::-1])
+            for i in range(n):
+                j = (i + 1) % n
+                bm.faces.new([vs[i], vs[n + i], vs[n + j], vs[j]])
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            sx = sy = sz = 1
+        elif kind == "loft":  # rings (z, half width, front y, back y[, corner cut]) skinned into one faceted solid
+            rows = []
+            for r in pts:
+                z, w, yf, yb = r[:4]
+                c = r[4] if len(r) > 4 else 0.3
+                d, wc = (yb - yf) * c, w * (1 - c)
+                rows.append([bm.verts.new(v) for v in [(-w, yf + d, z), (-wc, yf, z), (wc, yf, z), (w, yf + d, z),
+                                                       (w, yb - d, z), (wc, yb, z), (-wc, yb, z), (-w, yb - d, z)]])
+            for a, c in zip(rows, rows[1:]):
+                for i in range(8):
+                    j = (i + 1) % 8
+                    bm.faces.new([a[i], a[j], c[j], c[i]])
+            bm.faces.new(rows[0][::-1])
+            bm.faces.new(rows[-1])
         elif kind == "pyramid":
             bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=4, radius1=0.7071, radius2=0, depth=1.0)
             bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(45), 3, "Z"))
@@ -146,6 +226,8 @@ class Builder:
         m = Matrix.Translation(loc) @ Euler([math.radians(a) for a in rot], "XYZ").to_matrix().to_4x4()
         bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
         me = bpy.data.meshes.new(name or "part")
+        bm.faces.ensure_lookup_table()
+        worn = [f.tag for f in bm.faces]
         bm.to_mesh(me)
         bm.free()
         for p in me.polygons:
@@ -154,8 +236,10 @@ class Builder:
         bpy.context.scene.collection.objects.link(ob)
         attr = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
         c = srgb(GLOWS[glow][0]) if glow else srgb(PAL.get(color, color))
-        for d in attr.data:
-            d.color_srgb = c
+        lit = [min(1.0, v * EDGE) for v in c[:3]] + [1.0]
+        for p, w in zip(me.polygons, worn):
+            for li in p.loop_indices:
+                attr.data[li].color_srgb = lit if w and not glow else c
         me.materials.append(mat_glow(glow) if glow else mat_paint())
         if bone:
             ob.vertex_groups.new(name=bone).add(range(len(me.vertices)), 1.0, "REPLACE")
@@ -167,7 +251,14 @@ class Builder:
         for s in (-1, 1):
             fn(s)
 
-    def join(self):
+    def turn(self, start, pivot, rot):
+        """Rotate every part added since `start` (a len(self.parts)) about a
+        point: a weapon is built upright on the hand, then tilted into its grip."""
+        m = Matrix.Translation(pivot) @ Euler([math.radians(a) for a in rot], "XYZ").to_matrix().to_4x4() @ Matrix.Translation([-v for v in pivot])
+        for ob in self.parts[start:]:
+            ob.data.transform(m)
+
+    def join(self, **shading):
         bpy.ops.object.select_all(action="DESELECT")
         for p in self.parts:
             p.select_set(True)
@@ -195,6 +286,7 @@ class Builder:
                 p.material_index = i
         ob.data.color_attributes.active_color = ob.data.color_attributes["Color"]
         self.parts = []
+        shade(ob, **shading)
         return ob
 
 
