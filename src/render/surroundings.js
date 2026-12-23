@@ -31,7 +31,7 @@ export function surroundings(world) {
   for (const [kind, x, z, size] of TREES) add(kind, x, z, size);
   for (const [kind, count, likely] of UNDERGROWTH) {
     // A phone sees narrow strips of this, small: it does with fewer.
-    let left = Math.round(count * (world.quality === "high" ? 1 : .6));
+    let left = Math.round(count * (world.quality === "high" ? 1 : .4));
     for (let i = 0; i < count * 14 && left; i++) {
       // Thickest along the kerb, where a phone shows the island at all.
       const x = (random() * 2 - 1) * 8.4, z = (random() * 2 - 1) * 11.1, size = .72 + random() * .5, r = REACH[kind] * size;
