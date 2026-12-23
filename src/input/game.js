@@ -418,7 +418,7 @@ export const Game = class {
         T: t.T,
         field: s,
         phase: t.phase
-      }), this.hud.stats(t), this.hud.maps(t, n), this.hud.lives(t, a => this.livesOf(a), n, t.mySeat ? this.sendsTo() : null);
+      }), this.hud.income(t), this.hud.maps(t, n), this.hud.lives(t, a => this.livesOf(a), n, t.mySeat ? this.sendsTo() : null);
     }
     this.popupTower && (!s || !s.towers.has(this.popupTower.i)) && this.closePopup();
     if (this.popupTower) {
