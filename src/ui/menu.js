@@ -70,7 +70,8 @@ const MENU_CSS = `${SOUND_CSS}
 #menu-sound svg .on, #menu-sound svg .off { fill:none; }
 #menu-sound:not(:has(.sound-mute input:checked)) .off, #menu-sound:has(.sound-mute input:checked) .on { display:none; }
 #menu-sound .sound-settings { position:absolute; top:48px; right:0; width:220px; box-sizing:border-box; margin:0; border:1px solid #c6a363; border-radius:6px; background:#202d28; box-shadow:0 4px 10px #0007; }
-#menu-sound legend { float:left; width:100%; }
+#menu-sound legend { float:left; width:100%; box-sizing:border-box; }
+#menu-sound legend + * { clear:both; }
 #menu .place { flex:none; width:20px; font-size:20px; text-align:center; color:#ffd04d; }
 #menu { background:#101913; }
 #menu.over-battle { background:none; transition:background .6s; }
