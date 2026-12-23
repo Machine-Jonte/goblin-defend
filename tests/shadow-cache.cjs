@@ -20,16 +20,40 @@ const THREE = require("../src/vendor/three/three.module.js");
   scene.add(sun,sun.target,forest,actor);
   let target = null, copies = 0, draws = 0;
   const passes = [];
+  // Bindings as WebGL and three keep them: FRAMEBUFFER binds both sides, but
+  // three's record of the read side is left as it was.
+  const bound = {}, known = {}, buffers = new Map();
+  const bufferOf = value => {
+    if (!buffers.has(value)) buffers.set(value,{__webglFramebuffer:{of:value}});
+    return buffers.get(value);
+  };
+  const gl = {FRAMEBUFFER:"both",READ_FRAMEBUFFER:"read",DRAW_FRAMEBUFFER:"draw",
+    bindFramebuffer(side,buffer) {
+      if (side !== "draw") bound.read = buffer;
+      if (side !== "read") bound.draw = buffer;
+    },
+    blitFramebuffer() {
+      assert(bound.read && bound.read !== bound.draw, "A copy that reads the map it writes leaves old shadows behind");
+      copies++;
+    }};
+  const state = {bindFramebuffer(side,buffer) {
+    if (known[side] === buffer) return;
+    gl.bindFramebuffer(side,buffer);
+    known[side] = buffer;
+    if (side === "draw") known.both = buffer;
+    if (side === "both") known.draw = buffer;
+  }};
   const renderer = {
-    getRenderTarget:() => target, setRenderTarget:value => {target=value;},
-    properties:{get:() => ({__webglFramebuffer:{}})},
-    state:{bindFramebuffer(){}},
-    getContext:() => ({bindFramebuffer(){},blitFramebuffer(){copies++;}}),
+    getRenderTarget:() => target,
+    setRenderTarget:value => {target=value;state.bindFramebuffer("both",value ? bufferOf(value).__webglFramebuffer : null);},
+    properties:{get:bufferOf},
+    state,
+    getContext:() => gl,
     clear(){},
     render(scene,camera){this.shadowMap.render([sun],scene,camera);draws++;assert(forest.castShadow&&actor.castShadow);},
     shadowMap:{autoUpdate:true,render() {
       passes.push([forest.castShadow,actor.castShadow]);
-      target=sun.shadow.map;renderer.clear();sun.shadow.needsUpdate=false;
+      renderer.setRenderTarget(sun.shadow.map);renderer.clear();sun.shadow.needsUpdate=false;
     }}
   };
   const cache = new ShadowCache(renderer), objects = new Map();

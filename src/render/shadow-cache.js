@@ -104,6 +104,10 @@ export class ShadowCache {
     const renderer = this.renderer, gl = renderer.getContext();
     const from = renderer.properties.get(source).__webglFramebuffer;
     const to = renderer.properties.get(target).__webglFramebuffer;
+    // Binding any render target rebinds the read side too, but three's state
+    // still remembers the last one and would skip this bind: the copy would
+    // read the shadow map itself, fail, and leave old shadows on the board.
+    renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
     renderer.state.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
     renderer.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
     gl.blitFramebuffer(0, 0, source.width, source.height, 0, 0, target.width, target.height,
