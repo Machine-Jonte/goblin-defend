@@ -11,19 +11,8 @@ const MENU_CSS = `
   background: radial-gradient(ellipse at 50% 30%, #2d6a2088, #0f2a0bdd); font-family: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; color:#fff; z-index:5; }
 #menu.on { display:flex; }
 #menu { isolation:isolate; contain:layout paint; transform:translateZ(0); }
-#menu.demo-home { flex-direction:column; background:linear-gradient(90deg,#07140866,#07140822 50%,#07140866); }
-#menu.demo-home > .home-title { flex:none; width:100%; margin:0 0 16px; line-height:1.2; }
-#menu.demo-home .title-sprite { display:block; width:min(100%,520px); height:auto; aspect-ratio:1600 / 260; margin:auto; }
-#menu.demo-home > .home-menu { display:flex; flex:1; min-height:0; width:100%; align-items:center; justify-content:center; }
-#menu.demo-home .box { background:linear-gradient(#5a3b1f,#2c1a0b); }
-@media (max-width:400px) {
-  #menu.demo-home h1 { font-size:30px; }
-}
-@media (min-width:768px) {
-  #menu.demo-home { justify-content:flex-start; padding-left:5%; }
-  #menu.demo-home > .home-menu { justify-content:flex-start; }
-  #menu.demo-home .box:has(.games) { max-width:520px; }
-}
+/* The live scene is the title; its name is still there for screen readers. */
+#menu .home-title { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 #menu .box { width:100%; max-width:380px; max-height:100%; overflow:auto; border-radius:20px; padding:16px 14px; background: linear-gradient(#5a3b1f, #2c1a0b);
   border:3px solid #120802; box-shadow: inset 0 0 0 2px #8a5a2a, 0 8px 30px #000a; }
 #menu .txt { font-weight:900; text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 2px rgba(0,0,0,.7); }
@@ -73,7 +62,7 @@ const MENU_CSS = `
   #menu .games-note { grid-column:1 / -1; }
 }
 #menu .place { flex:none; width:20px; font-size:20px; text-align:center; color:#ffd04d; }
-#menu, #menu.demo-home { background:#101913; }
+#menu { background:#101913; }
 #menu.over-battle { background:none; transition:background .6s; }
 #menu.over-battle .scene-sky { opacity:.55; }
 #menu > .menu-scenery { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
@@ -100,7 +89,7 @@ const MENU_CSS = `
 @keyframes gear-turn { to { transform:rotate(360deg); } }
 #menu:not(.painted) .scene-shade { background:linear-gradient(0deg,#080d0bb0,transparent 40%); }
 @media (min-width:768px) { #menu:not(.painted) .scene-shade { background:linear-gradient(90deg,#080d0bb0,transparent 48%); } }
-#menu .box, #menu.demo-home .box { box-sizing:border-box; border-radius:6px; border:8px solid #493522; background:repeating-linear-gradient(0deg,#221d16f5 0px,#221d16f5 35px,#2e261cf5 36px,#2e261cf5 38px); box-shadow:inset 0 0 0 2px #88704b,0 0 0 2px #141710,0 14px 32px #0008; position:relative; padding:20px; }
+#menu .box { box-sizing:border-box; border-radius:6px; border:8px solid #493522; background:repeating-linear-gradient(0deg,#221d16f5 0px,#221d16f5 35px,#2e261cf5 36px,#2e261cf5 38px); box-shadow:inset 0 0 0 2px #88704b,0 0 0 2px #141710,0 14px 32px #0008; position:relative; padding:20px; }
 #menu .box::before { content:""; position:absolute; inset:4px; pointer-events:none; background:radial-gradient(circle at 3px 3px,#b2ad99 0 2px,#31362c 3px,transparent 4px),radial-gradient(circle at calc(100% - 3px) 3px,#b2ad99 0 2px,#31362c 3px,transparent 4px); }
 #menu .btn, #menu .btn.b, #menu .btn.g { border-radius:4px; border:2px solid #141c12; background:linear-gradient(#547341,#344f2b); box-shadow:inset 0 0 0 1px #8c9d69,inset 0 3px 0 #c2d49730,0 4px 0 #10160e; position:relative; padding-left:18px; padding-right:18px; transition:transform .08s,filter .08s; }
 #menu .btn.g { background:linear-gradient(#55594c,#343b31); box-shadow:inset 0 0 0 1px #8a8c76,0 4px 0 #10160e; }
@@ -110,9 +99,16 @@ const MENU_CSS = `
 #menu .btn:focus-visible { outline:3px solid #e7c779; outline-offset:4px; }
 #menu .seat, #menu .game { border-radius:4px; }
 #menu h1 { color:#f1d288; }
+/* Home: the main button, then the games to join on a shelf of their own. */
+#menu.demo-home .box { padding:14px 16px 16px; }
+#menu.demo-home .btn { margin:0 0 12px; padding-top:14px; padding-bottom:14px; font-size:18px; }
+#menu.demo-home .games-heading { display:flex; align-items:center; gap:10px; margin:18px 0 10px; font-size:15px; line-height:18px; color:#f1d288; }
+#menu.demo-home .games-heading::before, #menu.demo-home .games-heading::after { content:""; flex:1; height:1px; background:#88704b; }
+#menu.demo-home .games-note { display:flex; align-items:center; justify-content:center; min-height:48px; box-sizing:border-box; margin:0; padding:8px 12px; text-align:center; background:#0004; border:1px dashed #88704b99; border-radius:4px; }
+#menu.demo-home .err { margin-top:8px; }
+#menu.demo-home .err:empty { display:none; }
 @media (max-width:767px) {
   #menu { align-items:flex-end; }
-  #menu.demo-home > .home-menu { align-items:flex-end; }
   #menu.demo-home .box { max-height:48vh; }
   #menu:not(.demo-home) > .box { max-height:65vh; }
   #menu[data-mode="lobby"] > .box { max-height:72vh; padding:12px; }
@@ -123,9 +119,8 @@ const MENU_CSS = `
 }
 @media (min-width:768px) {
   #menu { justify-content:flex-start; padding-left:5%; }
-  #menu.demo-home > .home-title { text-align:left; }
-  #menu.demo-home .title-sprite { margin:0; }
-  #menu.demo-home .box:has(.games) { max-width:460px; }
+  #menu.demo-home .box { display:block; max-width:420px; }
+  #menu.demo-home .games { grid-template-columns:minmax(0,1fr); }
 }
 @media (prefers-reduced-motion:reduce) {
   #menu .firelight, #menu .ember, #menu .gear { animation:none; }
@@ -155,12 +150,6 @@ export const Menu = class {
       failed: () => this.paint()
     });
     this.boxWatch = globalThis.ResizeObserver && new ResizeObserver(() => this.frameScene());
-    this.sdk && this.sdk.assets.url("goblin-defend-title", {
-      size: "original"
-    }).then(url => {
-      this.titleSpriteUrl = url;
-      this.updateTitleSprite();
-    }).catch(() => {});
     addEventListener("resize", () => {
       this.layoutScenery();
       this.frameScene(true);
@@ -196,8 +185,7 @@ export const Menu = class {
       h = innerHeight;
     if (!box) return [-1, -1, 1, 1];
     if (w >= 768) return [Math.min(.35, box.right / w * 2 - .96), -.92, .97, .92];
-    const title = this.mode === "title" && this.el.querySelector(".home-title")?.getBoundingClientRect(),
-      top = 1 - (title ? title.bottom + 4 : 26) / h * 2;
+    const top = 1 - 26 / h * 2;
     return [-1, Math.min(top - .5, 1 - box.top / h * 2 + .02), 1, top];
   }
   frameScene(resized) {
@@ -227,19 +215,6 @@ export const Menu = class {
     const url = this.sceneryUrls[camp ? "forest-campfire" : "workshop-interior"];
     if (url) paint.style.backgroundImage = `url("${url}")`;
   }
-  updateTitleSprite() {
-    const title = this.el.querySelector(".home-title");
-    if (!title || !this.titleSpriteUrl || title.querySelector("img")) return;
-    const image = new Image();
-    image.className = "title-sprite";
-    image.alt = "Goblin Defend";
-    image.width = 1600;
-    image.height = 260;
-    image.src = this.titleSpriteUrl;
-    image.onload = () => {
-      if (title.isConnected) title.replaceChildren(image);
-    };
-  }
   show(e, scene = {}) {
     if (homepageDemo) homepageDemo.setActive(false);
     // The last sight of the battle stays, dimmed, until the next scene is drawn.
@@ -258,14 +233,13 @@ export const Menu = class {
       portraits.get(source).push(box);
     }
     while (this.el.lastChild !== this.scenery) this.el.lastChild.remove();
-    this.el.insertAdjacentHTML("beforeend", (this.mode === "title" ? `<h1 class="home-title txt">Goblin Defend</h1><div class="home-menu"><div class="box">${e}</div></div>` : `<div class="box">${e}</div>`));
+    this.el.insertAdjacentHTML("beforeend", (this.mode === "title" ? '<h1 class="home-title">Goblin Defend</h1>' : "") + `<div class="box">${e}</div>`);
     for (const box of this.el.querySelectorAll("[data-portrait]")) {
       const source = box.dataset.portrait,
         retained = portraits.get(source)?.shift();
       if (retained) box.replaceWith(retained);else playerPortrait(box, source, this.sdk);
     }
     this.layoutScenery();
-    this.updateTitleSprite();
     this.el.classList.add("on");
     this.boxWatch?.disconnect();
     this.boxWatch?.observe(this.el.querySelector(".box"));
@@ -294,9 +268,10 @@ export const Menu = class {
   title() {
     this.mode = "title";
     let e = !!this.sdk,
+      saved = e && this.h.savedGame?.(),
       t = this.show(`
-      ${e && this.h.savedGame?.() ? '<button class="btn b txt" id="bReconnect">Reconnect to your game</button>' : ""}
-      <button class="btn b txt" id="bCr" ${e ? "" : "disabled"}>Host a game</button>
+      ${saved ? '<button class="btn b txt" id="bReconnect">Reconnect to your game</button>' : ""}
+      <button class="btn ${saved ? "g" : "b"} txt" id="bCr" ${e ? "" : "disabled"}>Host a game</button>
       <h2 class="games-heading txt">Hosted games</h2>
       <div class="games" aria-label="Hosted games"><p class="games-note txt" role="status">${e ? "Finding games..." : "Open in AppFold to play with friends."}</p></div>
       <div class="err txt" role="status"></div>`);

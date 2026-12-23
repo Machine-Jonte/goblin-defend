@@ -83,7 +83,7 @@
       url: async (name) => {
         const local = { "player-red.webp": "_assets/player-red.webp", "player-blue.webp": "_assets/player-blue.webp",
           "player-teal.webp": "_assets/player-teal.webp", "player-gold.webp": "_assets/player-gold.webp",
-          "goblin-defend-title": "_assets/goblin-defend-title.png", "workshop-interior": "_assets/workshop-interior.webp",
+          "workshop-interior": "_assets/workshop-interior.webp",
           "forest-campfire": "_assets/forest-campfire.webp" };
         if (local[name]) return local[name];
         throw new Error(name + ": not in this repo");

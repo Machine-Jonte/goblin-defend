@@ -92,7 +92,7 @@ game.match = {tick:() => ticks++, field:null};
 game.shownSeat = () => 1;
 game.hud = {
   update:() => hudUpdates++,
-  stats() {}, maps() {}, lives() {}
+  income() {}, maps() {}, lives() {}
 };
 game.view = {frame:() => visualUpdates++};
 game.frame(.02);

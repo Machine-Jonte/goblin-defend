@@ -31,6 +31,8 @@ const HUD_CSS = `
 .seat .hp i { position:absolute; left:0; top:0; bottom:0; background: linear-gradient(#8ff07a, #2fae33); transition: width .3s; }
 .seat .hp b { position:absolute; inset:0; font-size:10px; line-height:11px; text-align:center; font-weight:900; text-shadow:0 1px 0 #000; }
 .seat .nm { width:100%; font-size:10px; line-height:12px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+.seat .inc { display:flex; align-items:center; justify-content:center; gap:2px; max-width:100%; margin-top:1px; padding:0 5px 0 3px; border-radius:8px; background:#1a0d06d9; font-size:11px; line-height:14px; color:var(--gold); white-space:nowrap; font-variant-numeric:tabular-nums; }
+.seat .inc .coin { width:10px; height:10px; border-width:1px; }
 .seat.out { filter: grayscale(1) brightness(.7); }
 .seat.watch .pf { box-shadow: 0 0 0 3px #fff, 0 0 12px 3px #fffa; }
 .seat .tag { order:-1; width:100%; height:12px; font-size:7px; line-height:10px; text-align:center; padding:0; border-radius:4px; background:#c0261b; border:1px solid #000; white-space:nowrap; }
@@ -164,22 +166,6 @@ const HUD_CSS = `
 #watching { position:absolute; left:50%; transform:translateX(-50%); display:none; width:max-content; max-width:calc(100% - 16px); overflow-wrap:anywhere; text-align:center; font-size:12px; padding:4px 12px; border-radius:12px; background:#000b; border:2px solid #fff6; cursor:pointer; }
 #watching.on { display:block; }
 
-/* ---- player stats ---- */
-#stats-toggle { display:block; width:100%; min-height:44px; margin-top:4px; font:inherit; font-size:12px; padding:8px 10px; color:#fff1ce; background:linear-gradient(#43504a,#202d28); border:2px solid #c6a363; border-radius:6px; cursor:pointer; }
-#stats-shell { display:none; position:fixed; inset:0; padding:16px 12px; background:#0009; align-items:center; justify-content:center; z-index:7; }
-#stats-shell.open { display:flex; }
-#stats-panel { width:100%; max-width:420px; max-height:100%; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; padding:14px; background:linear-gradient(#5a3b1f,#2c1a0b); border:3px solid #120802; border-radius:14px; box-shadow:inset 0 0 0 2px #8a5a2a; }
-.stats-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; }
-.stats-heading h2 { margin:0; font-size:20px; }
-#stats-close { font:inherit; font-size:14px; color:#fff; background:#684829; border:2px solid #000; border-radius:8px; padding:7px 10px; cursor:pointer; }
-#stats-web-toggle { display:none; }
-.stats-player { padding:10px 0; border-top:1px solid #b38b5a; }
-.stats-player h3 { font-size:15px; margin:0 0 6px; overflow-wrap:anywhere; color:var(--gold); }
-.stats-income { font-size:13px; margin-bottom:8px; }
-.stats-counts { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:6px 12px; font-size:12px; }
-.stats-counts div { display:flex; justify-content:space-between; align-items:flex-start; gap:6px; min-width:0; }
-.stats-counts span { min-width:0; overflow-wrap:anywhere; }
-.stats-counts b { flex:none; font-variant-numeric:tabular-nums; }
 .card.setup-locked { filter:saturate(.55); }
 /* Reserve a side strip only while the live maps are open. */
 #maps-toggle:hover { background:linear-gradient(#586653,#2b3d30); }
@@ -199,9 +185,7 @@ const HUD_CSS = `
   .player-map .map-name { font-size:11px; }
 }
 @media (min-width:1000px) {
-  #hud { --stats-space:280px; }
-  #hud.web-stats-hidden { --stats-space:0px; }
-  #top { left:8px; right:8px; padding:calc(env(safe-area-inset-top,0px) + 4px) max(112px,calc(var(--appfold-menu-inset-right,0px) + 112px)) 4px 72px; grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr); gap:8px; }
+  #top { left:8px; right:8px; padding:calc(env(safe-area-inset-top,0px) + 4px) max(8px,calc(var(--appfold-menu-inset-right,0px) + 8px)) 4px 232px; grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr); gap:8px; }
   #top .seat { flex:0 1 66px; }
   #top .seat .pf { width:36px; }
   #top .seat .tag { height:10px; line-height:8px; }
@@ -219,18 +203,7 @@ const HUD_CSS = `
   #tray .tower-groups button { flex:1 0 30%; min-width:0; }
   #tray .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 10px; align-content:start; overflow:auto; padding:10px 5px 14px; touch-action:pan-y; scrollbar-width:thin; overscroll-behavior:contain; }
   #tray .card, #tray .card:not(.send), #tray .card.send { width:100%; max-width:none; min-width:0; height:104px; border-radius:8px; }
-  #tray .hint { position:fixed; top:var(--arena-top,79px); bottom:auto; left:232px; right:calc(var(--stats-space) + 12px); margin-bottom:0; }
-  #player-maps { right:calc(var(--stats-space) + 8px); }
-  #watching { right:calc(var(--stats-space) + 8px); }
-  #stats-web-toggle { display:block; position:absolute; right:max(12px,calc(var(--appfold-menu-inset-right,0px) + 8px)); top:calc(env(safe-area-inset-top,0px) + 12px); min-height:44px; padding:8px 12px; font:inherit; font-size:12px; color:#fff1ce; background:linear-gradient(#43504a,#202d28); border:2px solid #c6a363; border-radius:6px; cursor:pointer; }
-  #stats-web-toggle:focus-visible { outline:3px solid #fff1ce; outline-offset:2px; }
-  #stats-close { min-height:44px; }
-  #stats-shell { display:flex; inset:var(--arena-top,79px) 10px 8px auto; width:260px; padding:0; background:none; align-items:stretch; }
-  #hud.web-stats-hidden #stats-shell { display:none; }
-  #stats-panel { max-width:none; }
-  .stats-heading { gap:6px; }
-  .stats-heading h2 { font-size:18px; }
-  #stats-panel { padding:10px; border-radius:8px; }
+  #tray .hint { position:fixed; top:var(--arena-top,79px); bottom:auto; left:232px; right:12px; margin-bottom:0; }
 }
 `;
 const el = (r, e, t) => {
@@ -238,6 +211,8 @@ const el = (r, e, t) => {
   return e && (n.className = e), t !== void 0 && (n.innerHTML = t), n;
 };
 const clock = r => (r = Math.max(0, Math.floor(r)), `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`);
+// 950, 1.2k, 34k: always rounded down, so it never promises more than there is.
+const shortNumber = n => n < 1e3 ? String(Math.floor(n)) : n < 1e4 ? (Math.floor(n / 100) / 10) + "k" : n < 1e6 ? Math.floor(n / 1e3) + "k" : (Math.floor(n / 1e5) / 10) + "M";
 const hexColor = r => "#" + r.toString(16).padStart(6, "0");
 export const Hud = class {
   constructor(e, t, sound) {
@@ -246,11 +221,9 @@ export const Hud = class {
     n.textContent = HUD_CSS, document.head.appendChild(n);
     let i = this.root = el("div");
     i.id = "hud", i.innerHTML = `
-      <div id="top"><details id="game-menu" class="hx"><summary class="txt">Menu</summary><div class="menu-actions"><button id="maps-toggle" type="button" class="txt" aria-controls="player-maps" aria-expanded="false">Maps</button><button id="stats-toggle" type="button" class="txt" aria-controls="stats-shell" aria-expanded="false">Stats</button><fieldset id="sound-settings"><legend>Sound</legend><label class="sound-mute" for="sound-muted"><input id="sound-muted" type="checkbox">Mute sounds</label><div class="sound-volume-label"><label for="sound-volume">Volume</label><output id="sound-volume-value" for="sound-volume"></output></div><input id="sound-volume" class="sound-level" type="range" min="0" max="100" step="1"><div class="sound-volume-label"><label for="sound-effects">Effects</label><output id="sound-effects-value" for="sound-effects"></output></div><input id="sound-effects" class="sound-level" type="range" min="0" max="100" step="1"><div class="sound-volume-label"><label for="sound-music">Music</label><output id="sound-music-value" for="sound-music"></output></div><input id="sound-music" class="sound-level" type="range" min="0" max="100" step="1"></fieldset><button id="exit-game" type="button" class="txt"><span class="exit-symbol" aria-hidden="true">&larr;</span>Exit Game</button></div></details><div class="seats l"></div><div id="clock"><div class="t txt">0:00</div><div class="w txt"></div></div><div class="seats r"></div></div>
-      <button id="stats-web-toggle" type="button" class="hx txt" aria-controls="stats-shell" aria-expanded="true">Hide Stats</button>
+      <div id="top"><details id="game-menu" class="hx"><summary class="txt">Menu</summary><div class="menu-actions"><button id="maps-toggle" type="button" class="txt" aria-controls="player-maps" aria-expanded="false">Maps</button><fieldset id="sound-settings"><legend>Sound</legend><label class="sound-mute" for="sound-muted"><input id="sound-muted" type="checkbox">Mute sounds</label><div class="sound-volume-label"><label for="sound-volume">Volume</label><output id="sound-volume-value" for="sound-volume"></output></div><input id="sound-volume" class="sound-level" type="range" min="0" max="100" step="1"><div class="sound-volume-label"><label for="sound-effects">Effects</label><output id="sound-effects-value" for="sound-effects"></output></div><input id="sound-effects" class="sound-level" type="range" min="0" max="100" step="1"><div class="sound-volume-label"><label for="sound-music">Music</label><output id="sound-music-value" for="sound-music"></output></div><input id="sound-music" class="sound-level" type="range" min="0" max="100" step="1"></fieldset><button id="exit-game" type="button" class="txt"><span class="exit-symbol" aria-hidden="true">&larr;</span>Exit Game</button></div></details><div class="seats l"></div><div id="clock"><div class="t txt">0:00</div><div class="w txt"></div></div><div class="seats r"></div></div>
       <dialog id="exit-confirm" aria-labelledby="exit-confirm-title"><h2 id="exit-confirm-title" class="txt">Are you sure you want to exit the game?</h2><div class="actions"><button id="exit-confirm-cancel" type="button" autofocus>Cancel</button><button id="exit-confirm-yes" type="button">Exit Game</button></div></dialog>
       <div id="player-maps" aria-label="Live player maps" hidden></div>
-      <div id="stats-shell" class="hx"><section id="stats-panel" aria-label="Game stats"><div class="stats-heading"><h2 class="txt">Game stats</h2><button id="stats-close" class="txt">Hide</button></div><div id="stats-content"></div></section></div>
       <div id="feed"></div>
       <div id="banner" class="txt"></div>
       <div id="watching" class="hx txt"></div>
@@ -286,11 +259,6 @@ export const Hud = class {
     let s = this.q(".pips .row");
     for (let a = 0; a < 10; a++) s.appendChild(el("div", "p"));
     this.q("#watching").onclick = () => this.h.watch(null), this.makeCards(), this.seatEls = new Map();
-    this.q("#stats-toggle").onclick = () => {
-      this.q("#game-menu").open = false;
-      this.showStats(window.innerWidth >= 1000 ? this.root.classList.contains("web-stats-hidden") : true);
-    };
-    this.q("#stats-web-toggle").onclick = () => this.showStats(this.root.classList.contains("web-stats-hidden"));
     this.q("#maps-toggle").onclick = () => {
       this.q("#game-menu").open = false;
       this.showMaps(this.q("#player-maps").hidden);
@@ -339,10 +307,6 @@ export const Hud = class {
     }, {
       capture: true
     });
-    this.q("#stats-close").onclick = () => this.showStats(false);
-    this.q("#stats-shell").onclick = event => {
-      if (event.target === this.q("#stats-shell")) this.showStats(false);
-    };
     document.addEventListener("keydown", event => {
       if (event.key === "Escape" && this.root.style.display !== "none") {
         if (exitDialog.open) return;
@@ -351,7 +315,7 @@ export const Hud = class {
           gameMenu.querySelector("summary").focus();
         } else if (this.h.clearBuild()) {
           event.preventDefault();
-        } else if (!this.q("#player-maps").hidden) this.showMaps(false);else this.showStats(false);
+        } else if (!this.q("#player-maps").hidden) this.showMaps(false);
       }
     });
     this.mapEls = new Map();
@@ -454,17 +418,6 @@ export const Hud = class {
       map.button.dataset.creatures = live;
     }
   }
-  showStats(open) {
-    if (window.innerWidth >= 1000) {
-      this.root.classList.toggle("web-stats-hidden", !open);
-      this.q("#stats-web-toggle").textContent = open ? "Hide Stats" : "Show Stats";
-      this.q("#stats-web-toggle").setAttribute("aria-expanded", String(open));
-      this.q("#stats-toggle").textContent = open ? "Hide Stats" : "Stats";
-      this.h.layout && this.h.layout();
-    } else this.q("#stats-shell").classList.toggle("open", open);
-    this.q("#stats-toggle").setAttribute("aria-expanded", String(open));
-    (open ? this.q("#stats-close") : this.q(window.innerWidth >= 1000 ? "#stats-web-toggle" : "#game-menu summary")).focus();
-  }
   showMaps(open) {
     this.q("#player-maps").hidden = !open;
     this.q("#maps-toggle").setAttribute("aria-expanded", String(open));
@@ -473,11 +426,17 @@ export const Hud = class {
     if (!open) this.q("#game-menu summary").focus();
     this.h.layout && this.h.layout();
   }
-  stats(match) {
-    const html = match.seats.map(seat => `<section class="stats-player"><h3 class="txt">${escapeHtml(seat.name)}${seat.seat === match.mySeat ? " (you)" : ""}</h3><div class="stats-income txt">Income +${seat.seat === match.mySeat && match.field ? match.field.income : seat.income ?? START_INCOME}</div><div class="stats-income txt">Creatures sent</div><div class="stats-counts txt">${UNIT_KEYS.map(key => `<div><span>${escapeHtml(UNITS[key].name)}</span><b>${seat.sentByType?.[key] || 0}</b></div>`).join("")}</div></section>`).join("");
-    if (html !== this.statsHtml) {
-      this.statsHtml = html;
-      this.q("#stats-content").innerHTML = html;
+  income(match) {
+    for (const [id, element] of this.seatEls) {
+      const seat = match.seatOf(id);
+      if (!seat) continue;
+      const income = (id === match.mySeat && match.field ? match.field.income : seat.income) ?? START_INCOME,
+        line = element.querySelector(".inc");
+      if (line.dataset.income === String(income)) continue;
+      line.dataset.income = income;
+      line.querySelector("b").textContent = "+" + shortNumber(income);
+      line.title = `Income +${income}`;
+      line.setAttribute("aria-label", line.title);
     }
   }
   bounds() {
@@ -486,9 +445,6 @@ export const Hud = class {
       watching = this.q("#watching");
     const wide = window.innerWidth >= 1000,
       left = wide ? this.q("#tray").getBoundingClientRect().right + 8 : 0;
-    const statsRight = wide && !this.root.classList.contains("web-stats-hidden") ? window.innerWidth - this.q("#stats-shell").getBoundingClientRect().left + 10 : 0;
-    this.q("#stats-close").textContent = wide ? "Hide" : "Close";
-    this.q("#stats-toggle").setAttribute("aria-expanded", String(wide ? !this.root.classList.contains("web-stats-hidden") : this.q("#stats-shell").classList.contains("open")));
     this.root.style.setProperty("--header-height", header.bottom + "px");
     this.root.style.setProperty("--arena-top", header.bottom + 6 + "px");
     watching.style.top = header.bottom + 6 + "px";
@@ -501,7 +457,7 @@ export const Hud = class {
       top,
       bottom,
       left,
-      right: statsRight + (maps.hidden ? 0 : 104)
+      right: maps.hidden ? 0 : 104
     };
   }
   show(e) {
@@ -509,12 +465,6 @@ export const Hud = class {
     if (!e) {
       this.q("#game-menu").open = false;
       this.q("#exit-confirm").close();
-      this.q("#stats-shell").classList.remove("open");
-      this.root.classList.remove("web-stats-hidden");
-      this.q("#stats-web-toggle").textContent = "Hide Stats";
-      this.q("#stats-web-toggle").setAttribute("aria-expanded", "true");
-      this.q("#stats-toggle").textContent = "Stats";
-      this.q("#stats-toggle").setAttribute("aria-expanded", "false");
       this.showMaps(false);
     }
   }
@@ -613,7 +563,7 @@ export const Hud = class {
       let d = this.seatEls.get(l.seat);
       if (!d) {
         d = el("div", "seat hx");
-        d.innerHTML = '<div class="pf player-portrait" role="img" aria-label="Player portrait"></div><div class="hp"><i></i><b></b></div><div class="nm txt"></div>';
+        d.innerHTML = '<div class="pf player-portrait" role="img" aria-label="Player portrait"></div><div class="hp"><i></i><b></b></div><div class="nm txt"></div><div class="inc txt" role="img"><span class="coin"></span><b></b></div>';
         d.onclick = () => this.h.watch(l.seat);
         this.seatEls.set(l.seat, d);
       }
