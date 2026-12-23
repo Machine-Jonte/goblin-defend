@@ -10,6 +10,8 @@ import { TOWER_KEYS, UNIT_KEYS, TOWERS } from "./src/rules/config.js";
 import { loadAll } from "./src/models/models.js";
 import "./src/rules/grid.js";
 import { World } from "./src/render/world.js";
+import { RenderThread } from "./src/render/thread.js";
+import { ArenaOpening } from "./src/render/arena-opening.js";
 import "./src/render/looks.js";
 import { ArenaView } from "./src/render/arena.js";
 import { renderThumbnails } from "./src/render/portraits.js";
@@ -22,11 +24,15 @@ import "./src/net/snapshot.js";
 import "./src/rules/bot.js";
 import { SEAT_COLORS, Match, MAX_SEATS } from "./src/net/match.js";
 import { wrapRoom } from "./src/net/rooms.js";
+import { savedGame, rememberGame, forgetGame, seatIdentity } from "./src/net/reconnect.js";
 import { Sound } from "./src/sound.js";
 import { Menu } from "./src/ui/menu.js";
 import { homepageDemo } from "./src/ui/demo.js";
 const canvas = document.getElementById("c");
-export const world = new World(canvas);
+const threadedDrawing = typeof Worker !== "undefined" && !!canvas.transferControlToOffscreen;
+export const world = new World(threadedDrawing ? document.createElement("canvas") : canvas, threadedDrawing);
+world.displayCanvas = canvas;
+if (threadedDrawing) world.renderThread = new RenderThread(canvas);
 const sound = new Sound();
 export let sdk = null;
 let username = "You";
@@ -34,6 +40,7 @@ let match = null;
 export let game = null;
 let hud = null;
 let menu = null;
+let arenaOpening = null;
 addEventListener("pointerdown", () => sound.unlock(), {
   capture: true
 });
@@ -53,65 +60,39 @@ async function boot() {
   }), world.dress(SEAT_COLORS[0]);
   world.lightPortalMaterials(world.scene);
   world.portalMaterialsReady = true;
-  await world.renderer.compileAsync(world.scene, world.camera);
   let e = renderThumbnails(world, {
       towers: TOWER_KEYS,
       units: UNIT_KEYS,
       portraits: SEAT_COLORS.map(n => [n, n])
     }),
     t = new ArenaView(world);
-  t.setObstacles([0]);
-  const warmCreeps = UNIT_KEYS.map(key => t.spawnCreep({
-    key,
-    x: 5.5,
-    y: 7.5
-  }));
-  t.syncTowers(TOWER_KEYS.flatMap((type, index) => [0, 1].map(copy => ({
-    type,
-    c: (index * 2 + copy) % 11,
-    r: 2 + Math.floor((index * 2 + copy) / 11),
-    lvl: 0
-  }))));
-  const warmTowers = [...t.towers.values()];
-  for (const tower of warmTowers) t.towerEffect(tower);
-  world.lightPortalMaterials(world.scene);
-  await world.renderer.compileAsync(world.scene, world.camera);
-  world.renderer.shadowMap.needsUpdate = true;
-  world.renderCachedScene();
-  const gl = world.renderer.getContext(),
-    warmFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  gl.flush();
-  if (warmFence) {
-    await new Promise(resolve => {
-      const poll = () => {
-        if (!gl.isContextLost() && gl.clientWaitSync(warmFence, 0, 0) === gl.TIMEOUT_EXPIRED) {
-          setTimeout(poll, 16);
-        } else {
-          gl.deleteSync(warmFence);
-          resolve();
-        }
-      };
-      poll();
-    });
+  if (world.renderThread) {
+    // Thumbnails are complete. Keeping their unused GPU context competes with
+    // the arena worker for texture and framebuffer memory on every device.
+    if (world._renderer) {
+      world._renderer.dispose();
+      world._renderer.forceContextLoss();
+    }
+    world.renderThread.start(world);
   }
-  for (const visual of warmCreeps) t.release(visual);
-  for (const tower of warmTowers) t.root.remove(tower.obj);
-  t.clear();
   game = new Game({
     world: world,
     view: t,
     hud: null,
     thumbs: e,
     sound: sound
-  }), hud = new Hud(e, game.hudHandlers()), game.hud = hud, hud.show(false), menu = new Menu({
+  }), hud = new Hud(e, game.hudHandlers(), sound), game.hud = hud, hud.show(false), menu = new Menu({
     thumbs: e,
     sdk: sdk,
     handlers: {
       create: createRoom,
       join: joinRoom,
+      reconnect: reconnectRoom,
+      savedGame,
       start: () => match && match.start(),
       addBot: () => match && match.addBot(),
       removeBot: () => match && match.removeBot(),
+      cycleBot: seat => match && match.cycleBot(seat),
       again: backToLobby,
       leave: leaveMatch
     }
@@ -125,49 +106,100 @@ async function boot() {
   }), requestAnimationFrame(frame), menu.title();
 }
 function startMatch(r, coverage = obstacleCoverageDefault) {
+  arenaOpening = null;
   homepageDemo && homepageDemo.setActive(false);
   match && match.net.leave(), game.attach(null), match = new Match(r, {
     on: (e, t) => {
+      if (e === "identity") {
+        if (!match || match.net !== r) return;
+        if (t.error) {
+          forgetGame(r.id);
+          r.leave();
+          match = null;
+          game.attach(null);
+          hud.show(false);
+          menu.title();
+          menu.error(t.error);
+        } else if (t.seat !== null) rememberGame({id: r.id, token: r.identity.token});
+        return;
+      }
       if (e === "closed") {
+        if (t.closedReason !== "disconnected") forgetGame(r.id);
         if (match && match.net === r) onMatchState();
         return;
       }
+      if (!game.match || game.match.net !== r) return;
       game.on(e, t), e === "state" && onMatchState();
     }
-  }, coverage), game.attach(match), game.view.root.visible = true, window.goblinDefend.match = match, onMatchState();
+  }, coverage), game.attach(match), game.on("state", match), game.view.root.visible = true, window.goblinDefend.match = match, onMatchState();
+  if (r.isHost && r.identity) rememberGame({id: r.id, token: r.identity.token});
+  else match.identify();
 }
 function onMatchState() {
   if (match && match.closedReason !== null) {
+    arenaOpening = null;
     game.attach(null), hud.show(false), menu.closed(match);
     return;
   }
-  match && (match.phase === "lobby" ? (hud.show(false), match.net.local || menu.lobby(match)) : match.phase === "end" ? (hud.show(true), menu.end(match)) : (hud.show(true), menu.hide(), game.relayout()));
+  if (!match) return;
+  if (match.phase === "lobby") {
+    arenaOpening = null;
+    hud.show(false), match.net.local || menu.lobby(match);
+  } else if (match.phase === "end") {
+    arenaOpening = null;
+    forgetGame(match.net.id), hud.show(true), menu.end(match);
+  } else {
+    hud.show(true), game.relayout();
+    if (menu.el.classList.contains("on")) {
+      arenaOpening ||= new ArenaOpening(match, world);
+      menu.error("Opening arena...");
+      const start = menu.el.querySelector("#bGo");
+      if (start) start.disabled = true;
+    }
+  }
 }
 async function createRoom(coverage = obstacleCoverageDefault) {
   try {
+    const identity = await seatIdentity();
     let r = await sdk.rooms.create({
       maxPlayers: MAX_SEATS,
       open: true
     });
-    startMatch(wrapRoom(r), coverage);
+    startMatch(wrapRoom(r, identity), coverage);
   } catch (r) {
     menu.error(r.message || String(r));
   }
 }
-async function joinRoom(r) {
+async function joinRoom(r, record = null) {
   try {
+    const identity = await seatIdentity(record);
     let e = await sdk.rooms.join(r);
-    startMatch(wrapRoom(e));
+    startMatch(wrapRoom(e, identity));
   } catch (e) {
+    if (record && e.code === "room_not_found") {
+      forgetGame(record.id);
+      menu.title();
+      menu.error("Your previous game has closed. You can host or join another game.");
+      return;
+    }
     menu.error(e.code === "room_not_found" ? "That game is no longer available. Choose another." : e.code === "room_full" ? "That game just filled up. Choose another." : e.code === "forbidden" ? "You cannot join that game." : "Could not join the game. Try again.");
   }
+}
+async function reconnectRoom() {
+  const record = savedGame();
+  if (record) await joinRoom({id: record.id}, record);
 }
 function backToLobby() {
   if (match) {
     match.net.isHost && match.backToLobby();
   }
 }
-export function leaveMatch() {
+export function leaveMatch(keepReconnect = false) {
+  arenaOpening = null;
+  if (match && !keepReconnect) {
+    forgetGame(match.net.id);
+    match.wire({t: "Q"}, "host");
+  }
   match && match.net.leave(), match = null, game.attach(null), hud.show(false), menu.title();
 }
 let lastFrame = performance.now();
@@ -175,20 +207,26 @@ let renderedMenuVersion = -1;
 let arenaDrawPending = false;
 function frame(r) {
   const elapsed = Math.max(0, (r - lastFrame) / 1e3);
-  let e = Math.min(0.1, elapsed);
-  lastFrame = r, !document.hidden && match && game.frame(e);
+  if (!document.hidden && match && !menu.el.classList.contains("on")) world.observeFrame(elapsed * 1000, r);
+  lastFrame = r, !document.hidden && match && game.frame(elapsed);
   const demoFrame = homepageDemo && homepageDemo.frame(elapsed);
   if (demoFrame || renderedMenuVersion !== (menu && menu.menuVersion)) world.needsRender = true;
-  if (!document.hidden && (!menu || !menu.el.classList.contains("on"))) {
+  if (!document.hidden && (arenaOpening || !menu || !menu.el.classList.contains("on"))) {
     if (!arenaDrawPending) {
       arenaDrawPending = true;
       const draw = () => {
         arenaDrawPending = false;
-        if (document.hidden || menu && menu.el.classList.contains("on")) return;
-        if (world.render(() => game && game.visualFrame())) renderedMenuVersion = menu ? menu.menuVersion : -1;
+        if (document.hidden || !arenaOpening && menu && menu.el.classList.contains("on")) return;
+        const drawn = world.render(() => game && game.visualFrame());
+        if (arenaOpening && arenaOpening.match === match && arenaOpening.completed(world, drawn)) {
+          arenaOpening = null;
+          menu.hide();
+          game.relayout();
+        }
+        if (drawn) renderedMenuVersion = menu ? menu.menuVersion : -1;
       };
       if (window.scheduler && scheduler.postTask) scheduler.postTask(draw, {
-        priority: "user-visible"
+        priority: world.lastFrame ? "background" : "user-visible"
       });else setTimeout(draw, 0);
     }
   }
@@ -198,6 +236,11 @@ document.addEventListener("visibilitychange", () => {
   lastFrame = performance.now();
   document.hidden && match && match.handOff();
 });
+// Room simulation must also progress when the browser delays animation frames
+// behind GPU compositing, and while an original host is reloading.
+setInterval(() => {
+  if (match && !match.closedReason) match.tick();
+}, 1000 / 30);
 window.goblinDefend = {
   Field: Field,
   towerTypes: TOWERS,

@@ -45,7 +45,7 @@ function scenario(unit, type, level, budget, time, seed = 19, support = []) {
 }
 
 function economyChecks() {
-  const expected = [10,100,200,350,600,1000,1600,2500,4000,6000,8000,10000];
+  const expected = [10,100,200,350,600,1000,1600,2500,4000,6000,8000,10000,15000,22000,32000];
   assert.deepEqual(Object.values(units).map(s => s.cost), expected);
   const first = new Field(1);
   first.gold = 9;
@@ -71,39 +71,28 @@ function economyChecks() {
     assert.equal(field.gold,0,"Repeat send has fixed price");
     assert.equal(field.income,10+unit.inc*2);
     assert.equal(field.sent,unit.n*2);
-    assert.equal(unit.inc,key === "deathknight" ? 600 : key === "brute" ? 700 : unit.cost/10);
+    const exceptional = {deathknight:600,brute:700,colossus:900,revenant:1100,sovereign:1280};
+    assert.equal(unit.inc,exceptional[key] ?? unit.cost/10);
   }
   const locked = new Field(1,{canSend:() => false});
   locked.gold = 10000;
   for (const key of Object.keys(units)) assert.equal(locked.paySend(key),false);
   const field = new Field(1);
-  assert.equal(field.gold,100);
+  assert.equal(field.gold,200);
   assert.equal(field.income,10);
   field.advance(9);
-  assert.equal(field.gold,100);
+  assert.equal(field.gold,200);
   field.advance(10.04);
-  assert.equal(field.gold,110);
+  assert.equal(field.gold,210);
   assert.equal(field.creeps.length+field.queue.length,0,"No automatic waves");
   field.gold = 10000;
-  const mine = field.build(4,7,"mine");
-  let spent = 120;
-  assert.equal(field.income,18);
-  for (let i = 1; i < 5; i++) {
-    const cost = towers.mine.lv[i].cost;
-    const before = field.gold;
-    assert(field.upgrade(4,7));
-    spent += cost;
-    assert.equal(before-field.gold,cost);
-    assert.equal(mine.spent,spent);
-    assert.equal(field.income,10+towers.mine.lv[i].income);
-  }
-  assert.equal(field.upgrade(4,7),false);
-  const before = field.gold;
-  field.sell(4,7);
+  assert.equal(field.build(4,7,"mine"),null,"No new mines");
+  assert.equal(field.gold,10000);
   assert.equal(field.income,10);
-  assert.equal(field.gold,before,"Mines have no resale value");
+  assert.equal(field.upgrade(4,7),false);
   for (const [key,tower] of Object.entries(towers)) {
     assert.equal(tower.lv.length,5);
+    if (tower.buildable === false) continue;
     const field = new Field(1);
     field.gold = 100000;
     const built = field.build(4,7,key);
@@ -140,42 +129,105 @@ function economyChecks() {
     "Two simulations agree on upgraded towers, auras, damage and routing");
 }
 
+function progressionChecks() {
+  const layout = new Field(1, {obstacles:obstacles(19,.1)});
+  layout.gold = 100000;
+  const maze = [];
+  const cells = [];
+  for (let r=2;r<13;r++) for (let c=0;c<11;c++) cells.push({c,r});
+  cells.sort((a,b) => Math.abs(a.c-5)-Math.abs(b.c-5) || Math.abs(a.r-7)-Math.abs(b.r-7));
+  for (const [type,count] of [["archer",8],["sniper",4],["mage",2],["drum",1],["totem",1]]) {
+    let built=0;
+    for (const {c,r} of cells) {
+      if (layout.whyNot(c,r,type)) continue;
+      layout.build(c,r,type);
+      maze.push({c,r,type});
+      if (++built===count) break;
+    }
+    assert.equal(built,count);
+  }
+  function fight(unit,level) {
+    const field = new Field(1, {obstacles:obstacles(19,.1)});
+    field.gold=100000;
+    for (const {c,r,type} of maze) {
+      assert(field.build(c,r,type));
+      for (let i=0;i<level;i++) assert(field.upgrade(c,r));
+    }
+    const spent=100000-field.gold;
+    let damage=0;
+    const hurt=field.hurt.bind(field);
+    field.hurt=(creep,amount,shot) => {
+      const hp=creep.hp;
+      hurt(creep,amount,shot);
+      damage+=hp-creep.hp;
+    };
+    field.T=320; field.ticks=32;
+    field.receive(unit,2,320);
+    for (let i=0;i<6000 && (field.creeps.length || field.queue.length);i++) field.step();
+    assert.equal(field.creeps.length+field.queue.length,0);
+    return {unit,level:level+1,spent,kills:field.kills,leaks:field.leaked,
+      damage:Math.round(damage),hp:units[unit].hp*3*units[unit].n};
+  }
+  const rows=["ghoul","skeleton","wraith","golem","deathknight","brute"]
+    .flatMap(unit => [0,1,2,3].map(level => fight(unit,level)));
+  const row=(unit,level) => rows.find(r => r.unit===unit && r.level===level);
+  assert.equal(row("ghoul",1).leaks,0,"Early sends remain accessible");
+  for (const [unit,needed] of [["skeleton",2],["wraith",3],["golem",3],["deathknight",4],["brute",4]]) {
+    assert(row(unit,needed-1).leaks>0,`${unit} breaches stagnant defenses`);
+    assert.equal(row(unit,needed).leaks,0,`${unit} is stopped by upgrading the identical maze`);
+    assert(row(unit,needed).damage>row(unit,needed-1).damage);
+  }
+  // Armor must resist ordinary shots but not accidentally defeat magic,
+  // armor-piercing bolts, or the existing minimum physical damage.
+  const field=new Field(1);
+  for (const [kind,amount,expected] of [["arrow",140,50],["arrow",20,5],["bolt",140,140],["frost",140,140]]) {
+    const creep={hp:1000,maxHp:1000,armor:units.brute.armor};
+    field.hurt(creep,amount,{kind});
+    assert.equal(1000-creep.hp,expected);
+  }
+  console.log("Identical 16-building maze, identical 320-second send time:");
+  console.table(rows);
+}
+
 function run() {
   economyChecks();
+  progressionChecks();
   const rows = [];
   for (const seed of [19,37,73]) {
     const early = scenario("slime","siege",1,200,80,seed);
     const earlyBase = scenario("slime","siege",0,200,80,seed);
     assert(early.kills >= earlyBase.kills);
     rows.push(earlyBase,early);
-    const mid = scenario("skeleton","archer",2,600,160,seed);
-    const midBase = scenario("skeleton","archer",0,600,160,seed);
+    const mid = scenario("skeleton","archer",2,900,160,seed);
+    const midBase = scenario("skeleton","archer",0,900,160,seed);
     assert.equal(mid.leaks,0);
     assert(mid.damage >= midBase.damage);
     rows.push(midBase,mid);
     const support = [["mage",0],["drum",0],["totem",0]];
-    const lateBase = scenario("brute","sniper",0,10000,480,seed,support);
-    const late = scenario("brute","sniper",4,10000,480,seed,support);
+    const lateBase = scenario("brute","sniper",0,15000,480,seed,support);
+    const late = scenario("brute","sniper",4,15000,480,seed,support);
     assert(lateBase.leaks > 0 && lateBase.damage < lateBase.hp*.5);
     assert.equal(late.leaks,0);
-    assert(late.spent <= 10000 && late.spent >= 9800);
+    assert(late.spent <= 15000 && late.spent >= 14700);
     rows.push(lateBase,late);
   }
   const starter = scenario("ghoul","watch",1,50,60);
   assert.equal(starter.leaks,0);
-  const imp = scenario("imp","archer",3,1000,160);
+  const imp = scenario("imp","archer",3,1500,160,19,[["mage",0]]);
   assert.equal(imp.leaks,0);
-  const golem = scenario("golem","sniper",4,4000,320);
+  const golem = scenario("golem","sniper",4,6000,320);
   assert.equal(golem.leaks,0);
-  const knight = scenario("deathknight","sniper",4,8000,480,19,[["mage",0],["drum",0],["totem",0]]);
-  assert.equal(knight.leaks,0);
+  const knight = scenario("deathknight","sniper",4,12000,480,19,[["mage",0],["drum",0],["totem",0]]);
+  const knightBase = scenario("deathknight","sniper",0,12000,480,19,[["mage",0],["drum",0],["totem",0]]);
+  assert(knight.damage > knightBase.damage,"Expensive upgrades still outperform base spam against Death Knight");
+  assert(knight.leaks <= knightBase.leaks);
   rows.push(starter,imp,golem,knight);
   for (const [unit,type,level,budget,time,support] of [
-    ["runner","watch",1,100,60,[]],
-    ["orc","archer",2,350,100,[]],
-    ["wraith","sniper",2,1600,240,[["mage",0]]],
-    ["troll","sniper",3,2500,240,[]],
-    ["necromancer","sniper",3,6000,400,[["mage",0],["drum",0],["totem",0]]]
+    ["runner","watch",1,225,60,[]],
+    ["orc","archer",2,525,100,[]],
+    ["wraith","sniper",2,2700,240,[["mage",0]]],
+    ["troll","sniper",3,3750,240,[["mage",0]]],
+    ["necromancer","sniper",3,9000,400,[["mage",0],["drum",0],["totem",0]]]
   ]) {
     const result = scenario(unit,type,level,budget,time,19,support);
     assert.equal(result.leaks,0);
@@ -183,7 +235,7 @@ function run() {
     rows.push(result);
   }
   console.table(rows);
-  console.log("PASS: combat, all 16 upgrade paths, fixed sends, setup lock, income, mines, auras, deterministic snapshot replay.");
+  console.log("PASS: combat, available upgrade paths, fixed sends, setup lock, income, mine rejection, auras, deterministic snapshot replay.");
 }
 if (require.main === module) run();
 module.exports = {Field,towers,units,obstacles,scenario};

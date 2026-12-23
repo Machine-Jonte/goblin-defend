@@ -1,16 +1,25 @@
 // Player portraits and the small tower/creature thumbnails the HUD shows,
 // rendered once offscreen.
-import { Vector2, Scene, HemisphereLight, DirectionalLight, PerspectiveCamera, Group, Box3, Vector3, MathUtils, Color, AnimationMixer } from "three";
+import { Vector2, Scene, HemisphereLight, DirectionalLight, PerspectiveCamera, Group, Box3, Vector3, MathUtils, Color, AnimationMixer } from "../vendor/three/three.module.js";
 import { clips, spec } from "../models/models.js";
 import { towerModel, unitLook, creatureModel } from "./looks.js";
 import { escapeHtml } from "../ui/hud.js";
 import { sdk as appSdk } from "../../index.jsx";
+import renderedThumbnails from "./thumbnail-data.json";
 const THUMB_SIZE = 160;
+const THUMB_CACHE = "goblin-defend.thumbnails.v2";
 export function renderThumbnails(r, {
   towers: e,
   units: t,
   portraits: n
 }) {
+  const signature = JSON.stringify([e, t, n]);
+  if (renderedThumbnails.signature === signature) return renderedThumbnails.value;
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(THUMB_CACHE));
+    if (cached?.signature === signature && [...e.map(key => cached.value?.towers?.[key]), ...t.map(key => cached.value?.units?.[key])]
+      .every(image => typeof image === "string" && image.startsWith("data:image/png;base64,"))) return cached.value;
+  } catch {}
   let i = r.renderer,
     s = i.getSize(new Vector2()),
     a = i.getPixelRatio(),
@@ -68,7 +77,9 @@ export function renderThumbnails(r, {
   n.forEach(([color], slot) => {
     u.portraits[color] = "_assets/" + portraitAssets[slot];
   });
-  return i.setPixelRatio(a), i.setSize(s.x, s.y, false), i.toneMappingExposure = o, u;
+  i.setPixelRatio(a), i.setSize(s.x, s.y, false), i.toneMappingExposure = o;
+  try { sessionStorage.setItem(THUMB_CACHE, JSON.stringify({signature, value:u})); } catch {}
+  return u;
 }
 const playerPortraitCache = new Map();
 export function playerPortrait(box, source, sdk = appSdk) {

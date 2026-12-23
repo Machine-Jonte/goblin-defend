@@ -1,109 +1,21 @@
-// Loads the GLB models from the app's assets (meshopt-compressed) and hands
-// out clones and animation clips by name.
-import { TextureLoader, Box3, Vector3, Group, Color } from "three";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { clone } from "three/addons/utils/SkeletonUtils.js";
+// Loads the GLB models from the app's assets (meshopt-compressed), builds the
+// units that are made in code, and hands out clones and animation clips by name.
+import { TextureLoader, Box3, Vector3, Group, Color } from "../vendor/three/three.module.js";
+import { MeshoptDecoder } from "../vendor/three/addons/libs/meshopt_decoder.module.js";
+import { GLTFLoader } from "../vendor/three/addons/loaders/GLTFLoader.js";
+import { clone } from "../vendor/three/addons/utils/SkeletonUtils.js";
+import { CREATURES } from "./creatures.js";
+import { TOWERS } from "./towers.js";
 const MODELS = {
   "gd2-ghoul": {
-    file: "gd2-ghoul.glb",
+    file: "gd2-ghoul-2.glb",
+    // Ground speed the walk clip is made for, so the feet don't slide; the others assume 1.4.
+    stride: 1.88,
     fit: "h",
     size: 1.3,
     walk: "Walk",
     die: "Death",
     idle: "Idle"
-  },
-  "gd2-runner": {
-    file: "gd2-runner.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-imp": {
-    file: "gd2-imp.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-brute": {
-    file: "gd2-brute.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-slime": {
-    file: "gd2-slime.glb",
-    fit: "h",
-    size: 0.85,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-orc": {
-    file: "gd2-orc.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-troll": {
-    file: "gd2-troll.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-golem": {
-    file: "gd2-golem.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-skeleton": {
-    file: "gd2-skeleton.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-wraith": {
-    file: "gd2-wraith.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-necromancer": {
-    file: "gd2-necromancer.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  "gd2-deathknight": {
-    file: "gd2-deathknight.glb",
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
-  gd2towers: {
-    file: "gd2-towers-2.glb",
-    fit: null
   },
   gd2props: {
     file: "gd2-props.glb",
@@ -112,8 +24,21 @@ const MODELS = {
   gd2scenery: {
     file: "gd2-scenery.glb",
     fit: null
+  },
+  gd2portals: {
+    file: "gd2-portals.glb",
+    fit: null
   }
 };
+for (const name in CREATURES) MODELS["gd2-" + name] = {
+  build: CREATURES[name],
+  // Its height for the health bar and the portals.
+  size: name === "slime" ? .85 : 1.3,
+  walk: "Walk",
+  die: "Death",
+  idle: "Idle"
+};
+for (const name in TOWERS) MODELS["gd2-tower-" + name] = { build: TOWERS[name] };
 const gltfLoader = new GLTFLoader();
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 gltfLoader.register(r => (r.textureLoader = new TextureLoader(r.options.manager), {
@@ -139,10 +64,24 @@ function hideParts(r, e) {
     for (let s of i) "roughness" in s && (s.roughness = Math.max(.75, s.roughness)), "metalness" in s && (s.metalness = Math.min(.1, s.metalness)), s.map && (s.map.anisotropy = 4), e.glow && s.map && (s.emissive.set(16777215), s.emissiveMap = s.map, s.emissiveIntensity = e.glow);
   });
 }
+// A few models a turn, so the loading bar keeps moving while the files come in.
+async function buildAll(names, done) {
+  let since = 0;
+  for (const name of names) {
+    if (performance.now() - since > 24) {
+      await new Promise(next => setTimeout(next));
+      since = performance.now();
+    }
+    const spec = MODELS[name], made = spec.build();
+    if (made.stride) spec.stride = made.stride;
+    loaded.set(name, { ...made, spec });
+    done();
+  }
+}
 export async function loadAll(r) {
   let e = Object.keys(MODELS),
     t = 0;
-  await Promise.all(e.map(async n => {
+  await Promise.all([buildAll(e.filter(n => MODELS[n].build), () => r && r(++t, e.length)), ...e.filter(n => MODELS[n].file).map(async n => {
     let i = MODELS[n],
       s = await readAsset(i.file),
       a = await new Promise((h, u) => gltfLoader.parse(s, "", h, u)),
@@ -172,7 +111,7 @@ export async function loadAll(r) {
       spec: i
     });
     r && r(++t, e.length);
-  }));
+  })]);
 }
 function stripRootMotion(r) {
   for (let e of r.tracks) {

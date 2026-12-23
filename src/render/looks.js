@@ -1,7 +1,7 @@
 // Which model, colours and pose each tower level and creature uses.
-import { Group } from "three";
+import { Group } from "../vendor/three/three.module.js";
 import { UNITS, waveSpec } from "../rules/config.js";
-import { loaded, clips, make } from "../models/models.js";
+import { clips, make } from "../models/models.js";
 const UNIT_FALLBACK_MODEL = {
   wg: "ghoul",
   ws: "slime",
@@ -9,9 +9,7 @@ const UNIT_FALLBACK_MODEL = {
   wk: "skeleton"
 };
 export function towerModel(type) {
-  const model = loaded.get("gd2towers").root.getObjectByName(type).clone(true);
-  model.position.set(0, 0, 0);
-  return model;
+  return make("gd2-tower-" + type);
 }
 const TOWER_AIM = {
   watch: ["watch_bow"],
@@ -32,8 +30,10 @@ export function towerAimPivot(type, model) {
   }
   return pivot;
 }
+// The shot, and for towers with something burning or floating, a loop.
 export function towerClips(type) {
-  return clips("gd2towers").filter(clip => clip.name === type + "|Fire");
+  const named = name => clips("gd2-tower-" + type).find(clip => clip.name === type + "|" + name);
+  return { fire: named("Fire"), idle: named("Idle") };
 }
 export function unitLook(r) {
   const look = baseLook(r);

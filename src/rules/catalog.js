@@ -45,7 +45,7 @@ const sendingRoster = {
     name: "Runner",
     model: "ghoul",
     cost: 100,
-    hp: 240,
+    hp: 360,
     speed: 3,
     armor: 0,
     lives: 1,
@@ -57,7 +57,7 @@ const sendingRoster = {
     name: "Slime Swarm",
     model: "slime",
     cost: 200,
-    hp: 120,
+    hp: 200,
     speed: 2.1,
     armor: 0,
     lives: 1,
@@ -69,9 +69,9 @@ const sendingRoster = {
     name: "Orc",
     model: "orc",
     cost: 350,
-    hp: 900,
+    hp: 1400,
     speed: 1.4,
-    armor: 4,
+    armor: 8,
     lives: 2,
     n: 1,
     tint: null,
@@ -81,9 +81,9 @@ const sendingRoster = {
     name: "Skeleton",
     model: "skeleton",
     cost: 600,
-    hp: 1400,
+    hp: 2400,
     speed: 1.8,
-    armor: 9,
+    armor: 16,
     lives: 2,
     n: 1,
     tint: null,
@@ -93,9 +93,9 @@ const sendingRoster = {
     name: "Imp",
     model: "ghoul",
     cost: 1000,
-    hp: 2300,
+    hp: 4000,
     speed: 2.8,
-    armor: 3,
+    armor: 8,
     lives: 3,
     n: 1,
     tint: 0xe05743,
@@ -105,9 +105,9 @@ const sendingRoster = {
     name: "Wraith",
     model: "skeleton",
     cost: 1600,
-    hp: 3600,
+    hp: 6500,
     speed: 2.4,
-    armor: 12,
+    armor: 24,
     lives: 3,
     n: 1,
     tint: 0x80d8e6,
@@ -117,9 +117,9 @@ const sendingRoster = {
     name: "Forest Troll",
     model: "orc",
     cost: 2500,
-    hp: 7000,
+    hp: 12000,
     speed: 1.3,
-    armor: 12,
+    armor: 28,
     lives: 4,
     n: 1,
     tint: 0x749646,
@@ -129,9 +129,9 @@ const sendingRoster = {
     name: "Stone Golem",
     model: "orc",
     cost: 4000,
-    hp: 12000,
+    hp: 22000,
     speed: 1.05,
-    armor: 25,
+    armor: 50,
     lives: 5,
     n: 1,
     tint: 0x849892,
@@ -141,9 +141,9 @@ const sendingRoster = {
     name: "Necromancer",
     model: "skeleton",
     cost: 6000,
-    hp: 15000,
+    hp: 32000,
     speed: 1.65,
-    armor: 18,
+    armor: 40,
     lives: 6,
     n: 1,
     tint: 0x9853b7,
@@ -154,9 +154,9 @@ const sendingRoster = {
     model: "skeleton",
     cost: 8000,
     inc: 600,
-    hp: 24000,
+    hp: 42000,
     speed: 1.8,
-    armor: 40,
+    armor: 80,
     lives: 8,
     n: 1,
     tint: 0x5c758f,
@@ -167,13 +167,54 @@ const sendingRoster = {
     model: "ghoul",
     cost: 10000,
     inc: 700,
-    hp: 40000,
+    hp: 62000,
     speed: 1.4,
-    armor: 35,
+    armor: 90,
     lives: 10,
     n: 1,
     tint: 0xb85567,
     scale: 1.7
+  },
+  colossus: {
+    name: "Infernal Colossus",
+    model: "orc",
+    cost: 15000,
+    inc: 900,
+    hp: 130000,
+    speed: 1.5,
+    armor: 130,
+    lives: 12,
+    n: 1,
+    tint: 0xc74c24,
+    scale: 1.8
+  },
+  revenant: {
+    name: "Frost Revenant",
+    model: "skeleton",
+    cost: 22000,
+    inc: 1100,
+    hp: 155000,
+    speed: 1.7,
+    armor: 170,
+    lives: 15,
+    n: 1,
+    tint: 0x81e5ed,
+    scale: 1.85
+  },
+  sovereign: {
+    name: "Abyss Sovereign",
+    unstoppable: true,
+    description: "Unstoppable: immune to all damage, slows and stuns. Follows the maze and costs 20 lives on escape.",
+    model: "ghoul",
+    cost: 32000,
+    inc: 1280,
+    hp: 240000,
+    speed: 1.9,
+    armor: 220,
+    lives: 20,
+    n: 1,
+    tint: 0xb14edd,
+    scale: 1.95
   }
 };
 Object.keys(UNITS).forEach(key => delete UNITS[key]);
@@ -255,13 +296,14 @@ Object.assign(TOWERS, Object.fromEntries(Object.entries(newTowerDefinitions).map
     ...v[7]
   }]
 }])));
-TOWER_KEYS.push(...Object.keys(newTowerDefinitions));
+// Retain the mine definition for existing-game restoration, not new builds.
+TOWERS.mine.buildable = false;
+TOWER_KEYS.push(...Object.keys(newTowerDefinitions).filter(key => key !== "mine"));
 const towerCategories = {
   Damage: ["watch", "archer", "poison", "sniper", "executioner", "prism"],
   Splash: ["siege", "chain", "cannon", "flame", "quake"],
   Control: ["mage", "curse"],
-  Support: ["drum", "totem"],
-  Economy: ["mine"]
+  Support: ["drum", "totem"]
 };
 for (const [category, keys] of Object.entries(towerCategories)) for (const key of keys) TOWERS[key].category = category;
 const towerUpgradePaths = {
@@ -592,6 +634,39 @@ for (const [type, upgrades] of Object.entries(towerUpgradePaths)) {
     ...TOWERS[type].lv.at(-1),
     ...upgrade
   });
+}
+// Area attacks trade lone-target efficiency for coverage; utility is unchanged.
+const areaDamageScale = {mage: .5, siege: .45, cannon: .4, flame: .4, quake: .45, chain: .4};
+const areaBlurbs = {
+  siege: "Boulders damage groups; pair with single-target towers.",
+  cannon: "Explosive shells spread damage across clustered creatures.",
+  flame: "Burns groups at short range; weaker against lone creatures.",
+  quake: "Damages and briefly stuns every creature in range.",
+  chain: "Lightning jumps between creatures with diminishing damage."
+};
+for (const [type, tower] of Object.entries(TOWERS)) {
+  if (areaBlurbs[type]) tower.blurb = areaBlurbs[type];
+  const scale = areaDamageScale[type] || 1;
+  for (const level of tower.lv) {
+    if (level.dmg) level.dmg = Math.max(1, Math.round(level.dmg * scale));
+    if (level.burnDps) level.burnDps = Math.max(1, Math.round(level.burnDps * scale));
+  }
+  const base = tower.lv[0];
+  const dps = level => (level.dmg || 0) / (level.cd || 1) +
+    (level.poisonDps || 0) + (level.burnDps || 0);
+  for (let i = 1; i < tower.lv.length; i++) {
+    const level = tower.lv[i], previous = tower.lv[i - 1];
+    level.cost = Math.ceil(level.cost * 1.5);
+    // Buying an upgrade adds at least 5% more sustained damage per gold
+    // than buying this tower's base level. Auras remain strongest-only.
+    if (level.dmg) {
+      const minimum = dps(previous) + dps(base) / base.cost * level.cost * 1.05;
+      if (dps(level) < minimum) level.dmg = Math.ceil(
+        (minimum - (level.poisonDps || 0) - (level.burnDps || 0)) * level.cd);
+    }
+    if (level.income) level.income = Math.max(level.income,
+      previous.income + Math.ceil(base.income / base.cost * level.cost * 1.05));
+  }
 }
 export function towerLevelLabel(level) {
   if (level.income) return `+${level.income} income`;

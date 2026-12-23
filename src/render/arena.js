@@ -1,7 +1,7 @@
 // Draws one Field: towers, creatures, projectiles, health bars and effects,
 // interpolated between the host's snapshots.
-import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Color, ShapeGeometry, Shape, Vector2, InstancedMesh, MeshBasicMaterial, Mesh, PlaneGeometry, RingGeometry, CircleGeometry, Quaternion, AnimationMixer, LoopOnce, IcosahedronGeometry, Box3, BufferGeometry, Float32BufferAttribute } from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Color, ShapeGeometry, Shape, Vector2, InstancedMesh, MeshBasicMaterial, Mesh, PlaneGeometry, RingGeometry, CircleGeometry, Quaternion, AnimationMixer, LoopOnce, IcosahedronGeometry, Box3, BufferGeometry, Float32BufferAttribute, DataTexture, RGBAFormat, LinearFilter } from "../vendor/three/three.module.js";
+import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { TOWERS, UNITS } from "../rules/config.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
@@ -15,6 +15,17 @@ const SHOT_MATERIAL = new MeshStandardMaterial({
   roughness: 0.4,
   metalness: 0.4
 });
+// One shared soft footprint; animated limbs never project long unit shadows.
+const footprintPixels = new Uint8Array(32 * 32 * 4);
+for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+  const fade = Math.max(0, 1 - Math.hypot((x - 15.5) / 15, (y - 15.5) / 15));
+  const offset = (y * 32 + x) * 4;
+  footprintPixels[offset] = footprintPixels[offset + 1] = footprintPixels[offset + 2] = 255;
+  footprintPixels[offset + 3] = Math.round(255 * fade * fade * (3 - 2 * fade));
+}
+const FOOTPRINT_TEXTURE = new DataTexture(footprintPixels, 32, 32, RGBAFormat);
+FOOTPRINT_TEXTURE.magFilter = FOOTPRINT_TEXTURE.minFilter = LinearFilter;
+FOOTPRINT_TEXTURE.needsUpdate = true;
 export const ArenaView = class {
   constructor(e) {
     this.world = e, this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
@@ -62,19 +73,33 @@ export const ArenaView = class {
       color: 16777215,
       depthTest: false,
       transparent: true
-    }), 200), this.barBg.renderOrder = 10, this.barFg.renderOrder = 11;
+    }), 200), this.barBg.count = this.barFg.count = 0, this.barBg.renderOrder = 10, this.barFg.renderOrder = 11;
     for (let i = 0; i < 200; i++) this.barFg.setColorAt(i, new Color(6217822));
     this.barBg.frustumCulled = false, this.barFg.frustumCulled = false, this.root.add(this.barBg, this.barFg), this.fx = [];
-    this.contactShadows = new InstancedMesh(new CircleGeometry(.38, 12).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+    this.contactShadows = new InstancedMesh(new PlaneGeometry(.9, .65).rotateX(-Math.PI / 2), new MeshBasicMaterial({
       color: 0x152211,
+      map: FOOTPRINT_TEXTURE,
       transparent: true,
-      opacity: .2,
+      opacity: .32,
       depthWrite: false,
       clippingPlanes: e.creaturePortalPlanes
     }), 200);
     this.contactShadows.count = 0;
     this.contactShadows.frustumCulled = false;
     this.contactRotation = new Quaternion();
+    // Towers and rocks darken the ground around their feet; without it they
+    // seem to float. One draw, rewritten only when the board changes.
+    this.groundShade = new InstancedMesh(new PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+      color: 0x3a2410,
+      map: FOOTPRINT_TEXTURE,
+      transparent: true,
+      opacity: .5,
+      depthWrite: false
+    }), 165);
+    this.groundShade.name = "ground-shade";
+    this.groundShade.count = 0;
+    this.groundShade.frustumCulled = false;
+    this.root.add(this.groundShade);
     this.root.add(this.contactShadows);
   }
   setColor(e) {
@@ -92,9 +117,21 @@ export const ArenaView = class {
       s && s.type !== n.type && (this.root.remove(s.obj), s = null), s || (s = this.makeTower(n), this.towers.set(i, s), s.pop = 0), s.lvl !== n.lvl && this.setLevel(s, n.lvl);
     }
     for (let [n, i] of this.towers) t.has(n) || (this.root.remove(i.obj), this.towers.delete(n), this.puff(i.obj.position, 14272416, 10));
+    this.shadeGround();
+  }
+  shadeGround() {
+    const matrix = new Matrix4();
+    let count = 0;
+    for (const tower of this.towers.values()) if (count < 165)
+      this.groundShade.setMatrixAt(count++, matrix.makeTranslation(colX(tower.c), .105, rowZ(tower.r)));
+    for (const cell of this.obstacleCells || []) if (count < 165)
+      this.groundShade.setMatrixAt(count++, matrix.makeTranslation(colX(cell % 11), .105, rowZ(Math.floor(cell / 11))));
+    this.groundShade.count = count;
+    this.groundShade.instanceMatrix.needsUpdate = true;
   }
   makeTower(e) {
     let t = new Group();
+    t.name = "tower";
     t.position.set(colX(e.c), 0.07, rowZ(e.r));
     let n = new Mesh(TOWER_BASE_GEOMETRY, this.plinthMat);
     n.position.y = 0.08, n.castShadow = true, n.receiveShadow = true, t.add(n);
@@ -123,7 +160,13 @@ export const ArenaView = class {
       },
       o = towerClips(e.type);
     if (["drum", "totem", "mine"].includes(e.type)) this.towerEffect(e);
-    return o.length && (a.mixer = new AnimationMixer(i), a.fire = a.mixer.clipAction(o[0]), a.fire.setLoop(LoopOnce, 1), a.fire.clampWhenFinished = false), this.setLevel(a, e.lvl), a;
+    a.mixer = new AnimationMixer(i), a.fire = a.mixer.clipAction(o.fire), a.fire.setLoop(LoopOnce, 1), a.fire.clampWhenFinished = false;
+    if (o.idle) {
+      const idle = a.mixer.clipAction(o.idle);
+      idle.time = Math.random() * o.idle.duration;
+      idle.play();
+    }
+    return this.setLevel(a, e.lvl), a;
   }
   setLevel(e, t) {
     e.lvl >= 0 && t > e.lvl && this.puff(e.obj.position, 16766814, 14), e.lvl = t, e.model.scale.setScalar(1 + t * 0.09), e.pips.clear();
@@ -206,11 +249,10 @@ export const ArenaView = class {
       visual.hp = creep.hp;
       visual.left = creep.left;
       if (creep.dying && !visual.dying) this.kill(visual);
-      if (visual.walk) visual.walk.timeScale = visual.speedHint;
+      if (visual.walk) visual.walk.timeScale = visual.walkRate;
     }
     for (let [id, visual] of this.creeps) if (!seen.has(id)) {
       if (visual.dying) visual.missing = true;else if (visual.obj.position.z >= this.world.exitPortal.position.z - 0.5) {
-        if (!visual.exiting) this.portalPassage(visual, true);
         visual.exiting = true;
       } else {
         this.release(visual);
@@ -251,7 +293,7 @@ export const ArenaView = class {
       });
       obj.traverse(mesh => {
         if (!mesh.isMesh) return;
-        mesh.castShadow = true;
+        mesh.castShadow = false;
         mesh.frustumCulled = false;
         const portalMaterial = material => {
           let clipped = this.world.creaturePortalMaterials.get(material);
@@ -271,6 +313,7 @@ export const ArenaView = class {
     visual.dying = false;
     visual.passageGeneration = (visual.passageGeneration || 0) + 1;
     visual.exiting = false;
+    visual.exitFinished = false;
     visual.enteredPortal = rowEdge(e.y) > this.world.entrancePortal.position.z + 1;
     visual.missing = false;
     visual.deathFinished = false;
@@ -281,6 +324,8 @@ export const ArenaView = class {
     visual.obj.rotation.y = 0;
     visual.obj.visible = true;
     visual.speedHint = UNITS[e.key] ? UNITS[e.key].speed / 1.4 : 1;
+    const stride = spec(look.model).stride;
+    visual.walkRate = UNITS[e.key] && stride ? UNITS[e.key].speed / look.scale / stride : 1;
     visual.obj.position.set(colEdge(e.x), 0.07, rowEdge(e.y));
     if (visual.die) visual.die.stop();
     if (visual.walk) {
@@ -388,9 +433,19 @@ export const ArenaView = class {
   syncShots(e) {
     let t = new Set();
     for (let n of e) {
+      if (n.done) continue;
       t.add(n.id);
       let i = this.shots.get(n.id);
-      i || (i = this.makeShot(n), this.root.add(i), this.shots.set(n.id, i));
+      if (i && (i.userData.kind !== n.kind || i.userData.type !== n.type)) {
+        this.retireShot(n.id, i, false);
+        i = null;
+      }
+      if (!i) {
+        i = this.makeShot(n);
+        i.userData.type = n.type;
+        this.root.add(i);
+        this.shots.set(n.id, i);
+      }
       if (i.userData.beam) {
         const dx = n.tx - n.sx,
           dz = n.ty - n.sy;
@@ -408,13 +463,16 @@ export const ArenaView = class {
       i.userData.last && i.lookAt(s, h, a), i.position.set(s, h, a), i.userData.last = true, n.kind === "rock" && (i.rotation.x += 0.2);
     }
     for (let [n, i] of this.shots) if (!t.has(n)) {
-      this.root.remove(i), this.shots.delete(n);
-      let s = i.userData.kind;
-      this.puff(i.position, s === "frost" ? 10217471 : s === "rock" ? 11569754 : 16777215, s === "rock" || s === "frost" ? 12 : 4);
-      if (i.userData.owned) {
-        i.geometry.dispose();
-        i.material.dispose();
-      }
+      this.retireShot(n, i);
+    }
+  }
+  retireShot(id, shot, impact = true) {
+    this.root.remove(shot), this.shots.delete(id);
+    const kind = shot.userData.kind;
+    if (impact) this.puff(shot.position, kind === "frost" ? 10217471 : kind === "rock" ? 11569754 : 16777215, kind === "rock" || kind === "frost" ? 12 : 4);
+    if (shot.userData.owned) {
+      shot.geometry.dispose();
+      shot.material.dispose();
     }
   }
   makeShot(shot) {
@@ -447,7 +505,7 @@ export const ArenaView = class {
       emissive: 3844351,
       emissiveIntensity: 1.5
     })) : e === "rock" ? (t = prop("weapon-ammo-boulder"), t.scale.setScalar(0.9)) : (t = prop("weapon-ammo-arrow"), t.scale.setScalar(e === "bolt" ? 1.1 : 0.8)), t.userData.kind = e, t.traverse(n => {
-      n.isMesh && (n.castShadow = true);
+      n.isMesh && (n.castShadow = this.world.quality === "high" || this.world.quality === undefined);
     }), t;
   }
   setRoute(e) {
@@ -493,6 +551,8 @@ export const ArenaView = class {
     }
     this.root.add(this.obstacles);
     this.batchObstacles();
+    this.obstacleCells = [...cells];
+    this.shadeGround();
   }
   batchObstacles() {
     const root = this.obstacles,
@@ -710,24 +770,28 @@ export const ArenaView = class {
     this.effect(cracks, .75);
     this.puff(new Vector3(x, .1, z), 0xb5a284, 8);
   }
-  frame(e, t) {
-    this.framePassages(e, t);
+  frame(e, t, elapsed = e) {
+    this.framePassages(elapsed, t);
     for (let [id, visual] of this.creeps) {
       let finishedBeforeFrame = visual.deathFinished;
-      visual.mixer.update(e);
+      const lifecycleElapsed = visual.dying || visual.exiting ? elapsed : e;
+      visual.mixer.update(lifecycleElapsed);
       if (visual.exiting) {
-        visual.obj.position.z += Math.max(1.4, visual.speedHint * 1.4) * e;
-        visual.obj.rotation.y = 0;
-        if (visual.obj.position.z >= this.world.exitPortal.position.z + 0.315 + Math.max(1, visual.height)) {
+        if (visual.exitFinished) {
           this.release(visual);
           this.creeps.delete(id);
+        } else {
+          const end = this.world.exitPortal.position.z + 0.315 + Math.max(1, visual.height);
+          visual.obj.position.z = Math.min(end, visual.obj.position.z + Math.max(1.4, visual.speedHint * 1.4) * lifecycleElapsed);
+          visual.obj.rotation.y = 0;
+          visual.exitFinished = visual.obj.position.z >= end;
         }
         continue;
       }
       if (!visual.dying) continue;
-      visual.deathAge += e;
+      visual.deathAge += lifecycleElapsed;
       if (!visual.die && visual.deathAge >= 0.35) visual.deathFinished = true;
-      if (finishedBeforeFrame) visual.finalPoseAge += e;
+      if (finishedBeforeFrame) visual.finalPoseAge += lifecycleElapsed;
       if (visual.missing && visual.deathFinished && visual.finalPoseAge >= 0.2) {
         this.release(visual);
         this.creeps.delete(id);
@@ -755,7 +819,8 @@ export const ArenaView = class {
     for (let l of this.creeps.values()) {
       if (shadowCount < 200) {
         s.copy(l.obj.position);
-        s.y = .075;
+        // Tiles reach .095 after their randomized elevation and tilt.
+        s.y = .11;
         n.compose(s, this.contactRotation, a.setScalar(Math.max(.7, l.height * .65)));
         this.contactShadows.setMatrixAt(shadowCount++, n);
       }
@@ -769,7 +834,8 @@ export const ArenaView = class {
     this.contactShadows.count = shadowCount;
     this.contactShadows.instanceMatrix.needsUpdate = true;
     for (let l of this.fx) {
-      l.t += e;
+      // Effect lifetime follows elapsed time even when movement steps are capped.
+      l.t += elapsed;
       l.vy -= l.stationary ? 0 : 5 * e;
       l.m.position.x += l.vx * e;
       l.m.position.y += l.vy * e;
