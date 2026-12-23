@@ -171,7 +171,7 @@ function onMatchState() {
     hud.show(true), game.relayout();
     if (menu.el.classList.contains("on")) {
       arenaOpening ||= new ArenaOpening(match, world);
-      menu.error("Opening arena...");
+      menu.opening();
       const start = menu.el.querySelector("#bGo");
       if (start) start.disabled = true;
     }
@@ -272,6 +272,9 @@ window.goblinDefend = {
   },
   get hud() {
     return hud;
+  },
+  get menuScene() {
+    return menu?.scene;
   }
 };
 boot().catch(r => {

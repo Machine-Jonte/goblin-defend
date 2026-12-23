@@ -1,0 +1,540 @@
+// The living goblin camp behind the menus: one small world, a camera spot and
+// a time of day for each menu. It is drawn in a worker of its own (camp-thread.js)
+// that exists only while a menu is open, so a match never pays for it.
+import { AdditiveBlending, AnimationMixer, BackSide, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
+  InstancedBufferAttribute, InstancedMesh, LoopOnce, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, NormalBlending, PerspectiveCamera, PlaneGeometry, PointLight, Points, Quaternion, RedFormat,
+  LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, WebGLRenderer } from "../vendor/three/three.module.js";
+import { unitMaterial } from "../models/kit.js";
+import { CREATURES } from "../models/creatures.js";
+import { TOWERS } from "../models/towers.js";
+import * as props from "./camp-props.js";
+
+const TAU = Math.PI * 2, { cols, rows, cell, top } = props.TABLE;
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+let seed = 11;
+const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+
+// The light of each hour. `fire` is how high the camp fire burns.
+const HOURS = {
+  dusk: { sky: 0x16255c, low: 0xd9785a, ridge: 0x27345f, fog: 0x3b4a78, near: 17, far: 62, moon: 0xaebfff, moonLight: 1.55, above: 0x7f94d8, below: 0x4b3a45, ambient: 1.05, rim: 0x9db4ff, fire: 1, fireColor: 0xff8a34, stars: .8, from: [-9, 12, -5] },
+  dawn: { sky: 0x3f73b8, low: 0xffc87a, ridge: 0x5b6a95, fog: 0xd7a988, near: 18, far: 70, moon: 0xffd9a0, moonLight: 3, above: 0xbcd2ff, below: 0x8a6a4a, ambient: 1, rim: 0xffe2ae, fire: .7, fireColor: 0xffa24a, stars: 0, from: [-8, 9, 8] },
+  ash: { sky: 0x191428, low: 0xa6402e, ridge: 0x2c2338, fog: 0x453044, near: 13, far: 46, moon: 0xff9a78, moonLight: 1.5, above: 0x8a76a8, below: 0x4a3038, ambient: 1.05, rim: 0xff9a7a, fire: .55, fireColor: 0xff6a30, stars: 0, from: [8, 9, -4] },
+  cold: { sky: 0x0d1a2e, low: 0x4d7f8e, ridge: 0x1c3040, fog: 0x3a5a68, near: 9, far: 36, moon: 0xb5e4ff, moonLight: 1.7, above: 0x6f9ab0, below: 0x2b3a3f, ambient: 1, rim: 0xa9e6ff, fire: 0, fireColor: 0x3f9fc0, stars: .35, from: [-6, 12, -6] },
+};
+// Where each menu looks: a point, the direction to stand in, and how much of the
+// world (width, height) has to fit in what the menu's box leaves free.
+const SHOTS = {
+  title: { look: [0, 1.5, -1.3], from: [.16, .17, 1], show: [6.4, 5.2], drift: [.17, .03], hour: "dusk" },
+  create: { look: [6.4, 1.05, 1.85], from: [-.24, .8, 1], show: [3.1, 3.1], drift: [.13, .05], hour: "dusk" },
+  lobby: { look: [0, 1.55, -6.9], from: [-.06, .13, 1], show: [7, 3.6], drift: [.1, .02], hour: "dusk" },
+  victory: { look: [-14, 1.95, 1.2], from: [.12, .13, 1], show: [5.7, 4.3], drift: [.3, .03], hour: "dawn" },
+  defeat: { look: [15, 1.8, 1], from: [-.2, .2, 1], show: [6, 5], drift: [.22, .03], hour: "ash" },
+  closed: { look: [0, 1, -.6], from: [-.34, .17, 1], show: [5.6, 4.4], drift: [.2, .03], hour: "cold" },
+};
+const height = (x, z) => {
+  const far = smooth(9, 26, Math.hypot(x * .72, z + 2));
+  return far * (1.5 + Math.sin(x * .19 + 1.3) * 1.1 + Math.cos(z * .23 + x * .07) * 1.2) * (z > 6 ? .25 : 1)
+    + smooth(10, 24, -z) * .8 + Math.sin(x * .9) * Math.cos(z * .8) * .035 - smooth(3, 30, z) * .5;
+};
+const PATH = [[0, -3.5], [0, -9], [1.2, -13], [-1, -18], [.5, -26]];
+const pathAway = (x, z) => {
+  let best = 99;
+  for (let i = 1; i < PATH.length; i++) {
+    const [ax, az] = PATH[i - 1], [bx, bz] = PATH[i], dx = bx - ax, dz = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+};
+
+export class Camp {
+  constructor(canvas, { quality = "high", redraw } = {}) {
+    this.quality = quality;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: quality === "high" ? "high-performance" : "low-power" });
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.2;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.redraw = redraw;
+    this.scene = new Scene();
+    this.camera = new PerspectiveCamera(36, 1, .3, 160);
+    this.time = 0;
+    this.mixers = [];
+    this.actors = {};
+    this.flames = [];
+    this.hour = null;
+    this.free = [-1, -1, 1, 1]; // what the menu asks for, and where the picture is on its way there
+    this.room = null;
+    this.shared = { time: { value: 0 }, rim: { value: new Color() }, fill: { value: new Color() }, tone: { value: 1 }, noise: { value: noiseTexture() } };
+  }
+  // In steps, so a slow phone can answer messages between them.
+  async build(pause) {
+    this.lights();
+    this.nightMaterial();
+    this.sky(); this.ground(); await pause();
+    this.scenery(); await pause();
+    for (const step of [() => this.camp(), () => this.table(), () => this.muster(), () => this.podium(), () => this.ruin()]) { step(); await pause(); }
+    this.effects();
+    this.shade();
+    this.scene.updateMatrixWorld(true);
+  }
+  lights() {
+    const s = this.scene;
+    s.fog = new Fog(0, 10, 60);
+    this.sky_ = new HemisphereLight(); this.moon = new DirectionalLight();
+    this.fire = new PointLight(0xffffff, 0, 17, 1.35);
+    this.moon.castShadow = true;
+    this.moon.shadow.mapSize.setScalar(this.quality === "high" ? 2048 : 1024);
+    this.moon.shadow.radius = 3; this.moon.shadow.bias = -8e-4; this.moon.shadow.normalBias = .04;
+    const c = this.moon.shadow.camera; c.left = c.bottom = -11; c.right = c.top = 11; c.near = 1; c.far = 46;
+    s.add(this.sky_, this.moon, this.moon.target, this.fire);
+  }
+  // The units' own material was tuned for the arena's noon: at night its rim and
+  // its shade take the colour of the hour instead.
+  nightMaterial() {
+    const m = unitMaterial(), before = m.onBeforeCompile, { rim, fill } = this.shared;
+    m.onBeforeCompile = (shader, renderer) => {
+      before.call(m, shader, renderer);
+      Object.assign(shader.uniforms, { campRim: rim, campFill: fill });
+      shader.fragmentShader = "uniform vec3 campRim, campFill;\n" + shader.fragmentShader
+        .replace("vec3(1.0, .96, .86) * unitRim", "campRim * unitRim").replace("vec3(.10, .11, .14)", "campFill")
+        .replace("diffuseColor.rgb * unitSky", "diffuseColor.rgb * campRim * unitSky").replace("unitGlow * 1.1;", "unitGlow * 2.1;");
+    };
+    m.customProgramCacheKey = () => "camp-unit";
+    m.needsUpdate = true;
+  }
+  sky() {
+    const u = this.skyUniforms = { sky: { value: new Color() }, low: { value: new Color() }, ridge: { value: new Color() }, haze: { value: new Color() }, stars: { value: 0 }, sun: { value: new Vector3() }, moon: { value: new Color() }, time: this.shared.time };
+    const dome = new Mesh(new SphereGeometry(120, 32, 20), new ShaderMaterial({ side: BackSide, depthWrite: false, fog: false, uniforms: u,
+      vertexShader: "varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }",
+      fragmentShader: `varying vec3 d; uniform vec3 sky, low, ridge, haze, moon, sun; uniform float stars, time;
+        float h1(float n) { return fract(sin(n * 91.17) * 4375.5); }
+        // Straight lines between random peaks: mountains as low-poly as the rest.
+        float peaks(float a, float n, float s) { float x = a * n, i = floor(x), f = x - i; return mix(h1(mod(i, n) + s), h1(mod(i + 1.0, n) + s), f); }
+        void main() {
+          vec3 n = normalize(d); float y = n.y, a = atan(n.x, -n.z) / 6.2831853 + .5;
+          vec3 c = mix(low, sky, pow(smoothstep(-.02, .46, y), .62));
+          c = mix(c, low * 1.18, exp(-abs(y - .05) * 13.0) * .45);
+          vec2 g = vec2(a * 260.0, y * 95.0), cell = floor(g); float r = h1(cell.x * 1.7 + cell.y * 57.3);
+          vec2 at = fract(g) - vec2(h1(r * 40.0), h1(r * 71.0)) * .7 - .15;
+          c += stars * step(.952, r) * smoothstep(.13, .0, length(at)) * smoothstep(.1, .4, y) * (.65 + .35 * sin(time * 1.7 + r * 900.0));
+          // Long thin clouds, lit from below.
+          float w = sin(a * 40.0 + y * 21.0 + time * .012) + sin(a * 97.0 - y * 44.0 + time * .02) * .6 + sin(a * 19.0 + 2.0) * .8;
+          c = mix(c, mix(low, haze, .35) * 1.05, smoothstep(.7, 2.0, w) * smoothstep(.06, .13, y) * smoothstep(.4, .17, y) * .45);
+          float m = dot(n, normalize(sun)); c += moon * (smoothstep(.9986, .9991, m) * 1.2 + pow(max(m, 0.0), 420.0) * .5 + pow(max(m, 0.0), 26.0) * .16);
+          float far = .075 + peaks(a, 46.0, 3.0) * .12 + peaks(a, 131.0, 9.0) * .035, close = .015 + peaks(a, 34.0, 21.0) * .105 + peaks(a, 151.0, 5.0) * .022;
+          float snow = step(far - .028 - peaks(a, 260.0, 2.0) * .022, y);
+          vec3 back = mix(ridge, low, .42); back = mix(back, back * 1.22 + .03, snow); back = mix(haze, back, smoothstep(-.02, .16, y));
+          c = mix(c, back, step(y, far));
+          c = mix(c, mix(haze, ridge * .86, smoothstep(-.02, .1, y)), step(y, close));
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` }));
+    dome.renderOrder = -5; dome.frustumCulled = false;
+    this.scene.add(this.dome = dome);
+  }
+  ground() {
+    const n = this.quality === "high" ? 120 : 84, g = new PlaneGeometry(2, 2, n, n), p = g.attributes.position, color = new Float32Array(p.count * 3);
+    const grass = new Color(0x47614a), lush = new Color(0x6f8350), dirt = new Color(0x8a6646), worn = new Color(0xa98258), ash = new Color(0x4a3f3a), c = new Color(), spread = v => Math.sign(v) * Math.abs(v) ** 1.7 * 60;
+    for (let i = 0; i < p.count; i++) {
+      const x = spread(p.getX(i)), z = -spread(p.getY(i)), r = Math.hypot(x, z), wobble = Math.sin(x * 1.7 + z) * .3 + Math.sin(z * 2.3 - x * .7) * .25;
+      p.setXYZ(i, x, height(x, z), z);
+      const bare = Math.max(smooth(4.6, 2.6, r + wobble), smooth(1.7, .7, pathAway(x, z) + wobble * .5), smooth(3.2, 1.8, Math.hypot(x - 6.4, z - 1.9) + wobble), smooth(3.6, 2, Math.hypot((x) * .55, z + 7) + wobble), smooth(3, 1.6, Math.hypot(x + 14, z) + wobble));
+      c.copy(grass).lerp(lush, .5 + .5 * Math.sin(x * .61 + 1) * Math.cos(z * .53)).lerp(dirt, bare).lerp(worn, bare * smooth(.2, 1, Math.sin(x * 2.1) * Math.sin(z * 1.7)));
+      c.lerp(ash, Math.max(smooth(1.5, .7, r) * .45, smooth(5, 1.5, Math.hypot(x - 15, z)) * .9));
+      color.set([c.r, c.g, c.b], i * 3);
+    }
+    g.setAttribute("color", new BufferAttribute(color, 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+    const m = new MeshStandardMaterial({ vertexColors: true, roughness: 1 }), { noise } = this.shared;
+    m.onBeforeCompile = shader => {
+      shader.uniforms.grain = noise;
+      shader.vertexShader = "varying vec2 vGround;\n" + shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vGround = position.xz;");
+      shader.fragmentShader = "varying vec2 vGround; uniform sampler2D grain;\n" + shader.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+        float g1 = texture2D(grain, vGround * .21).r, g2 = texture2D(grain, vGround.yx * .83 + .3).r;
+        diffuseColor.rgb *= .62 + .5 * g1 + .34 * smoothstep(.42, .6, g2);`);
+    };
+    const mesh = new Mesh(g, m);
+    mesh.receiveShadow = true;
+    this.scene.add(mesh);
+  }
+  // One draw call for each kind of thing the woods are made of.
+  scatter(geometry, spots, shadow = true) {
+    const mesh = new InstancedMesh(geometry, unitMaterial(), spots.length), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0);
+    spots.forEach(([x, z, s, turn = random() * TAU, sy = s, y = height(x, z)], i) => mesh.setMatrixAt(i, m.compose(new Vector3(x, y - .03, z), q.setFromAxisAngle(up, turn), new Vector3(s, sy, s))));
+    mesh.castShadow = shadow; mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    this.scene.add(mesh);
+    return mesh;
+  }
+  put(object, x, z, turn = 0, size = 1, y = height(x, z)) {
+    object.position.set(x, y, z); object.rotation.y = turn; object.scale.setScalar(size);
+    this.scene.add(object);
+    return object;
+  }
+  scenery() {
+    // Woods in a ring, open towards every camera.
+    const kinds = [[], [], []], far = this.quality === "high" ? 190 : 120;
+    let guard = 0;
+    while (kinds.flat().length < far && guard++ < 4000) {
+      const x = (random() * 2 - 1) * 42, z = -34 + random() * 39, s = .95 + random() * .95;
+      if (Math.abs(x + 14.5) < 2.4 - z * .16 && z < 0 || Math.abs(x - 15.5) < 1.5 - z * .13 && z < 0 || pathAway(x, z) < 2.6 || Math.abs(x) < 9.5 && z > -10.4 || Math.hypot(x + 14, z - 3) < 6.8 || Math.hypot(x - 15, z - 3) < 6.8 || Math.hypot(x - 6, z - 2) < 6 || Math.abs(x) < 6 && z < -12 && z > -30 && Math.abs(x) < 3.5 + (-z - 12) * .1 || z > 1.5 && Math.abs(x) < 24) continue;
+      kinds[kinds[0].length + kinds[1].length + kinds[2].length > 0 ? Math.floor(random() * 3) : 0].push([x, z, s, undefined, s * (.95 + random() * .4)]);
+    }
+    kinds.forEach((spots, i) => this.scatter(props.pine(31 + i * 17), spots));
+    const rocks = [[], []];
+    for (const [x, z, s] of [[-5.2, -3.8, .9], [5.4, -4.6, 1.1], [-3.9, 3.3, .55], [4.3, -3.4, .5], [-9.2, -6, 1.7], [9.4, -7, 1.9], [-17, -2.6, 1.4], [-11, -2.4, 1], [18.4, -2, 1.5], [11.6, -2, 1.1], [-7, 1.2, .7], [8.9, 3.8, .7], [-6.7, -9.6, 1.4], [6.9, -10, 1.5]]) rocks[Math.floor(random() * 2)].push([x, z, s]);
+    for (let i = 0; i < 26; i++) { const x = (random() * 2 - 1) * 24, z = -28 + random() * 18; if (pathAway(x, z) > 2) rocks[i % 2].push([x, z, .5 + random() * 1.4]); }
+    rocks.forEach((spots, i) => this.scatter(props.rock(5 + i * 8), spots));
+    const grass = [];
+    for (let i = 0; i < (this.quality === "high" ? 900 : 480); i++) { const x = (random() * 2 - 1) * 21, z = -12 + random() * 19; if (Math.hypot(x, z) > 3.9 && pathAway(x, z) > 1.3 && Math.hypot(x - 6.4, z - 1.9) > 2.6 && Math.hypot(x * .5, z + 7) > 2.4 && Math.hypot(x - 15, z) > 3 && Math.hypot(x + 14, z) > 2) grass.push([x, z, .7 + random() * .9]); }
+    this.scatter(props.tuft(), grass, false);
+    // Out past the fog, which would swallow the walls and leave the lit gate
+    // hanging in the sky: so it is painted flat, a dark shape on the glow.
+    const keep = props.still(props.keep()); keep.material = new MeshBasicMaterial({ vertexColors: true, fog: false }); keep.castShadow = false;
+    this.put(keep, 2.6, -34, -.12, .85, height(2.6, -34) + .7);
+  }
+  creature(name, x, z, turn, { clip = "Idle", size = 1, phase = random() * 3, pace = 1, y } = {}) {
+    this.made ||= {};
+    const made = CREATURES[name](), root = made.root, mixer = new AnimationMixer(root), action = mixer.clipAction(made.clips.find(c => c.name === clip));
+    action.play(); action.time = phase % action.getClip().duration; action.timeScale = pace;
+    root.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    this.put(root, x, z, turn, size, y);
+    const actor = { name, root, mixer, action, made, spot: root.position, size, bones: {} };
+    root.traverse(o => { if (o.isBone) actor.bones[o.name] = o; });
+    return actor;
+  }
+  group(name, make) {
+    const list = this.actors[name] ||= [];
+    make(a => { list.push(a); return a; });
+  }
+  tower(name, x, z, turn, size, y) {
+    const made = TOWERS[name](), idle = made.clips.find(c => /Idle$/.test(c.name));
+    this.put(made.root, x, z, turn, size, y);
+    if (idle) { const mixer = new AnimationMixer(made.root); mixer.clipAction(idle).play(); (this.actors.towers ||= []).push({ mixer, root: made.root, tower: true }); }
+    return made.root;
+  }
+  // The middle of the camp steps aside when the camera looks past it.
+  middle(object, ...where) { (this.centre ||= []).push(this.put(object, ...where)); }
+  camp() {
+    this.middle(props.still(props.firepit()), 0, 0, .3, 1.15);
+    this.flame(0, .1, 0, 1.5, 2, "camp");
+    this.middle(props.still(props.tent(0x9a6b3f, 0xc4925a, 5)), -3.7, -2.7, .95, 1.22);
+    this.middle(props.still(props.tent(0x7a3b34, 0xb06048, 9)), 3.5, -3.3, -.75, 1.36);
+    this.middle(props.still(props.log(1.7)), -1.75, 1.25, .95); this.middle(props.still(props.log(1.5)), 2.05, .75, -1.1);
+    this.put(props.still(props.stores()), -5.1, -.3, .7, .95); this.put(props.still(props.rack(0x3f7a3a)), 5, -1.2, -.8, 1.05);
+    this.middle(props.still(props.totem()), -2.3, -4.6, .15, 1.15); this.middle(props.still(props.totem()), 2.2, -4.7, -.2, 1.15);
+    const spots = [];
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = s * (3.55 + i * 3.05), z = -9.2 + i * i * .28; spots.push([x, z, 1, -s * i * .17, 1.12]); }
+    this.scatter(props.fence(3), spots);
+    this.put(props.still(props.gate()), 0, -9.2, 0, 1.12);
+    this.tower("watch", -4.1, -10.8, .3, 3.3); this.tower("mage", 5.1, -11, -.2, 3.2);
+    this.tower("cannon", 8.8, -8.4, -.5, 2.3); this.tower("archer", -8.9, -8.2, .5, 2.5);
+    const face = (x, z) => Math.atan2(-x, -z);
+    this.group("camp", add => {
+      add(this.creature("orc", -1.55, -.95, face(-1.55, -.95) + .1, { size: 1.12 }));
+      add(this.creature("runner", 1.5, -.75, face(1.5, -.75), { size: .95 }));
+      add(this.creature("imp", -1.85, .85, face(-1.85, .85), { size: .72 }));
+      add(this.creature("slime", 1.75, 1.35, face(1.75, 1.35) + .2, { size: .85 }));
+      add(this.creature("troll", .55, -3.1, .15, { size: 1.75 }));
+    });
+    this.group("patrol", add => { for (const [i, n] of ["skeleton", "deathknight", "skeleton"].entries()) Object.assign(add(this.creature(n, 0, -8, 0, { clip: "Walk", size: i === 1 ? 1.45 : 1.05 })), { march: i * 1.5 }); });
+    // Only the drowned wait at a dead fire.
+    this.group("lost", add => { add(this.creature("wraith", -1.4, -1.6, .5, { size: 1.2 })); add(this.creature("skeleton", 1.75, -.35, -1.75, { size: 1 })); });
+  }
+  table() {
+    const at = new Group();
+    this.put(at, 6.4, 1.9, .12);
+    at.add(props.still(props.table()));
+    // As many rocks on the map as the slider asks for, always the same ones first.
+    this.mapRocks = new InstancedMesh(props.pebble(), unitMaterial(), cols * rows);
+    this.mapRocks.castShadow = true; this.mapRocks.receiveShadow = true;
+    const order = [...Array(cols * rows).keys()].filter(i => Math.floor(i / cols) % (rows - 1) && i % cols !== 4), m = new Matrix4();
+    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    this.rockSpots = order.map(i => ({ x: (i % cols - (cols - 1) / 2) * cell, z: (Math.floor(i / cols) - (rows - 1) / 2) * cell, turn: random() * TAU, size: 0, want: 0 }));
+    this.mapRocks.count = order.length; this.mapRocks.frustumCulled = false;
+    for (let i = 0; i < order.length; i++) this.mapRocks.setMatrixAt(i, m.makeScale(0, 0, 0));
+    at.add(this.mapRocks);
+    for (const [name, c, r] of [["archer", 2, 3], ["mage", 6, 5], ["cannon", 2, 8], ["sniper", 6, 9]]) {
+      const t = TOWERS[name]().root; t.scale.setScalar(.2); t.position.set((c - 4) * cell, top, (r - 5.5) * cell); at.add(t);
+      this.rockSpots = this.rockSpots.filter(s => Math.hypot(s.x - t.position.x, s.z - t.position.z) > .1);
+    }
+    this.group("create", add => {
+      add(this.creature("runner", 4.75, 1.55, 1.75, { size: 1 }));
+      add(this.creature("orc", 8.15, 1.2, -1.45, { size: 1.12 }));
+      add(this.creature("necromancer", 6.5, -.15, .05, { size: 1.15 }));
+      const step = i => ({ x: 6.4 + (i - 2) * .02, z: 1.9 });
+      for (let i = 0; i < 3; i++) Object.assign(add(this.creature("runner", step(i).x, step(i).z, .12, { clip: "Walk", size: .15, y: top + .02 })), { lane: i / 3 });
+    });
+  }
+  muster() {
+    this.seats = [];
+    const kinds = ["orc", "runner", "skeleton", "imp"];
+    for (let i = 0; i < 4; i++) {
+      const x = (i - 1.5) * 1.62, z = -6.9 + Math.abs(i - 1.5) * .22, turn = -x * .06;
+      const pole = this.put(props.still(props.pole(2.9)), x - .5, z - .55, turn), flag = this.banner(pole, 2.7);
+      this.group("lobby", add => { const a = add(this.creature(kinds[i], x + .2, z + .1, turn, { size: [1.15, 1, 1.05, .95][i] })); a.shown = a.want = 0; this.seats.push({ actor: a, flag }); });
+    }
+  }
+  podium() {
+    const x = -14, z = 0;
+    this.put(props.still(props.podium()), x, z, .1, 1);
+    this.hero = this.creature("orc", x, z, .05, { size: 1.55, y: height(x, z) + .6 });
+    this.group("victory", add => {
+      add(this.hero); this.hero.cheer = .55;
+      for (const [n, dx, dz, s] of [["runner", -2.05, .7, 1.05], ["imp", 2.1, .35, 1], ["skeleton", -2.7, -.7, 1.1], ["slime", 2.75, 1.25, 1], ["runner", 1.65, -1.2, 1]]) add(this.creature(n, x + dx, z + dz, Math.atan2(-dx, -dz) * .35, { size: s, pace: 1.3 })).cheer = 1;
+    });
+    this.winnerFlag = this.banner(this.put(props.still(props.pole(3.9)), x - 1.05, z - 1.15, .1), 3.7, 1.35);
+    this.banner(this.put(props.still(props.pole(2.6)), x + 3.5, z - 1.5, -.25), 2.4); this.banner(this.put(props.still(props.pole(2.6)), x - 3.7, z - 1.7, .25), 2.4);
+    this.tower("watch", x + 5.4, z - 6, -.3, 2.9); this.tower("archer", x - 5.2, z - 5.5, .3, 2.7);
+  }
+  ruin() {
+    const x = 15, z = -.3;
+    this.put(props.still(props.ruin()), x + .5, z - .5, .35, 1.12);
+    this.flame(x + .5, 1.95, z - .5, 1.7, 2.3, "ruin"); this.flame(x - 3.3, .02, z + .9, .6, .8, "ruin");
+    this.fallenFlag = this.banner(this.put(props.still(props.pole(3.1)), x - 2.1, z - .5, .2), 2.9, 1.1);
+    this.group("defeat", add => {
+      add(this.creature("golem", x - 2.9, z - 1.5, .45, { size: 1.3 })); add(this.creature("deathknight", x + 3, z + .3, -.45, { size: 1.35 }));
+      for (const [n, dx, dz, t] of [["runner", -1.1, 2.15, 1.9], ["orc", 1.7, 1.75, -2.1]]) { const a = add(this.creature(n, x + dx, z + dz, t, { clip: "Death" })); a.action.setLoop(LoopOnce).clampWhenFinished = true; a.action.time = a.action.getClip().duration - .01; }
+    });
+  }
+  // Cloth that hangs from a pole. All banners share one waving sheet.
+  banner(pole, y, size = 1) {
+    if (!this.cloth) {
+      this.cloth = new PlaneGeometry(1, 1.5, 6, 9); this.cloth.translate(0, -.75, 0);
+      this.clothRest = this.cloth.attributes.position.array.slice();
+      this.cloth.boundingSphere = null;
+    }
+    const m = new MeshStandardMaterial({ map: emblem(), roughness: .9, side: DoubleSide, transparent: false, alphaTest: .5 }), mesh = new Mesh(this.cloth, m);
+    mesh.position.set(0, y, .1); mesh.scale.setScalar(size); mesh.frustumCulled = false; m.color.set(0x8f2f2a);
+    pole.add(mesh);
+    return m.color;
+  }
+  flame(x, y, z, w, h, group) {
+    const u = { time: this.shared.time, noise: this.shared.noise, power: { value: 1 }, offset: { value: random() * 10 }, size: { value: [w, h] } };
+    const mesh = new Mesh(new PlaneGeometry(1, 1).translate(0, .5, 0), new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, blending: AdditiveBlending,
+      vertexShader: "varying vec2 v; uniform vec2 size; void main() { v = uv; vec4 p = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); vec4 up = viewMatrix * vec4(0.0, 1.0, 0.0, 0.0); p.xyz += normalize(vec3(up.xy, 0.0)) * position.y * size.y + vec3(position.x * size.x, 0.0, .35); gl_Position = projectionMatrix * p; }",
+      fragmentShader: `varying vec2 v; uniform sampler2D noise; uniform float time, power, offset;
+        void main() {
+          vec2 q = v; q.x += (texture2D(noise, vec2(q.x * .5 + offset, q.y * .55 - time * .55)).r - .5) * .55 * q.y;
+          float n = texture2D(noise, vec2(q.x * .9 + offset, q.y * .5 - time * .85)).r * .6 + texture2D(noise, vec2(q.x * 1.7 - offset, q.y - time * 1.5)).r * .4;
+          float wide = (.36 - .3 * pow(q.y, .8)) * smoothstep(-.02, .1, q.y), body = smoothstep(wide, wide * .15, abs(q.x - .5));
+          float f = body * 1.35 - q.y * .75 + (n - .5) * 1.25 - (1.0 - power) * 1.3;
+          // Three flat tones: a painted flame, not a photographed one.
+          float outer = smoothstep(.16, .24, f), mid = smoothstep(.42, .5, f), core = smoothstep(.86, .94, f);
+          vec3 c = vec3(.9, .17, .03) * outer; c = mix(c, vec3(1.1, .4, .05), mid); c = mix(c, vec3(1.3, .82, .24), core);
+          gl_FragColor = vec4(c * smoothstep(1.0, .7, v.y), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }` }));
+    mesh.position.set(x, y + height(x, z), z); mesh.frustumCulled = false; mesh.renderOrder = 4;
+    this.scene.add(mesh); this.flames.push({ mesh, u, group });
+  }
+  // Glows and drifting mist: soft quads that always face the camera.
+  sprites(list, blending, fragment, extra = {}) {
+    const g = new PlaneGeometry(1, 1), mesh = new InstancedMesh(g, new ShaderMaterial({ transparent: true, depthWrite: false, blending, uniforms: { time: this.shared.time, noise: this.shared.noise, ...extra },
+      vertexShader: "attribute vec4 look; varying vec2 v; varying vec4 k; void main() { v = uv * 2.0 - 1.0; k = look; vec4 p = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); p.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); gl_Position = projectionMatrix * p; }",
+      fragmentShader: `varying vec2 v; varying vec4 k; uniform float time; uniform sampler2D noise; uniform vec3 haze; uniform float fire; void main() { ${fragment}
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` }), list.length), look = new Float32Array(list.length * 4), m = new Matrix4();
+    list.forEach(([x, y, z, w, h, r, gg, b, a], i) => { mesh.setMatrixAt(i, m.makeScale(w, h, 1).setPosition(x, y + height(x, z), z)); look.set([r, gg, b, a], i * 4); });
+    g.setAttribute("look", new InstancedBufferAttribute(look, 4));
+    mesh.frustumCulled = false; mesh.renderOrder = 5;
+    this.scene.add(mesh);
+    return mesh;
+  }
+  effects() {
+    const fire = this.fireGlow = { value: 1 }, haze = { value: this.scene.fog.color };
+    // a < 0 marks what goes out with the camp fire.
+    this.sprites([[0, 1, .2, 7, 6, 1, .42, .12, -.34], [15.5, 2.7, 0, 8, 7, 1, .3, .08, .36],
+      [-2.2, 1.9, -8.6, 1.9, 1.9, 1, .55, .18, .75], [2.2, 1.9, -8.6, 1.9, 1.9, 1, .55, .18, .75], [5.1, 3.95, -10.9, 3.4, 3.4, .45, .5, 1, .5], [1.6, 5.6, -31, 13, 9, 1, .45, .2, .4]], AdditiveBlending,
+    `float d = max(0.0, 1.0 - length(v)); float on = k.a < 0.0 ? -k.a * fire : k.a; gl_FragColor = vec4(k.rgb * d * d * on * (.88 + .12 * sin(time * 9.0 + k.g * 40.0) * sin(time * 5.3)), 1.0);`, { fire, haze });
+    const mist = [];
+    for (const [x, z, w, a] of [[-6, -6.4, 17, .32], [7, -7, 18, .32], [0, -12.5, 26, .5], [-9, -14, 24, .45], [10, -15, 26, .45], [2, -21, 34, .55], [-15, -4.6, 17, .3], [-15, -9, 24, .4], [16, -5, 18, .42], [15, -9.5, 26, .5], [0, 3.4, 13, .1]]) mist.push([x, .7 + w * .02, z, w, 1.4 + w * .1, random(), random(), 0, a]);
+    this.mist = this.sprites(mist, NormalBlending, `float n = texture2D(noise, v * vec2(.32, .16) + k.rg + vec2(time * .011, 0.0)).r; float d = max(0.0, 1.0 - dot(v, v)); gl_FragColor = vec4(haze, smoothstep(.22, .72, n) * d * k.a * fire);`, { fire: this.mistAmount = { value: 1 }, haze });
+    this.embers = this.motes(70, 1); this.flies = this.motes(46, 2); this.confetti = this.motes(150, 3);
+  }
+  // kind 1: sparks off a fire, 2: fireflies, 3: confetti.
+  motes(count, kind) {
+    const g = new BufferGeometry(), a = new Float32Array(count * 3), b = new Float32Array(count * 3);
+    for (let i = 0; i < a.length; i++) a[i] = random(), b[i] = random();
+    g.setAttribute("position", new BufferAttribute(a, 3)); g.setAttribute("other", new BufferAttribute(b, 3));
+    const u = { time: this.shared.time, scale: { value: 1 }, at: { value: new Vector3() }, tint: { value: new Color(0xffc24d) }, amount: { value: 1 } };
+    const move = [null, `float t = fract(time * (.16 + r.x * .2) + r.z); p = at + vec3((r.x - .5) * .8, .3 + t * 4.2, (r.y - .5) * .8) + vec3(sin(t * 7.0 + r.z * 40.0), 0.0, cos(t * 6.0 + r.x * 40.0)) * t * .7; a = sin(t * 3.14) * amount; s = .055 + r.y * .05; c = mix(vec3(1.6, .8, .2), vec3(1.3, .25, .05), t);`,
+      `p = at + vec3((r.x - .5) * 15.0, .35 + r.y * 1.7, (r.z - .6) * 9.0) + vec3(sin(time * .31 + r.y * 60.0), sin(time * .53 + r.x * 50.0) * .5, cos(time * .27 + r.z * 70.0)) * .9; a = pow(max(0.0, sin(time * (.7 + o.x) + o.y * 40.0)), 3.0) * amount; s = .085; c = vec3(.75, 1.25, .35);`,
+      `float t = fract(time * (.075 + o.x * .06) + o.y); p = at + vec3((r.x - .5) * 11.0 + sin(time * 1.3 + r.y * 30.0) * .4, 7.0 - t * 7.2, (r.z - .4) * 6.0); a = smoothstep(1.0, .93, t); s = .075 * abs(sin(time * (2.0 + o.z * 4.0) + r.x * 20.0)) + .035; c = o.z < .5 ? tint * 1.1 : o.z < .75 ? vec3(1.0, .72, .2) : vec3(.95, .93, .85);`][kind];
+    const points = new Points(g, new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, blending: kind === 3 ? NormalBlending : AdditiveBlending,
+      vertexShader: `attribute vec3 other; uniform float time, scale, amount; uniform vec3 at, tint; varying vec3 vc; varying float va; void main() { vec3 r = position, o = other, p, c; float a, s; ${move} vc = c; va = a; vec4 e = viewMatrix * vec4(p, 1.0); gl_PointSize = s * scale / -e.z; gl_Position = projectionMatrix * e; }`,
+      fragmentShader: `varying vec3 vc; varying float va; void main() { float d = length(gl_PointCoord - .5) * 2.0; float f = ${kind === 3 ? "1.0" : "smoothstep(1.0, .0, d)"}; if (va * f < .01) discard; gl_FragColor = ${kind === 3 ? "vec4(vc, va)" : "vec4(vc * f * f * va * 1.8, 1.0)"};
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` }));
+    points.frustumCulled = false; points.renderOrder = 6;
+    this.scene.add(points);
+    return { points, u };
+  }
+  // What stands under every creature, stretched away from the fire that lights it.
+  shade() {
+    const all = this.everyone = Object.entries(this.actors).flatMap(([group, list]) => list.filter(a => !a.tower).map(a => Object.assign(a, { group })));
+    this.shades = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      vertexShader: "varying vec2 v; void main() { v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }",
+      fragmentShader: "varying vec2 v; void main() { float d = max(0.0, 1.0 - dot(v, v)); gl_FragColor = vec4(.03, .02, .05, d * .62); }" }), all.length);
+    this.shades.frustumCulled = false; this.shades.renderOrder = 1;
+    this.scene.add(this.shades);
+  }
+
+  // ---- what the menu asks for ----
+  set(state) {
+    const first = !this.shot, name = state.mode === undefined ? this.name || "title" : state.mode === "end" ? state.won ? "victory" : "defeat" : SHOTS[state.mode] ? state.mode : "title";
+    if (state.free) this.free = state.free;
+    if (state.width) { this.renderer.setPixelRatio(state.ratio); this.renderer.setSize(state.width, state.height, false); this.camera.aspect = state.width / state.height; this.pixels = state.height * state.ratio; }
+    if (state.coverage !== undefined) this.rockSpots.forEach((s, i) => s.want = i < Math.round(cols * rows * state.coverage / 100) ? 1 : 0);
+    if (state.seats) this.seats.forEach(({ actor, flag }, i) => { const color = state.seats[i]; actor.want = color === undefined ? 0 : 1; flag.set(color ?? 0x55504a); });
+    if (state.winner !== undefined) for (const flag of [this.winnerFlag, this.fallenFlag, this.confetti.u.tint.value]) flag.set(state.winner);
+    if (name !== this.name) {
+      this.name = name;
+      const to = this.aim(name), h = HOURS[SHOTS[name].hour];
+      // A short walk between neighbours; anything further is a cut.
+      const near = this.shot && this.shot.look.distanceTo(to.look) < 12 && this.hourName === SHOTS[name].hour;
+      this.move = near && !state.still ? { from: this.shot, at: 0 } : null;
+      this.cut = !this.move; this.hourName = SHOTS[name].hour; this.light(h);
+      const { x, z } = to.look, f = h.from;
+      this.moon.target.position.set(x, 0, z); this.moon.position.set(x + f[0], f[1], z + f[2]); this.moon.target.updateMatrixWorld();
+      this.skyUniforms.sun.value.set(...{ dusk: [.36, .43, -1], dawn: [-.45, .2, -1], ash: [.5, .3, -1], cold: [-.2, .5, -1] }[SHOTS[name].hour]);
+      const at = name === "defeat" ? [15.5, 1.7, -.8] : name === "victory" ? [-14, 2.6, 3.4] : name === "lobby" ? [1.2, 2.6, -3.2] : [0, 1.05, .1];
+      this.firePlace = new Vector3(...at); this.embers.u.at.value.set(at[0], name === "defeat" ? 1.7 : .1, at[2]);
+      this.flies.u.at.value.set(x, 0, z); this.confetti.u.at.value.set(x, 0, z);
+      this.embers.points.visible = name !== "closed" && name !== "victory" && name !== "lobby"; this.confetti.points.visible = name === "victory";
+      this.flies.points.visible = name !== "defeat" && name !== "victory";
+      this.mistAmount.value = name === "closed" ? 1.7 : name === "victory" ? .6 : 1;
+      this.fireGlow.value = name === "lobby" ? 0 : h.fire;
+      for (const f of this.flames) f.mesh.visible = f.group === "ruin" ? name === "defeat" : h.fire > 0 && name !== "lobby";
+      for (const o of this.centre) o.visible = name !== "lobby";
+      const cast = { title: ["camp", "patrol"], create: ["camp", "create"], lobby: ["lobby"], victory: ["victory"], defeat: ["defeat"], closed: ["lost"] }[name];
+      for (const a of this.everyone) a.root.visible = cast.includes(a.group);
+      this.renderer.shadowMap.needsUpdate = true;
+    } 
+    if (first) for (const s of this.seats) s.actor.shown = s.actor.want;
+    this.redraw?.();
+  }
+  light(h) {
+    const u = this.skyUniforms, s = this.shared;
+    u.sky.value.set(h.sky); u.low.value.set(h.low); u.ridge.value.set(h.ridge); u.haze.value.set(h.fog); u.moon.value.set(h.moon); u.stars.value = h.stars;
+    this.scene.fog.color.set(h.fog); this.scene.fog.near = h.near; this.scene.fog.far = h.far;
+    this.moon.color.set(h.moon); this.moon.intensity = h.moonLight;
+    this.sky_.color.set(h.above); this.sky_.groundColor.set(h.below); this.sky_.intensity = h.ambient;
+    this.fire.color.set(h.fireColor); this.burn = h.fire;
+    s.rim.value.set(h.rim).multiplyScalar(.8); s.fill.value.set(h.above).multiplyScalar(.13);
+  }
+  // Far enough back that `show` fits in the free part of the screen.
+  aim(name) {
+    const s = SHOTS[name], [x0, y0, x1, y1] = this.room || this.free, aspect = this.camera.aspect, fov = aspect < .8 ? 46 : 34, t = Math.tan(fov * Math.PI / 360);
+    const distance = Math.max(s.show[0] / (t * aspect * (x1 - x0)), s.show[1] / (t * (y1 - y0)));
+    return { look: new Vector3(...s.look), from: new Vector3(...s.from).normalize(), distance, fov, x: (x0 + x1) / 2, y: (y0 + y1) / 2, drift: s.drift };
+  }
+  place(dt) {
+    this.room = this.room && dt && !this.cut ? this.room.map((v, i) => v + (this.free[i] - v) * (1 - Math.exp(-dt * 3.5))) : this.free.slice();
+    this.cut = false;
+    let s = this.aim(this.name);
+    if (this.move) {
+      const m = this.move, from = m.from; m.at = Math.min(1, m.at + dt / 1.5);
+      const k = smooth(0, 1, m.at), l = (a, b) => a + (b - a) * k;
+      s = { ...s, look: from.look.clone().lerp(s.look, k), from: from.from.clone().lerp(s.from, k).normalize(), distance: l(from.distance, s.distance), fov: l(from.fov, s.fov), x: l(from.x, s.x), y: l(from.y, s.y) };
+      if (m.at === 1) this.move = null;
+    }
+    this.shot = s;
+    const c = this.camera, a = Math.sin(this.time * .11) * s.drift[0], b = Math.sin(this.time * .083 + 1) * s.drift[1], d = s.distance * (1 - .035 * Math.sin(this.time * .07));
+    const dir = s.from.clone().applyAxisAngle(up, a); dir.y += b;
+    c.position.copy(s.look).addScaledVector(dir.normalize(), d);
+    c.position.y = Math.max(c.position.y, height(c.position.x, c.position.z) + .5);
+    c.lookAt(s.look); c.fov = s.fov; c.updateProjectionMatrix();
+    // Slides the picture, not the camera, to the middle of the free part.
+    c.projectionMatrix.elements[8] = -s.x; c.projectionMatrix.elements[9] = -s.y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+    this.dome.position.copy(c.position);
+    const near = Math.max(0, s.distance - 9); this.scene.fog.near = HOURS[this.hourName].near + near; this.scene.fog.far = HOURS[this.hourName].far + near;
+    const scale = this.pixels / (2 * Math.tan(s.fov * Math.PI / 360)); for (const m of [this.embers, this.flies, this.confetti]) m.u.scale.value = scale;
+  }
+  frame(dt) {
+    const t = this.time += dt;
+    this.shared.time.value = t;
+    if (!this.name) return;
+    this.place(dt);
+    const flicker = .86 + .09 * Math.sin(t * 11.3) + .07 * Math.sin(t * 17.9 + 1) + .05 * Math.sin(t * 4.1);
+    this.fire.intensity = 26 * this.burn * flicker; this.fire.position.copy(this.firePlace); this.fire.position.x += Math.sin(t * 7.1) * .05; this.fire.position.y += Math.sin(t * 9.7) * .06;
+    const p = this.cloth.attributes.position, rest = this.clothRest;
+    for (let i = 0; i < p.count; i++) { const x = rest[i * 3], y = rest[i * 3 + 1], loose = -y / 1.5; p.setXYZ(i, x + Math.sin(t * 1.3 + y * 2) * .03 * loose, y + .02 * loose * Math.sin(t * 2), (Math.sin(t * 2.1 + y * 3.4 + x * 1.5) * .1 + Math.sin(t * 3.7 - y * 5) * .035) * loose); }
+    p.needsUpdate = true; this.cloth.computeVertexNormals();
+    if (this.name === "create") this.rocks(dt);
+    const shade = new Matrix4(), q = new Quaternion(), at = new Vector3(), size = new Vector3();
+    this.everyone.forEach((a, i) => {
+      if (a.root.visible) this.act(a, dt, t);
+      if (!a.root.visible || a.lane !== undefined) { this.shades.setMatrixAt(i, shade.makeScale(0, 0, 0)); return; }
+      const r = a.root.position, away = Math.atan2(r.x - this.firePlace.x, r.z - this.firePlace.z), long = this.burn && this.name !== "victory" ? 1.5 * Math.max(0, 1 - Math.hypot(r.x - this.firePlace.x, r.z - this.firePlace.z) / 9) : 0, w = (a.name === "slime" ? 1 : .85) * a.root.scale.x;
+      at.set(r.x + Math.sin(away) * long * w * .55, (a === this.hero ? r.y - .02 : height(r.x, r.z)) + .03, r.z + Math.cos(away) * long * w * .55);
+      this.shades.setMatrixAt(i, shade.compose(at, q.setFromAxisAngle(up, away), size.set(w, 1, w * (1 + long))));
+    });
+    this.shades.instanceMatrix.needsUpdate = true;
+    if (this.name !== "create") for (const a of this.actors.towers) if (Math.abs(a.root.position.x - this.shot.look.x) < 14) a.mixer.update(dt);
+    this.renderer.render(this.scene, this.camera);
+  }
+  act(a, dt, t) {
+    a.mixer.update(dt);
+    if (a.march !== undefined) { // out of the gate, past the camp and back along the fence
+      const speed = .62, long = 23, d = ((t * speed - a.march) % long + long) % long, x = d - long / 2, z = -6.3 - .5 * Math.cos(x * .4);
+      a.root.position.set(x, height(x, z), z); a.root.rotation.y = Math.PI / 2 + .2 * Math.sin(x * .4);
+      a.action.timeScale = speed / ((a.made.stride || 1.4) * a.root.scale.x);
+    }
+    if (a.lane !== undefined) { // the pieces on the map walk the lane
+      const d = (t * .045 + a.lane) % 1, z = (d - .5) * rows * cell; a.root.position.set(6.4 + Math.sin(.12) * z, height(6.4, 1.9) + top + .015, 1.9 + Math.cos(.12) * z);
+      a.root.scale.setScalar(.17 * smooth(0, .05, d) * smooth(1, .95, d) + .0001);
+    }
+    if (a.want !== undefined) { // players arrive in the lobby with a jump
+      a.shown += Math.sign(a.want - a.shown) * Math.min(Math.abs(a.want - a.shown), dt * 2.6);
+      const k = a.shown, pop = k < 1 ? k * k * (3 - 2 * k) * (1 + .5 * Math.sin(k * Math.PI)) : 1;
+      a.root.scale.setScalar(Math.max(.0001, a.size * pop)); a.root.position.y = height(a.root.position.x, a.root.position.z) + Math.sin(k * Math.PI) * .5;
+    }
+    if (a.cheer) {
+      const beat = t * 5.2 * (a.cheer < 1 ? .62 : 1) + a.root.position.x * 1.7, jump = Math.abs(Math.sin(beat)), b = a.bones, base = a === this.hero ? .6 : 0;
+      a.root.position.y = height(a.root.position.x, a.root.position.z) + base + jump * .3 * a.cheer;
+      for (const [side, s] of [["L", 1], ["R", -1]]) if (b["arm" + side]) { b["arm" + side].rotateZ(s * (1.7 + jump * .5) * (a === this.hero && s > 0 ? .5 : 1)); }
+    }
+  }
+  rocks(dt) {
+    const m = new Matrix4(), q = new Quaternion(), at = new Vector3(), size = new Vector3();
+    let change = false;
+    this.rockSpots.forEach((s, i) => {
+      if (s.size === s.want && s.placed) return;
+      change = s.placed = true; s.size += Math.sign(s.want - s.size) * Math.min(Math.abs(s.want - s.size), dt * 5);
+      const k = s.size * (1 + .6 * Math.sin(s.size * Math.PI)); this.mapRocks.setMatrixAt(i, m.compose(at.set(s.x, top + .01, s.z), q.setFromAxisAngle(up, s.turn), size.setScalar(Math.max(.0001, k))));
+    });
+    if (change) this.mapRocks.instanceMatrix.needsUpdate = this.renderer.shadowMap.needsUpdate = true;
+  }
+  dispose() { this.renderer.dispose(); this.renderer.forceContextLoss(); }
+}
+const up = new Vector3(0, 1, 0);
+
+// Tiling value noise, four octaves: the grain of the ground, the fire and the mist.
+function noiseTexture() {
+  const n = 128, data = new Uint8Array(n * n), sum = new Float32Array(n * n);
+  for (const [cells, weight] of [[8, .5], [16, .27], [32, .15], [64, .08]]) {
+    const grid = Array.from({ length: cells * cells }, random), at = (x, y) => grid[y % cells * cells + x % cells];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = x / n * cells, v = y / n * cells, i = u | 0, j = v | 0, s = smooth(0, 1, u - i), t = smooth(0, 1, v - j); sum[y * n + x] += weight * ((at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t); }
+  }
+  for (let i = 0; i < data.length; i++) data[i] = Math.max(0, Math.min(255, ((sum[i] - .5) * 1.7 + .5) * 255));
+  const t = new DataTexture(data, n, n, RedFormat); t.wrapS = t.wrapT = RepeatWrapping; t.magFilter = LinearFilter; t.minFilter = LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+// A goblin's head on a ragged cloth. White, so the material's colour dyes it.
+let emblemTexture;
+function emblem() {
+  if (emblemTexture) return emblemTexture;
+  const c = new OffscreenCanvas(128, 192), g = c.getContext("2d"), path = (fill, ...p) => { g.fillStyle = fill; g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); }, both = (fill, ...p) => { path(fill, ...p); path(fill, ...p.map(([x, y]) => [128 - x, y])); };
+  path("#d8d8d8", [2, 0], [126, 0], [124, 150], [108, 172], [92, 158], [78, 190], [64, 166], [46, 184], [32, 160], [16, 176], [4, 150]);
+  path("#f4f4f4", [10, 8], [118, 8], [116, 142], [12, 142]); path("#cfcfcf", [14, 12], [114, 12], [112, 138], [16, 138]);
+  const ink = "#2a2320";
+  both(ink, [42, 62], [8, 44], [22, 72], [44, 84]); path(ink, [40, 52], [52, 40], [76, 40], [88, 52], [90, 78], [78, 100], [64, 110], [50, 100], [38, 78]);
+  both("#f7e2a0", [45, 66], [60, 74], [57, 80], [47, 76]); path("#cfcfcf", [50, 92], [78, 92], [72, 99], [56, 99]); both(ink, [54, 90], [59, 90], [57, 97]);
+  emblemTexture = new CanvasTexture(c); emblemTexture.colorSpace = SRGBColorSpace; emblemTexture.flipY = true;
+  return emblemTexture;
+}
