@@ -1,16 +1,19 @@
 // The game's sound: every take of every cue in one file (sounds/ builds it),
-// and a quiet music loop. All takes are equally loud in the file; MIX says how
+// and two quiet music loops, for the menus and the match. All takes are equally loud in the file; MIX says how
 // loud each is in the game and how often it may be heard.
 //
 //   arena takes -> shots | arena -> effects \
 //   the player's own takes  -----> effects -> limiter -> master -> speakers
-//   music loop -> duck -> music ------------/
-import { CLIPS, MUSIC_LOOP } from "./sound-clips.js";
+//   menu track | match track -> duck -> music /
+import { CLIPS } from "./sound-clips.js";
+import { MUSIC } from "./music-tracks.js";
 
 const STORE = "goblin-defend.sound";
 export const DEFAULTS = { muted: false, volume: 80, effects: 100, music: 35 };
 // More takes than this at once is only noise.
 export const MAX_ARENA_VOICES = 14;
+// How long one track takes to give way to the other, in seconds.
+const MUSIC_FADE = 1.5;
 
 // db: level. gap: shortest time between two, in seconds. voices: how many may
 // overlap. vary: how far the pitch wanders, in cents. rank: who gives way when
@@ -96,6 +99,7 @@ export const Sound = class {
     this.last = {}, this.heat = {}, this.lastTake = {};
     this.voices = new Set();
     this.arenaSeat = null;
+    this.track = "menu", this.playing = null;
     try {
       const saved = JSON.parse(localStorage.getItem(STORE));
       if (saved && typeof saved.muted === "boolean") this.muted = saved.muted;
@@ -147,35 +151,59 @@ export const Sound = class {
     this.effectsSettled = true;
     this.loadMusic();
   }
+  // Which track belongs to what is on screen: "menu" or "match".
+  setMusic(name) {
+    if (name === this.track) return;
+    this.track = name;
+    this.musicAsked = false;
+    this.loadMusic();
+  }
   async loadMusic() {
-    if (!this.effectsSettled || !this.ctx || this.muted || !this.volume || !this.music || this.musicAsked) return;
+    const name = this.track;
+    if (!this.effectsSettled || !this.ctx || this.muted || !this.volume || !this.music || this.musicAsked || this.playing?.name === name) return;
     this.musicAsked = true;
     try {
-      this.files.music = await this.read("gd-music.mp3");
-      await this.decode("music");
-      this.startMusic();
+      this.files[name] ||= await this.read(MUSIC[name].file);
+      // Decoding empties what it is given, and a decoded track is some 20 MB:
+      // the small file is kept, and only what is playing stays decoded.
+      const buffer = await this.decodeBytes(this.files[name].slice(0));
+      if (this.track === name && this.playing?.name !== name) this.startMusic(name, buffer);
     } catch (error) {
       console.warn("No music", error);
     }
   }
+  decodeBytes(bytes) {
+    // The callback form: older Safari has no other.
+    return new Promise((resolve, reject) => this.ctx.decodeAudioData(bytes, resolve, reject));
+  }
   async decode(name) {
     if (!this.ctx || !this.files[name] || this.decoding[name]) return;
     this.decoding[name] = true;
-    // The callback form: older Safari has no other.
-    const buffer = await new Promise((resolve, reject) => this.ctx.decodeAudioData(this.files[name], resolve, reject));
+    const buffer = await this.decodeBytes(this.files[name]);
     delete this.files[name];
-    if (name === "effects") this.marker = markerIn(buffer);
+    this.marker = markerIn(buffer);
     this.buffers[name] = buffer;
   }
-  startMusic() {
-    const source = this.ctx.createBufferSource();
-    source.buffer = this.buffers.music;
+  // Fades the track in, and the one before it out.
+  startMusic(name, buffer) {
+    const now = this.ctx.currentTime, before = this.playing;
+    const source = this.ctx.createBufferSource(), gain = this.ctx.createGain();
+    source.buffer = buffer;
     source.loop = true;
-    [source.loopStart, source.loopEnd] = MUSIC_LOOP;
-    source.connect(this.musicDuck);
-    this.musicDuck.gain.setValueAtTime(0, this.ctx.currentTime);
-    this.musicDuck.gain.setTargetAtTime(1, this.ctx.currentTime, 0.8);
-    source.start(0, MUSIC_LOOP[0]);
+    [source.loopStart, source.loopEnd] = MUSIC[name].loop;
+    source.connect(gain);
+    gain.connect(this.musicDuck);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.setTargetAtTime(1, now, MUSIC_FADE / 4);
+    source.onended = () => {
+      source.disconnect();
+      gain.disconnect();
+    };
+    source.start(now, source.loopStart);
+    this.playing = { name, source, gain };
+    if (!before) return;
+    before.gain.gain.setTargetAtTime(0, now, MUSIC_FADE / 4);
+    before.source.stop(now + MUSIC_FADE * 2);
   }
 
   // Browsers only let sound start from a tap or a key, and phones take it away
@@ -184,6 +212,9 @@ export const Sound = class {
     if (!this.ctx) {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) return;
+      // A game's sound: silenced by the iPhone's switch, and mixed with
+      // whatever the player is listening to already.
+      if (navigator.audioSession) navigator.audioSession.type = "ambient";
       this.ctx = new Context({ latencyHint: "interactive" });
       this.connect();
       this.applySettings();

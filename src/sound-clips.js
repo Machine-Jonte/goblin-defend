@@ -186,6 +186,3 @@ export const CLIPS = {
   [48.2157, 0.0842]
  ]
 };
-
-// Where gd-music.mp3 loops, in seconds.
-export const MUSIC_LOOP = [0.25, 50.20138];
