@@ -45,7 +45,7 @@ gltfLoader.register(r => (r.textureLoader = new TextureLoader(r.options.manager)
   name: "goblinDefend_img_textures"
 }));
 export const loaded = new Map();
-async function readAsset(r) {
+export async function readAsset(r) {
   if (window.AppFold && window.__goblinDefendSdk) return (await window.AppFold.assets.read(r)).arrayBuffer();
   let e = await fetch("assets/" + r);
   if (!e.ok) throw new Error(r + ": " + e.status);

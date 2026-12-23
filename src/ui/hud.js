@@ -50,8 +50,8 @@ const HUD_CSS = `
 #sound-settings .sound-mute { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; }
 #sound-muted { width:20px; height:20px; margin:0; flex:none; accent-color:var(--gold); }
 #sound-settings .sound-volume-label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-#sound-volume-value { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; }
-#sound-volume { display:block; width:100%; height:44px; margin:0; accent-color:var(--gold); cursor:pointer; touch-action:pan-y; }
+#sound-settings output { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; }
+#sound-settings .sound-level { display:block; width:100%; height:44px; margin:0; accent-color:var(--gold); cursor:pointer; touch-action:pan-y; }
 #sound-settings input:focus-visible { outline:2px solid #fff1ce; outline-offset:2px; }
 #game-menu:not([open]) .menu-actions { display:none; }
 #game-menu summary { list-style:none; }
@@ -244,7 +244,7 @@ export const Hud = class {
     n.textContent = HUD_CSS, document.head.appendChild(n);
     let i = this.root = el("div");
     i.id = "hud", i.innerHTML = `
-      <div id="top"><details id="game-menu" class="hx"><summary class="txt">Menu</summary><div class="menu-actions"><button id="maps-toggle" type="button" class="txt" aria-controls="player-maps" aria-expanded="false">Maps</button><button id="stats-toggle" type="button" class="txt" aria-controls="stats-shell" aria-expanded="false">Stats</button><fieldset id="sound-settings"><legend>Sound</legend><label class="sound-mute" for="sound-muted"><input id="sound-muted" type="checkbox">Mute sounds</label><div class="sound-volume-label"><label for="sound-volume">Volume</label><output id="sound-volume-value" for="sound-volume">100%</output></div><input id="sound-volume" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%"></fieldset><button id="exit-game" type="button" class="txt"><span class="exit-symbol" aria-hidden="true">&larr;</span>Exit Game</button></div></details><div class="seats l"></div><div id="clock"><div class="t txt">0:00</div><div class="w txt"></div></div><div class="seats r"></div></div>
+      <div id="top"><details id="game-menu" class="hx"><summary class="txt">Menu</summary><div class="menu-actions"><button id="maps-toggle" type="button" class="txt" aria-controls="player-maps" aria-expanded="false">Maps</button><button id="stats-toggle" type="button" class="txt" aria-controls="stats-shell" aria-expanded="false">Stats</button><fieldset id="sound-settings"><legend>Sound</legend><label class="sound-mute" for="sound-muted"><input id="sound-muted" type="checkbox">Mute sounds</label><div class="sound-volume-label"><label for="sound-volume">Volume</label><output id="sound-volume-value" for="sound-volume"></output></div><input id="sound-volume" class="sound-level" type="range" min="0" max="100" step="1"><div class="sound-volume-label"><label for="sound-effects">Effects</label><output id="sound-effects-value" for="sound-effects"></output></div><input id="sound-effects" class="sound-level" type="range" min="0" max="100" step="1"><div class="sound-volume-label"><label for="sound-music">Music</label><output id="sound-music-value" for="sound-music"></output></div><input id="sound-music" class="sound-level" type="range" min="0" max="100" step="1"></fieldset><button id="exit-game" type="button" class="txt"><span class="exit-symbol" aria-hidden="true">&larr;</span>Exit Game</button></div></details><div class="seats l"></div><div id="clock"><div class="t txt">0:00</div><div class="w txt"></div></div><div class="seats r"></div></div>
       <button id="stats-web-toggle" type="button" class="hx txt" aria-controls="stats-shell" aria-expanded="true">Hide Stats</button>
       <dialog id="exit-confirm" aria-labelledby="exit-confirm-title"><h2 id="exit-confirm-title" class="txt">Are you sure you want to exit the game?</h2><div class="actions"><button id="exit-confirm-cancel" type="button" autofocus>Cancel</button><button id="exit-confirm-yes" type="button">Exit Game</button></div></dialog>
       <div id="player-maps" aria-label="Live player maps" hidden></div>
@@ -297,21 +297,22 @@ export const Hud = class {
     const gameMenu = this.q("#game-menu"),
       exitDialog = this.q("#exit-confirm");
     const mute = this.q("#sound-muted"),
-      volume = this.q("#sound-volume"),
-      volumeValue = this.q("#sound-volume-value");
+      levels = ["volume", "effects", "music"].map(part => [part, this.q(`#sound-${part}`), this.q(`#sound-${part}-value`)]);
     const refreshSound = () => {
       mute.checked = sound.muted;
-      volume.value = String(sound.volume);
-      volumeValue.value = `${sound.volume}%`;
-      volume.setAttribute("aria-valuetext", `${sound.volume}%`);
+      for (const [part, input, output] of levels) {
+        input.value = String(sound[part]);
+        output.value = `${sound[part]}%`;
+        input.setAttribute("aria-valuetext", `${sound[part]}%`);
+      }
     };
     refreshSound();
     mute.onchange = () => {
       sound.setMuted(mute.checked);
       refreshSound();
     };
-    volume.oninput = () => {
-      sound.setVolume(Number(volume.value));
+    for (const [part, input] of levels) input.oninput = () => {
+      sound.setLevel(part, Number(input.value));
       refreshSound();
     };
     this.q("#exit-game").onclick = () => {

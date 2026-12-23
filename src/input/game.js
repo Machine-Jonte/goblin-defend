@@ -70,7 +70,7 @@ export const Game = class {
       i = this.shownSeat() === seat,
       s = (a, o) => this.world.toScreen(new Vector3(colEdge(a), 0.9, rowEdge(o)));
     if (!i) return;
-    if (fresh && newAudio) this.sound?.playArena(e, e === "fire" ? TOWERS[t.type].kind : t, seat);
+    if (fresh && newAudio) this.sound?.playArena(e, t, seat);
     this.rememberCreatureEnd(e, t, time);
     switch (e) {
       case "fire":
@@ -186,7 +186,7 @@ export const Game = class {
       upgrade: e => {
         const error = this.match.upgrade(e.c, e.r);
         if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
-        else this.sound && this.sound.build();
+        else this.sound && this.sound.upgrade();
       },
       sell: e => {
         const error = this.match.sell(e.c, e.r);

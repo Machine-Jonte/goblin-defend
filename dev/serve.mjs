@@ -19,7 +19,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.PORT) || 8080;
 const types = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8", ".glb": "model/gltf-binary",
+  ".mjs": "text/javascript; charset=utf-8", ".glb": "model/gltf-binary", ".mp3": "audio/mpeg",
   ".webp": "image/webp", ".png": "image/png", ".gif": "image/gif",
   ".json": "application/json", ".md": "text/markdown; charset=utf-8",
 };
