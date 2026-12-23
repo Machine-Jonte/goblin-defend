@@ -211,6 +211,23 @@ gets moving swells (normals and a faint tint in the fragment shader) and foam
 rings that breathe against the cliffs, both on high quality only: low quality
 keeps the static sea, and a step down to low freezes the waves.
 
+## Sound
+
+Every take of every cue is in one file, `assets/gd-sfx.mp3`, built by
+`sounds/build.mjs` with the same measured loudness. How loud a cue is in the
+game, how often it may be heard and what gives way in a big fight is decided
+only in the `MIX` table in `src/sound.js`. Sources and licences:
+`sounds/LICENSES.md`.
+
+- At most 14 arena takes sound at once; a more important one takes the place of
+  a lesser one. Bosses, leaks and horns also duck the shots and the music.
+- MP3 decoders start with different amounts of silence. The file opens with a
+  click, and all times count from that click.
+- Sound loads after the models, the music last. iOS lets audio start only from
+  a tap, so every tap tries again until it runs, also after a phone call or a
+  visit to another app.
+- Settings start at volume 80%, effects 100%, music 35%.
+
 ## Combat Performance
 
 Rigid opaque tower/creature parts sharing geometry and material now use

@@ -9,7 +9,7 @@ let nextRoom = 1;
 
 const view = (room) => ({
   id: room.id, code: room.code, hostId: room.hostId, maxPlayers: room.maxPlayers,
-  players: room.players.map(({ id, username, name }) => ({ id, username, name })),
+  players: room.players.map(({ id, userId, username, name }) => ({ id, userId, username, name })),
 });
 const player = (room, id) => view(room).players.find((p) => p.id === id) || { id };
 const emit = (room, event, args, except) => {

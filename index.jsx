@@ -41,10 +41,15 @@ export let game = null;
 let hud = null;
 let menu = null;
 let arenaOpening = null;
-addEventListener("pointerdown", () => sound.unlock(), {
+// Which of these counts as the player's go-ahead for sound differs by browser:
+// iOS wants the end of a touch, not its start.
+for (const kind of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(kind, () => sound.unlock(), {
   capture: true
 });
-addEventListener("keydown", () => sound.unlock(), {
+addEventListener("click", e => {
+  // Once the button has done its work, which may have a sound of its own.
+  if (e.target.closest?.("button, summary, label")) setTimeout(() => sound.click());
+}, {
   capture: true
 });
 async function boot() {
@@ -104,6 +109,7 @@ async function boot() {
     }
     renderedMenuVersion = -1;
   }), requestAnimationFrame(frame), menu.title();
+  sound.load(models.readAsset);
 }
 function startMatch(r, coverage = obstacleCoverageDefault) {
   arenaOpening = null;
@@ -135,7 +141,20 @@ function startMatch(r, coverage = obstacleCoverageDefault) {
   if (r.isHost && r.identity) rememberGame({id: r.id, token: r.identity.token});
   else match.identify();
 }
+let heardMatch = null;
+let heardPhase = null;
+function soundPhase() {
+  const phase = match && match.closedReason === null ? match.phase : null;
+  const before = heardMatch === match ? heardPhase : null;
+  heardMatch = match, heardPhase = phase;
+  // Joining halfway is not the start of anything.
+  if (before === null || before === phase) return;
+  if (phase === "count") sound.ready();
+  else if (phase === "play" && before === "count") sound.begin();
+  else if (phase === "end" && match.mySeat !== null) sound.end(match.winner === match.mySeat);
+}
 function onMatchState() {
+  soundPhase();
   if (match && match.closedReason !== null) {
     arenaOpening = null;
     game.attach(null), hud.show(false), menu.closed(match);
@@ -234,6 +253,7 @@ function frame(r) {
 }
 document.addEventListener("visibilitychange", () => {
   lastFrame = performance.now();
+  sound.setHidden(document.hidden);
   document.hidden && match && match.handOff();
 });
 // Room simulation must also progress when the browser delays animation frames

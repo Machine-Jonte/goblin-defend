@@ -45,7 +45,8 @@ AppFold's rooms locally.
 
 Goblin Defend is released under the [MIT License](LICENSE). That covers the
 code, the Blender scripts, the models in `assets/` and the portraits and
-menu art in `_assets/`.
+menu art in `_assets/`. The sounds are not ours: they are made from CC0 (public
+domain) recordings, listed in [sounds/LICENSES.md](sounds/LICENSES.md).
 
 Third-party code, copied into `src/vendor/three/` and bundled into `index.js`:
 
@@ -59,4 +60,4 @@ covered by its license) and gltfpack (part of meshoptimizer, MIT).
 
 Every 3D model here is original: the scenery and the Ghoul come from Blender,
 the other creatures and the towers are built in code (`src/models/`).
-No third-party models, textures or sounds are included.
+No third-party models or textures are included.

@@ -1,115 +1,329 @@
-// Synthesised sound effects (Web Audio, no files), unlocked on first input.
+// The game's sound: every take of every cue in one file (sounds/ builds it),
+// and a quiet music loop. All takes are equally loud in the file; MIX says how
+// loud each is in the game and how often it may be heard.
+//
+//   arena takes -> shots | arena -> effects \
+//   the player's own takes  -----> effects -> limiter -> master -> speakers
+//   music loop -> duck -> music ------------/
+import { CLIPS, MUSIC_LOOP } from "./sound-clips.js";
+
+const STORE = "goblin-defend.sound";
+export const DEFAULTS = { muted: false, volume: 80, effects: 100, music: 35 };
+// More takes than this at once is only noise.
+export const MAX_ARENA_VOICES = 14;
+
+// db: level. gap: shortest time between two, in seconds. voices: how many may
+// overlap. vary: how far the pitch wanders, in cents. rank: who gives way when
+// too much is going on; from 3 up the shots also duck under it.
+const cue = (db, gap, voices, vary, rank) => ({ db, gap, voices, vary, rank });
+export const MIX = {
+  "fire.watch": cue(-12, 0.07, 3, 120, 0),
+  "fire.archer": cue(-11, 0.08, 3, 120, 0),
+  "fire.mage": cue(-12, 0.1, 2, 120, 0),
+  "fire.siege": cue(-10, 0.12, 2, 100, 1),
+  "fire.poison": cue(-11, 0.1, 2, 150, 0),
+  "fire.chain": cue(-11, 0.1, 2, 150, 0),
+  "fire.cannon": cue(-9, 0.12, 2, 100, 1),
+  "fire.sniper": cue(-9, 0.12, 2, 100, 1),
+  "fire.flame": cue(-13, 0.2, 2, 120, 0),
+  "fire.curse": cue(-13, 0.25, 2, 120, 0),
+  "fire.quake": cue(-9, 0.2, 2, 100, 1),
+  "fire.executioner": cue(-10, 0.12, 2, 100, 1),
+  // Fires four times a second: a glint now and then, not a bell.
+  "fire.prism": cue(-15, 0.4, 1, 60, 0),
+  "hit.siege": cue(-4, 0.12, 2, 120, 1),
+  "hit.cannon": cue(-4, 0.12, 2, 120, 1),
+  "hit.mage": cue(-14, 0.12, 2, 150, 0),
+  "hit.poison": cue(-13, 0.12, 2, 150, 0),
+  "kill.small": cue(-8, 0.07, 3, 200, 1),
+  "kill.bony": cue(-8, 0.07, 3, 150, 1),
+  "kill.slimy": cue(-8, 0.07, 3, 200, 1),
+  "kill.ghostly": cue(-9, 0.1, 2, 150, 1),
+  "kill.stone": cue(-6, 0.12, 2, 100, 2),
+  "kill.big": cue(-6, 0.1, 2, 150, 2),
+  "kill.brute": cue(0, 0.3, 1, 50, 3),
+  "kill.colossus": cue(0, 0.3, 1, 50, 3),
+  "kill.revenant": cue(0, 0.3, 1, 50, 3),
+  "arrive.brute": cue(0, 0.6, 1, 50, 3),
+  "arrive.colossus": cue(0, 0.6, 1, 50, 3),
+  "arrive.revenant": cue(0, 0.6, 1, 50, 3),
+  "arrive.sovereign": cue(0, 0.6, 1, 0, 3),
+  incoming: cue(-5, 0.6, 1, 40, 2),
+  income: cue(-6, 0.1, 1, 80, 2),
+  leak: cue(0, 0.5, 1, 60, 3),
+  out: cue(0, 1, 1, 0, 3),
+  ready: cue(-4, 1, 1, 0, 3),
+  begin: cue(0, 1, 1, 0, 3),
+  win: cue(0, 1, 1, 0, 3),
+  lose: cue(0, 1, 1, 0, 3),
+  build: cue(-4, 0.05, 2, 80, 2),
+  upgrade: cue(-4, 0.05, 2, 40, 2),
+  sell: cue(-5, 0.05, 2, 60, 2),
+  send: cue(-6, 0.05, 2, 100, 2),
+  refuse: cue(-7, 0.1, 1, 40, 2),
+  click: cue(-12, 0.04, 2, 80, 1),
+};
+
+const DEATHS = {
+  ghoul: "small", runner: "small", imp: "small",
+  skeleton: "bony", necromancer: "bony", deathknight: "bony",
+  slime: "slimy", wraith: "ghostly", golem: "stone",
+  orc: "big", troll: "big", brute: "brute", colossus: "colossus", revenant: "revenant",
+};
+// What an arena event sounds like, or nothing.
+export function cueFor(event, payload) {
+  switch (event) {
+    case "fire":
+    case "hit": return event + "." + payload.type;
+    case "kill": return "kill." + (DEATHS[payload.unit || payload.model] || "small");
+    case "incoming": return CLIPS["arrive." + payload.kind] ? "arrive." + payload.kind : "incoming";
+    case "income":
+    case "leak": return event;
+    case "dead": return "out";
+  }
+}
+
+const gainOf = db => 10 ** (db / 20);
+// Sliders feel even when the bottom half gets quieter faster than the top.
+const slider = value => (value / 100) ** 1.5;
+const percent = value => Math.round(Math.max(0, Math.min(100, value)));
+
 export const Sound = class {
   constructor() {
-    this.ctx = null, this.last = {}, this.muted = false;
-    this.volume = 100;
+    Object.assign(this, DEFAULTS);
+    this.ctx = null;
+    this.files = {}, this.buffers = {}, this.decoding = {};
+    this.last = {}, this.heat = {}, this.lastTake = {};
+    this.voices = new Set();
     this.arenaSeat = null;
-    this.arenaVoices = new Set();
-    this.arenaTimers = new Set();
     try {
-      const settings = JSON.parse(localStorage.getItem("goblin-defend.sound"));
-      if (settings && typeof settings.muted === "boolean") this.muted = settings.muted;
-      if (settings && Number.isFinite(settings.volume)) this.volume = Math.round(Math.max(0, Math.min(100, settings.volume)));
+      const saved = JSON.parse(localStorage.getItem(STORE));
+      if (saved && typeof saved.muted === "boolean") this.muted = saved.muted;
+      for (const key of ["volume", "effects", "music"]) {
+        if (saved && Number.isFinite(saved[key])) this[key] = percent(saved[key]);
+      }
+      // Before the music there was one volume, and 100 was what it came with.
+      if (saved && !saved.v && saved.volume === 100) this.volume = DEFAULTS.volume;
     } catch {}
   }
+
+  // Settings
   applySettings() {
     if (this.out) {
-      const gain = this.out.gain;
-      gain.cancelScheduledValues(this.ctx.currentTime);
-      gain.setValueAtTime(this.muted ? 0 : 0.35 * this.volume / 100, this.ctx.currentTime);
+      this.level(this.master, this.muted ? 0 : slider(this.volume));
+      this.level(this.effectsOut, slider(this.effects));
+      this.level(this.musicOut, slider(this.music));
+      this.loadMusic();
     }
     try {
-      localStorage.setItem("goblin-defend.sound", JSON.stringify({ muted: this.muted, volume: this.volume }));
+      const { muted, volume, effects, music } = this;
+      localStorage.setItem(STORE, JSON.stringify({ v: 2, muted, volume, effects, music }));
     } catch {}
+  }
+  level(node, value, seconds = 0.02) {
+    node.gain.cancelScheduledValues(this.ctx.currentTime);
+    node.gain.setTargetAtTime(value, this.ctx.currentTime, seconds);
   }
   setMuted(muted) {
     this.muted = Boolean(muted);
     this.applySettings();
   }
-  setVolume(volume) {
-    if (!Number.isFinite(volume)) return;
-    this.volume = Math.round(Math.max(0, Math.min(100, volume)));
+  // part: "volume" (everything), "effects" or "music"
+  setLevel(part, value) {
+    if (!Number.isFinite(value)) return;
+    this[part] = percent(value);
     this.applySettings();
   }
-  unlock() {
-    if (this.ctx) {
-      this.ctx.state === "suspended" && this.ctx.resume();
-      return;
+
+  // Loading. The files come after the game is up, the music after the effects.
+  async load(read) {
+    this.read = read;
+    try {
+      this.files.effects = await read("gd-sfx.mp3");
+      await this.decode("effects");
+    } catch (error) {
+      console.warn("No sound effects", error);
     }
-    let e = window.AudioContext || window.webkitAudioContext;
-    e && (this.ctx = new e(), this.out = this.ctx.createGain(), this.applySettings(), this.out.connect(this.ctx.destination));
+    this.effectsSettled = true;
+    this.loadMusic();
   }
+  async loadMusic() {
+    if (!this.effectsSettled || !this.ctx || this.muted || !this.volume || !this.music || this.musicAsked) return;
+    this.musicAsked = true;
+    try {
+      this.files.music = await this.read("gd-music.mp3");
+      await this.decode("music");
+      this.startMusic();
+    } catch (error) {
+      console.warn("No music", error);
+    }
+  }
+  async decode(name) {
+    if (!this.ctx || !this.files[name] || this.decoding[name]) return;
+    this.decoding[name] = true;
+    // The callback form: older Safari has no other.
+    const buffer = await new Promise((resolve, reject) => this.ctx.decodeAudioData(this.files[name], resolve, reject));
+    delete this.files[name];
+    if (name === "effects") this.marker = markerIn(buffer);
+    this.buffers[name] = buffer;
+  }
+  startMusic() {
+    const source = this.ctx.createBufferSource();
+    source.buffer = this.buffers.music;
+    source.loop = true;
+    [source.loopStart, source.loopEnd] = MUSIC_LOOP;
+    source.connect(this.musicDuck);
+    this.musicDuck.gain.setValueAtTime(0, this.ctx.currentTime);
+    this.musicDuck.gain.setTargetAtTime(1, this.ctx.currentTime, 0.8);
+    source.start(0, MUSIC_LOOP[0]);
+  }
+
+  // Browsers only let sound start from a tap or a key, and phones take it away
+  // again for a call or another app: every input asks for it back.
+  unlock() {
+    if (!this.ctx) {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return;
+      this.ctx = new Context({ latencyHint: "interactive" });
+      this.connect();
+      this.applySettings();
+      this.decode("effects").catch(error => console.warn("No sound effects", error));
+    }
+    this.wake();
+  }
+  wake() {
+    if (this.ctx && this.ctx.state !== "running" && !document.hidden) this.ctx.resume().catch(() => {});
+  }
+  // A hidden game is silent, and a phone's battery is left alone.
+  setHidden(hidden) {
+    if (!hidden) this.wake();
+    else if (this.ctx && this.ctx.state === "running") this.ctx.suspend().catch(() => {});
+  }
+  connect() {
+    const bus = to => {
+      const node = this.ctx.createGain();
+      node.connect(to);
+      return node;
+    };
+    this.master = bus(this.ctx.destination);
+    // A big fight pushes against this instead of cracking the speaker.
+    const limiter = this.out = this.ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.2;
+    limiter.connect(this.master);
+    this.effectsOut = bus(limiter);
+    this.shots = bus(this.effectsOut);
+    this.musicOut = bus(limiter);
+    this.musicDuck = bus(this.musicOut);
+  }
+
+  // Which arena is on screen. Only that one is heard, and changing it cuts
+  // off what is left of the previous one.
   setArena(seat, reset = false) {
     if (!reset && seat === this.arenaSeat) return;
     this.arenaSeat = seat;
-    for (const timer of this.arenaTimers) clearTimeout(timer);
-    this.arenaTimers.clear();
-    for (const voice of this.arenaVoices) {
-      voice.gain.disconnect();
-      try { voice.oscillator.stop(); } catch {}
-    }
-    this.arenaVoices.clear();
-    for (const key of Object.keys(this.last)) if (key.startsWith("arena:")) delete this.last[key];
+    this.stopArena();
+    for (const key of Object.keys(this.last)) if (key.startsWith("arena:")) delete this.last[key], delete this.heat[key];
+  }
+  stopArena() {
+    for (const voice of this.voices) if (voice.arena) this.stop(voice);
+  }
+  stop(voice) {
+    const now = this.ctx.currentTime;
+    this.voices.delete(voice);
+    voice.gain.gain.cancelScheduledValues(now);
+    voice.gain.gain.setTargetAtTime(0, now, 0.006);
+    voice.source.stop(now + 0.03);
   }
   playArena(event, payload, seat) {
     if (seat === null || seat !== this.arenaSeat) return;
-    switch (event) {
-      case "fire": this.fire(payload, true); break;
-      case "kill": this.kill(true); break;
-      case "leak": this.leak(true); break;
-      case "income": this.coin(true); break;
-      case "incoming": this.horn(true); break;
-    }
+    const name = cueFor(event, payload);
+    if (CLIPS[name]) this.play(name, true);
   }
-  tone(e, t, n, i, s, a = "square", o = 0.3, arena = false) {
-    let c = this.ctx;
-    if (!c || this.muted) return;
+
+  play(name, arena = false) {
+    const { ctx } = this, mix = MIX[name], takes = CLIPS[name];
+    // While the context sleeps its clock stands still: anything started now
+    // would all sound at once when it wakes.
+    if (!ctx || ctx.state !== "running" || this.muted || !this.effects || !this.buffers.effects) return;
     if (arena && this.arenaSeat === null) return;
-    e = (arena ? "arena:" : "ui:") + e;
-    let l = c.currentTime;
-    if (l - (this.last[e] || 0) < t) return;
-    this.last[e] = l;
-    let h = c.createOscillator(),
-      u = c.createGain();
-    h.type = a, h.frequency.setValueAtTime(n, l), h.frequency.exponentialRampToValueAtTime(i, l + s), u.gain.setValueAtTime(o, l), u.gain.exponentialRampToValueAtTime(1e-3, l + s), h.connect(u), u.connect(this.out), h.start(l), h.stop(l + s + 0.02);
-    const voice = {oscillator: h, gain: u};
-    if (arena) this.arenaVoices.add(voice);
-    h.onended = () => {
-      this.arenaVoices.delete(voice);
-      h.disconnect();
-      u.disconnect();
+    const key = (arena ? "arena:" : "ui:") + name, now = ctx.currentTime;
+    const since = now - (this.last[key] ?? -Infinity);
+    if (since < mix.gap || !this.makeRoom(name, arena, mix)) return;
+    this.last[key] = now;
+    // The tenth arrow in a row is worth less than the first.
+    const heat = this.heat[key] = (this.heat[key] || 0) * Math.exp(-since / 0.8) + 1;
+    const tired = arena ? Math.min(6, 1.2 * (heat - 1)) : 0;
+
+    let take = Math.floor(Math.random() * takes.length);
+    if (take === this.lastTake[name]) take = (take + 1) % takes.length;
+    this.lastTake[name] = take;
+    const [at, length] = takes[take];
+    const source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = this.buffers.effects;
+    source.playbackRate.value = 2 ** ((Math.random() * 2 - 1) * mix.vary / 1200);
+    gain.gain.value = gainOf(mix.db - tired - (mix.rank < 3 ? Math.random() * 2 : 0));
+    source.connect(gain);
+    gain.connect(arena && mix.rank < 2 ? this.shots : this.effectsOut);
+    const voice = { name, arena, rank: mix.rank, source, gain };
+    source.onended = () => {
+      this.voices.delete(voice);
+      source.disconnect();
+      gain.disconnect();
     };
+    this.voices.add(voice);
+    source.start(now, this.marker + at, length);
+    if (mix.rank >= 3) this.duck(this.shots, 0.5, 0.4);
   }
-  fire(e, arena = false) {
-    e === "rock" ? this.tone("rock", 0.2, 140, 60, 0.25, "sawtooth", 0.18, arena) : e === "frost" ? this.tone("frost", 0.15, 1400, 2200, 0.12, "sine", 0.12, arena) : this.tone("arrow", 0.08, 900, 300, 0.07, "triangle", 0.12, arena);
+  // Whether one more may sound; the oldest of the least important gives way.
+  makeRoom(name, arena, mix) {
+    const same = [...this.voices].filter(voice => voice.name === name && voice.arena === arena);
+    if (same.length >= mix.voices) this.stop(same[0]);
+    if (!arena) return true;
+    const heard = [...this.voices].filter(voice => voice.arena);
+    if (heard.length < MAX_ARENA_VOICES) return true;
+    const least = heard.reduce((a, b) => b.rank < a.rank ? b : a);
+    if (least.rank > mix.rank) return false;
+    this.stop(least);
+    return true;
   }
-  kill(arena = false) {
-    this.tone("kill", 0.06, 500, 900, 0.08, "square", 0.08, arena);
+  duck(node, to, seconds) {
+    const now = this.ctx.currentTime;
+    node.gain.cancelScheduledValues(now);
+    node.gain.setTargetAtTime(to, now, 0.03);
+    node.gain.setTargetAtTime(1, now + seconds, 0.25);
   }
-  leak(arena = false) {
-    this.tone("leak", 0.2, 220, 90, 0.35, "sawtooth", 0.25, arena);
+
+  // The player's own actions
+  build() { this.play("build"); }
+  upgrade() { this.play("upgrade"); }
+  sell() { this.play("sell"); }
+  send() { this.play("send"); }
+  no() { this.play("refuse"); }
+  // A button, unless what it did has a sound of its own.
+  click() {
+    const now = this.ctx?.currentTime;
+    const spoken = Object.entries(this.last).some(([key, at]) => key.startsWith("ui:") && key !== "ui:click" && now - at < 0.3);
+    if (!spoken) this.play("click");
   }
-  coin(arena = false) {
-    this.tone("coin", 0.1, 1200, 1800, 0.12, "square", 0.12, arena);
-    const timer = setTimeout(() => {
-      this.arenaTimers.delete(timer);
-      this.tone("coin2", 0.1, 1800, 2400, 0.12, "square", 0.1, arena);
-    }, 90);
-    if (arena) this.arenaTimers.add(timer);
-  }
-  build() {
-    this.tone("build", 0.05, 300, 160, 0.12, "square", 0.2);
-  }
-  sell() {
-    this.tone("sell", 0.05, 700, 1300, 0.1, "triangle", 0.2);
-  }
-  send() {
-    this.tone("send", 0.05, 330, 660, 0.14, "sawtooth", 0.15);
-  }
-  horn(arena = false) {
-    this.tone("horn", 0.6, 196, 180, 0.5, "sawtooth", 0.15, arena);
-  }
-  no() {
-    this.tone("no", 0.1, 160, 120, 0.15, "square", 0.15);
+  // The match
+  ready() { this.play("ready"); }
+  begin() { this.play("begin"); }
+  end(won) {
+    this.stopArena();
+    this.play(won ? "win" : "lose");
+    if (this.ctx) this.duck(this.musicDuck, 0.25, 2);
   }
 };
+
+// Where the marker click is: how much silence decoders leave before it varies.
+function markerIn(buffer) {
+  const samples = buffer.getChannelData(0), end = Math.min(samples.length, Math.round(buffer.sampleRate * 0.09));
+  let peak = 0;
+  for (let i = 0; i < end; i++) peak = Math.max(peak, Math.abs(samples[i]));
+  for (let i = 0; i < end; i++) if (Math.abs(samples[i]) > peak / 2) return i / buffer.sampleRate;
+  return 0;
+}
