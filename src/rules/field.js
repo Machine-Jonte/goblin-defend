@@ -1,12 +1,46 @@
 // One player's arena: towers, creatures, gold, lives, sends and combat. It is
 // pure (no three.js, no DOM, no clock of its own), so the host runs every
 // arena, clients replay snapshots of it, and tests/ drive it directly.
-import { START_LIVES, START_GOLD, START_INCOME, TOWERS, START, GOAL, SELL_REFUND, UNITS, unitHpScale, BOUNTY_SHARE, SEND_SPACING, TICK, INCOME_PERIOD } from "./config.js";
+import { START_LIVES, START_GOLD, SETUP_GOLD, START_INCOME, TOWERS, START, GOAL, SELL_REFUND, UNITS, unitHpScale, BOUNTY_SHARE, SEND_SPACING, TICK, INCOME_PERIOD } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, rockSpec, simulationCopy } from "./catalog.js";
+// Events travel in every snapshot, ten times a second per arena, so they carry
+// only what drawing and sound read, for only as long as either still uses it.
+// Whole towers and shots kept for ~24 s once made up over 90% of each snapshot
+// and filled the host's send budget by themselves.
+const EVENT_FIELDS = {
+  fire: ["type", "c", "r", "aim", "lvl"],
+  hit: ["type", "lvl", "x", "y", "sx", "sy"],
+  chain: ["from", "to"],
+  kill: ["id", "unit", "model", "x", "y", "bounty"],
+  leak: ["id", "unit", "model", "x", "y", "lives"],
+  incoming: ["kind", "from", "n"]
+};
+// Combat effects are only worth sending while they can still be shown.
+export const eventLifetime = kind => kind === "fire" || kind === "hit" || kind === "chain" ? .4 : 2;
+export const hpPercent = (hp, maxHp) => Math.round(hp / maxHp * 1000) / 10;
+const milli = value => typeof value === "number" ? Math.round(value * 1000) / 1000 : value;
+// What a client draws a shot from; its damage and effects stay on the host.
+const SHOT_FIELDS = ["id", "kind", "type", "lvl", "x", "y", "sx", "sy", "tx", "ty", "done"];
+function shotRow(shot) {
+  const row = {};
+  for (const key of SHOT_FIELDS) if (shot[key] !== undefined) row[key] = milli(shot[key]);
+  return row;
+}
+function eventPayload(kind, value) {
+  if (!EVENT_FIELDS[kind]) return value;
+  const payload = {};
+  for (const key of EVENT_FIELDS[kind]) if (value[key] !== undefined) {
+    payload[key] = typeof value[key] === "object" ? simulationCopy(value[key]) : milli(value[key]);
+  }
+  return payload;
+}
 export const Field = class {
   constructor(e, t = {}) {
     this.pathSteps = new Map();
+    this.readOnly = !!t.readOnly;
+    this.eventSequence = 0;
+    this.eventLog = [];
     this.canSend = t.canSend || (() => true);
     this.id = e, this.lives = START_LIVES, this.gold = START_GOLD, this.income = START_INCOME, this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.queue = [], this.nextId = 1, this.ticks = 0, this.waves = 0, this.tv = 0, this.events = t.events || null;
     this.obstacles = new Uint8Array(165);
@@ -19,7 +53,12 @@ export const Field = class {
     this.dist = distanceField(this.blocked);
   }
   emit(e, t) {
-    if ((e === "fire" || e === "hit") && TOWERS[t.type]?.role) {
+    if (["fire", "hit", "chain", "kill", "leak", "income", "dead", "incoming"].includes(e)) {
+      const payload = e === "dead" ? {id: this.id, lives: this.lives, T: this.T} : eventPayload(e, t);
+      this.eventLog.push([++this.eventSequence, this.T, e, payload]);
+      if (this.eventLog.length > 256) this.eventLog.shift();
+    }
+    if (e === "fire" || e === "hit") {
       this.visualEvents ||= [];
       this.visualSequence = (this.visualSequence || 0) + 1;
       this.visualEvents.push([this.visualSequence, this.T, e, t.type, e === "fire" ? t.c : t.x, e === "fire" ? t.r : t.y, t.lvl || 0, t.sx || 0, t.sy || 0]);
@@ -28,7 +67,9 @@ export const Field = class {
     this.events && this.events(e, t);
   }
   whyNot(e, t, n) {
-    if (e < 0 || t < 0 || e >= 11 || t >= 15) return "off the field";
+    if (!Number.isInteger(e) || !Number.isInteger(t) || e < 0 || t < 0 || e >= 11 || t >= 15) return "off the field";
+    if (n && n !== "rock" && n !== "rockRemover" && !Object.prototype.hasOwnProperty.call(TOWERS, n)) return "unknown tower";
+    if (TOWERS[n]?.buildable === false) return "that tower is no longer available";
     if (e === START.c && t === START.r || e === GOAL.c && t === GOAL.r) return "keep the gate clear";
     let i = cellIndex(e, t);
     if (n === "rockRemover") {
@@ -48,7 +89,7 @@ export const Field = class {
     return null;
   }
   build(e, t, n) {
-    if (this.dead || !buildSpec(n) || this.whyNot(e, t, n)) return null;
+    if (this.readOnly || this.dead || this.whyNot(e, t, n) || !buildSpec(n)) return null;
     if (n === "rockRemover") {
       const cell = cellIndex(e, t);
       this.gold -= 50;
@@ -100,6 +141,7 @@ export const Field = class {
     return e.lvl + 1 < t.length ? t[e.lvl + 1].cost : null;
   }
   upgrade(e, t) {
+    if (this.readOnly || !Number.isInteger(e) || !Number.isInteger(t) || e < 0 || e >= 11 || t < 0 || t >= 15) return false;
     let n = this.towers.get(cellIndex(e, t));
     if (!n || this.dead) return false;
     let i = this.upgradeCost(n);
@@ -111,6 +153,7 @@ export const Field = class {
     return true;
   }
   sell(e, t) {
+    if (this.readOnly || !Number.isInteger(e) || !Number.isInteger(t) || e < 0 || e >= 11 || t < 0 || t >= 15) return false;
     let n = cellIndex(e, t),
       i = this.towers.get(n);
     return !i || this.dead ? false : (this.gold += i.type === "mine" ? 0 : Math.floor(i.spent * SELL_REFUND), this.income -= TOWERS[i.type].lv[i.lvl].income || 0, this.towers.delete(n), this.blocked[n] = 0, this.dist = distanceField(this.blocked), this.pathSteps.clear(), this.tv++, this.emit("sell", i), true);
@@ -141,17 +184,18 @@ export const Field = class {
   }
   whyNotSend(e) {
     if (!this.canSend()) return "build setup - sends unlock at 0:00";
+    if (!Object.prototype.hasOwnProperty.call(UNITS, e)) return "unknown";
     let t = UNITS[e];
     return t ? this.dead ? "you are out" : this.gold < t.cost ? "not enough gold" : null : "unknown";
   }
   paySend(e) {
-    if (this.whyNotSend(e)) return false;
+    if (this.readOnly || this.whyNotSend(e)) return false;
     let t = UNITS[e];
     return this.gold -= t.cost, this.income += t.inc, this.sent += t.n, true;
   }
   receive(e, t, n = this.T) {
     let i = UNITS[e];
-    if (!i || this.dead) return;
+    if (this.readOnly || !i || this.dead) return;
     let s = unitHpScale(n);
     for (let a = 0; a < i.n; a++) this.enqueue({
       unit: e,
@@ -179,11 +223,13 @@ export const Field = class {
     });
   }
   advance(e, t = 1800 / TICK) {
+    if (this.readOnly) return 0;
     let n = 0;
     for (; this.T + TICK <= e + 1e-9 && n < t;) this.step(), n++;
     return n;
   }
   step() {
+    if (this.readOnly) return;
     let e = TICK;
     this.T += e;
     let t = this.T;
@@ -196,6 +242,7 @@ export const Field = class {
     this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
   }
   spawn(e) {
+    if (this.readOnly) return;
     let t = {
       id: this.nextId++,
       ...e,
@@ -222,8 +269,9 @@ export const Field = class {
         t.dying += e, t.dying > 1.4 && (t.gone = true);
         continue;
       }
-      if (this.T < (t.stunUntil || 0)) continue;
-      let i = t.speed * (this.T < t.slowUntil ? 1 - t.slow : 1) * e;
+      const unstoppable = UNITS[t.unit]?.unstoppable;
+      if (!unstoppable && this.T < (t.stunUntil || 0)) continue;
+      let i = t.speed * (!unstoppable && this.T < t.slowUntil ? 1 - t.slow : 1) * e;
       for (; i > 0;) {
         let s = t.tr >= 15 ? EXIT_POINT.x : t.tc + 0.5,
           a = t.tr >= 15 ? EXIT_POINT.y : t.tr + 0.5,
@@ -254,7 +302,7 @@ export const Field = class {
     return e.tr >= 15 ? 0 : this.dist[cellIndex(e.tc, e.tr)] + 1;
   }
   leak(e) {
-    e.gone = true, !this.dead && (this.lives -= e.lives, this.leaked += e.lives, this.emit("leak", e), this.lives <= 0 && !this.dead && (this.lives = 0, this.dead = true, this.diedAt = this.T, this.emit("dead", this)));
+    e.gone = true, !this.dead && (this.lives -= e.lives, this.leaked += e.lives, this.emit("leak", e), this.lives <= 0 && !this.dead && (this.lives = 0, this.dead = true, this.diedAt = this.T, this.emit("dead", {id: this.id, lives: 0, T: this.T})));
   }
   shoot(e) {
     for (let t of this.towers.values()) {
@@ -293,12 +341,14 @@ export const Field = class {
           kind: n.kind
         });
         this.emit("fire", t);
+        this.emit("hit", {type: t.type, lvl: t.lvl, x: s, y: a, sx: s, sy: a});
         continue;
       }
       let l = n.kind === "rock" ? 6 : n.kind === "frost" ? 8 : 14;
       this.shots.push({
         ...i,
         type: t.type,
+        lvl: t.lvl,
         poisonDps: (i.poisonDps || 0) * (1 + aura.damage),
         burnDps: (i.burnDps || 0) * (1 + aura.damage),
         id: this.nextId++,
@@ -371,7 +421,7 @@ export const Field = class {
     this.shots.some(t => t.done) && (this.shots = this.shots.filter(t => !t.done));
   }
   hurt(e, t, n) {
-    if (e.dying || e.gone) return;
+    if (e.dying || e.gone || UNITS[e.unit]?.unstoppable) return;
     if (n.bonus && e.hp <= e.maxHp * .3) t *= n.bonus;
     t *= this.T < (e.curseUntil || 0) ? 1 + (e.vulnerability || 0) : 1;
     let s = n.kind === "bolt" || n.kind === "frost" ? t : Math.max(t * 0.25, t - e.armor);
@@ -414,9 +464,9 @@ export const Field = class {
   }
   snapshot(e, t = false) {
     let n = {
-      T: Math.round(this.T * 100) / 100,
+      T: this.T,
       l: this.lives,
-      g: Math.floor(this.gold),
+      g: this.gold,
       i: this.income,
       s: this.sent,
       k: this.kills,
@@ -424,8 +474,9 @@ export const Field = class {
       tv: this.tv,
       w: this.waves
     };
-    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl])), n.c = this.creeps.slice(0, 80).map(i => [Math.round(i.x * 20) / 20, Math.round(i.y * 20) / 20, i.unit || (i.model === "skeleton" ? "wk" : "w" + i.model[0]), Math.round(i.hp / i.maxHp * 100), i.dying ? 1 : 0, i.id % 1e3]), t && (n.full = {
+    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creeps.filter(i => !i.gone).map(i => [i.x, i.y, i.unit || (i.model === "skeleton" ? "wk" : "w" + i.model[0]), i.hp / i.maxHp * 100, i.dying ? 1 : 0, i.id, i.tc, i.tr, i.hp, i.maxHp]), t && (n.full = {
       gold: this.gold,
+      setupGoldAwarded: !!this.setupGoldAwarded,
       ticks: this.ticks,
       waves: this.waves,
       nextId: this.nextId,
@@ -484,8 +535,16 @@ export const Field = class {
       }))
     }), n;
   }
+  awardSetupGold() {
+    if (this.readOnly || this.setupGoldAwarded) return false;
+    this.gold += SETUP_GOLD;
+    this.setupGoldAwarded = true;
+    return true;
+  }
   restore(e) {
+    if (this.readOnly || !e.full) return;
     let t = e.full;
+    this.setupGoldAwarded = !!t.setupGoldAwarded;
     this.obstacles.fill(0);
     for (const cell of this.initialObstacles) this.obstacles[cell] = 1;
     this.builtRocks = new Set(e.br || t.builtRocks || []);
@@ -516,8 +575,127 @@ export const Field = class {
       ...simulationCopy(n)
     }));
     for (let n of this.creeps) if (!Number.isFinite(n.left)) n.left = this.remaining(n);
-    this.queue = simulationCopy(t.queue), this.shots = simulationCopy(t.shots || []), this.diedAt = t.diedAt ?? null, this.tv++;
+    this.queue = simulationCopy(t.queue), this.shots = simulationCopy(t.shots || []), this.diedAt = t.diedAt ?? null;
+    this.tv = e.tv ?? 0;
+    this.eventSequence = t.eventSequence || 0;
+    this.eventLog = simulationCopy(t.eventLog || e.ev || []);
+    this.visualSequence = t.visualSequence || 0;
+    this.visualEvents = simulationCopy(t.visualEvents || []);
   }
+  // Mirrors only placement and display state; combat and payment stay on host.
+  applySnapshot(s, towers = s.tw) {
+    if (!this.readOnly || !s || s.T < this.T) return false;
+    this.T = s.T;
+    this.gold = s.g;
+    this.lives = s.l;
+    this.income = s.i;
+    this.dead = !!s.d;
+    this.sent = s.s;
+    this.kills = s.k;
+    this.waves = s.w;
+    this.leaked = s.le ?? START_LIVES - s.l;
+    this.diedAt = s.da ?? null;
+    // Transport identity and firing poses do not change the maze.
+    const changed = this.tv !== s.tv || this.predicted || towers && !this.mirrorTowers;
+    this.tv = s.tv;
+    this.predicted = false;
+    if (changed) {
+      this.layout = (this.layout || 0) + 1;
+      this.obstacles.fill(0);
+      this.removedRocks = new Set(s.rm || []);
+      this.builtRocks = new Set(s.br || []);
+      this.rockRemovals = s.rc || 0;
+      for (const cell of this.initialObstacles) if (!this.removedRocks.has(cell)) this.obstacles[cell] = 1;
+      for (const cell of this.builtRocks) this.obstacles[cell] = 1;
+      if (towers) {
+        this.mirrorTowers = towers;
+        this.towers.clear();
+        for (const [c, r, type, lvl, aim = 0, fired = -9, id, spent] of towers) {
+          if (!TOWERS[type]) continue;
+          const i = cellIndex(c, r);
+          this.towers.set(i, {c, r, type, lvl, aim, fired, id: id ?? i, i,
+            spent: spent ?? TOWERS[type].lv.slice(0, lvl + 1).reduce((sum, spec) => sum + spec.cost, 0)});
+        }
+      }
+      this.blocked.set(this.obstacles);
+      for (const i of this.towers.keys()) this.blocked[i] = 1;
+      this.dist = distanceField(this.blocked);
+      this.pathSteps.clear();
+    }
+    this.creeps = (s.c || []).map(c => ({
+      x: c[0], y: c[1], unit: c[2], hp: c[8] ?? c[3], maxHp: c[9] ?? 100,
+      dying: c[4], id: c[5], tc: c[6] ?? Math.floor(c[0]), tr: c[7] ?? Math.floor(c[1]), gone: false
+    }));
+    this.shots = simulationCopy(s.sh || []);
+    for (const [c, r, aim, fired] of s.ta || []) {
+      const tower = this.towers.get(cellIndex(c, r));
+      if (tower) Object.assign(tower, {aim, fired});
+    }
+    return true;
+  }
+};
+// Shows this player's own build, upgrade, sale or send on a mirror before the host's
+// answer. The next snapshot rebuilds the mirror from the host's state, so a
+// refused action simply disappears again. Returns false when the snapshot
+// already holds the change.
+Field.prototype.predict = function (action) {
+  if (!this.readOnly) return false;
+  if (action.op === "send") {
+    const unit = UNITS[action.k];
+    this.gold -= unit.cost;
+    this.income += unit.inc;
+    this.sent += unit.n;
+    return true;
+  }
+  const i = cellIndex(action.c, action.r), tower = this.towers.get(i);
+  if (action.op === "build" && action.k === "rockRemover") {
+    if (!this.obstacles[i]) return false;
+    this.gold -= buildSpec(action.k).lv[0].cost;
+    this.rockRemovals++;
+    if (this.initialObstacles.includes(i)) this.removedRocks.add(i);
+    this.builtRocks.delete(i);
+    this.obstacles[i] = this.blocked[i] = 0;
+  } else if (action.op === "build" && action.k === "rock") {
+    if (tower || this.blocked[i]) return false;
+    this.gold -= buildSpec(action.k).lv[0].cost;
+    this.builtRocks.add(i);
+    this.obstacles[i] = this.blocked[i] = 1;
+  } else if (action.op === "build") {
+    if (tower || this.blocked[i]) return false;
+    const cost = buildSpec(action.k).lv[0].cost;
+    this.gold -= cost;
+    this.towers.set(i, {c: action.c, r: action.r, i, id: i, type: action.k, lvl: 0, aim: 0, fired: -9, spent: cost});
+    this.blocked[i] = 1;
+  } else if (action.op === "upgrade") {
+    if (!tower || tower.type !== action.type || tower.lvl !== action.lvl) return false;
+    const cost = this.upgradeCost(tower);
+    if (cost === null) return false;
+    this.gold -= cost;
+    tower.spent += cost;
+    tower.lvl++;
+  } else if (action.op === "sell") {
+    if (!tower || tower.type !== action.type) return false;
+    this.gold += tower.type === "mine" ? 0 : Math.floor(tower.spent * SELL_REFUND);
+    this.towers.delete(i);
+    this.blocked[i] = 0;
+  } else return false;
+  if (action.op !== "upgrade") {
+    this.dist = distanceField(this.blocked);
+    this.pathSteps.clear();
+  }
+  this.predicted = true;
+  this.layout = (this.layout || 0) + 1;
+  return true;
+};
+// Equal for equal mazes and buildings, whatever produced them.
+Field.prototype.layoutKey = function () {
+  return "own:" + [...this.towers.values()].map(tower => [tower.i, tower.type, tower.lvl].join()).sort().join(";") +
+    "/" + [...this.removedRocks].sort() + "/" + [...this.builtRocks].sort();
+};
+Field.prototype.shotRows = function () { return this.shots.map(shotRow); };
+Field.prototype.creepRows = function () {
+  return this.creeps.filter(creep => !creep.gone).map(creep => [creep.x, creep.y,
+    creep.unit || (creep.model === "skeleton" ? "wk" : "w" + creep.model[0]), creep.hp / creep.maxHp * 100, creep.dying ? 1 : 0, creep.id]);
 };
 const baseFieldSnapshot = Field.prototype.snapshot;
 Field.prototype.snapshot = function (towers, full = false) {
@@ -525,9 +703,25 @@ Field.prototype.snapshot = function (towers, full = false) {
   result.rm = [...this.removedRocks];
   result.rc = this.rockRemovals;
   result.br = [...this.builtRocks];
+  result.le = this.leaked;
+  result.da = this.diedAt;
+  result.sh = this.shotRows();
+  // Turrets turn from the fire events. Aim and firing time in here would resend
+  // every tower whenever one of them fires.
+  if (result.tw) for (const row of result.tw) { row[4] = 0; row[5] = -9; }
+  for (const row of result.c) {
+    row[0] = milli(row[0]);
+    row[1] = milli(row[1]);
+    // Never 0 while alive.
+    row[8] = Math.ceil(row[8] * 10) / 10;
+    row[3] = hpPercent(row[8], row[9]);
+  }
+  // Logged payloads are never changed after emit, so they need no copy here.
+  result.ev = this.eventLog.filter(([, time, kind]) => this.T - time <= eventLifetime(kind));
   if (this.visualEvents?.length) result.vfx = this.visualEvents.filter(event => this.T - event[1] < 1);
   if (full) result.full = simulationCopy({
     gold: this.gold,
+    setupGoldAwarded: !!this.setupGoldAwarded,
     ticks: this.ticks,
     waves: this.waves,
     nextId: this.nextId,
@@ -539,7 +733,10 @@ Field.prototype.snapshot = function (towers, full = false) {
     shots: this.shots,
     removedRocks: [...this.removedRocks],
     rockRemovals: this.rockRemovals,
-    builtRocks: [...this.builtRocks]
+    builtRocks: [...this.builtRocks],
+    eventSequence: this.eventSequence,
+    visualSequence: this.visualSequence || 0,
+    visualEvents: this.visualEvents || []
   });
   return result;
 };

@@ -1,0 +1,474 @@
+// The modelling kit: every creature but the Ghoul, and every tower, is built
+// here in code when the game loads, so there is no model file to fetch.
+// Parts are closed low-poly shapes in one shared vertex-coloured material:
+// a creature is one skinned mesh and so one draw call, whatever it wears.
+import { AnimationClip, BufferAttribute, BufferGeometry, Bone, Color, Euler, Group, IcosahedronGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, QuaternionKeyframeTrack, ShapeUtils, Skeleton, SkinnedMesh, TorusGeometry, Vector2, Vector3, VectorKeyframeTrack } from "../vendor/three/three.module.js";
+import { shadeUnits } from "./unit-shader.js";
+
+// What a surface is made of travels in the colour's alpha (unit-shader.js reads it).
+export const MATTE = 1, METAL = .75, GLOSS = .5, GLOW = .25;
+const RAD = Math.PI / 180, UP = new Vector3(0, 1, 0);
+const v3 = (a) => new Vector3(a[0], a[1], a[2]);
+
+let material;
+export function unitMaterial() {
+  if (!material) {
+    material = new MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: 0 });
+    material.name = "unit";
+    material.userData.unit = true;
+    shadeUnits(material);
+  }
+  return material;
+}
+
+export class Kit {
+  constructor() {
+    this.bones = [];
+    this.parts = [];
+    this.bone = 0;
+    this.seed = 7;
+  }
+  random() {
+    this.seed = this.seed * 16807 % 2147483647;
+    return this.seed / 2147483647;
+  }
+  // Rest positions are in model space and no bone has a rest rotation, so
+  // every pose below turns about the model's own axes.
+  joint(name, parent, at, light = false) {
+    this.bones.push({ name, parent, at, light });
+    return this;
+  }
+  on(name) {
+    this.bone = this.bones.findIndex(b => b.name === name);
+    if (this.bone < 0) throw new Error("no bone " + name);
+    return this;
+  }
+  both(build) {
+    build(1, "L");
+    build(-1, "R");
+    return this;
+  }
+  // points: flat xyz; faces: index lists of three or more, any winding.
+  add(color, points, faces, o = {}) {
+    const m = new Matrix4().compose(v3(o.at || [0, 0, 0]),
+      new Quaternion().setFromEuler(new Euler(...(o.rot || [0, 0, 0]).map(a => a * RAD), "YXZ")),
+      typeof o.scale === "number" ? new Vector3(o.scale, o.scale, o.scale) : v3(o.scale || [1, 1, 1]));
+    const p = points.map(a => v3(a).applyMatrix4(m));
+    const tris = [];
+    for (const f of faces) for (let i = 2; i < f.length; i++) tris.push([f[0], f[i - 1], f[i]]);
+    let volume = 0;
+    const middle = p.reduce((s, a) => s.add(a), new Vector3()).divideScalar(p.length), a = new Vector3(), b = new Vector3(), c = new Vector3();
+    for (const t of tris) volume += a.subVectors(p[t[0]], middle).dot(b.subVectors(p[t[1]], middle).cross(c.subVectors(p[t[2]], middle)));
+    if (volume < 0) for (const t of tris) t.reverse();
+    this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, bone: this.bone, p, tris, middle, flat: o.flat, jitter: o.jitter ?? .05 });
+    return this;
+  }
+  // Rings stacked up the y axis: [y, half width, half depth, x, z].
+  loft(color, rings, o = {}) {
+    const n = o.n || 8, square = o.square ?? 1, turn = o.turn ?? .5, p = [], f = [];
+    for (const [y, rx, rz = rx, x = 0, z = 0] of rings) for (let i = 0; i < n; i++) {
+      const a = (i + turn) / n * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), pow = w => Math.sign(w) * Math.abs(w) ** square;
+      p.push([x + rx * pow(s), y, z + rz * pow(c)]);
+    }
+    for (let r = 1; r < rings.length; r++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, k = r * n;
+      f.push([k - n + i, k - n + j, k + j], [k - n + i, k + j, k + i]);
+    }
+    f.push([...Array(n).keys()].reverse(), [...Array(n).keys()].map(i => i + (rings.length - 1) * n));
+    return this.add(color, p, f, o);
+  }
+  // A limb, horn or tail along a path; a radius of 0 closes to a point.
+  tube(color, path, radii, o = {}) {
+    const n = o.n || 6, pts = path.map(v3), p = [], f = [], wide = o.wide || 1;
+    let side = null;
+    pts.forEach((at, r) => {
+      const d = new Vector3().subVectors(pts[Math.min(r + 1, pts.length - 1)], pts[Math.max(r - 1, 0)]).normalize();
+      if (!side) side = o.side ? v3(o.side) : Math.abs(d.x) > .9 ? new Vector3(0, 0, 1) : new Vector3(1, 0, 0);
+      side = side.clone().addScaledVector(d, -side.dot(d)).normalize();
+      const up = new Vector3().crossVectors(d, side), R = Math.max(1e-4, Array.isArray(radii) ? radii[r] : radii);
+      for (let i = 0; i < n; i++) {
+        const a = (i + .5) / n * Math.PI * 2;
+        p.push(at.clone().addScaledVector(side, Math.cos(a) * R * wide).addScaledVector(up, Math.sin(a) * R).toArray());
+      }
+    });
+    for (let r = 1; r < pts.length; r++) for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, k = r * n;
+      f.push([k - n + i, k - n + j, k + j], [k - n + i, k + j, k + i]);
+    }
+    f.push([...Array(n).keys()].reverse(), [...Array(n).keys()].map(i => i + (pts.length - 1) * n));
+    return this.add(color, p, f, o);
+  }
+  spike(color, from, to, r, o = {}) {
+    if (!o.bend) return this.tube(color, [from, to], [r, 0], { n: 5, ...o });
+    const mid = from.map((a, i) => (a + to[i]) / 2 + o.bend[i]);
+    return this.tube(color, [from, mid, to], [r, r * .62, 0], { n: 5, ...o });
+  }
+  ball(color, at, size, o = {}) {
+    const g = new IcosahedronGeometry(1, o.detail ?? 1), q = g.attributes.position, p = [], f = [], seen = new Map(), rough = o.rough || 0;
+    for (let i = 0; i < q.count; i++) {
+      const key = [q.getX(i), q.getY(i), q.getZ(i)].map(a => a.toFixed(3)).join();
+      if (!seen.has(key)) {
+        const k = 1 + (this.random() - .5) * rough;
+        seen.set(key, p.push([q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k]) - 1);
+      }
+      if (i % 3 === 0) f.push([]);
+      f[f.length - 1].push(seen.get(key));
+    }
+    return this.add(color, p, f, { ...o, at, scale: size });
+  }
+  // A block with worn edges; o.top scales its upper end.
+  box(color, at, [w, h, d], o = {}) {
+    const c = o.chamfer ?? Math.min(w, h, d) * .16, t = o.top || [1, 1], x = w / 2, z = d / 2, p = [], f = [];
+    const ring = (y, ax, az, b) => { for (const [i, j] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) { const e = i * j > 0; p.push(...(e ? [[i * ax, y, j * (az - b)], [i * (ax - b), y, j * az]] : [[i * (ax - b), y, j * az], [i * ax, y, j * (az - b)]])); } };
+    ring(-h / 2, x - c, z - c, c * .5); ring(-h / 2 + c, x, z, c); ring(h / 2 - c, x * t[0], z * t[1], c); ring(h / 2, x * t[0] - c, z * t[1] - c, c * .5);
+    for (let r = 1; r < 4; r++) for (let i = 0; i < 8; i++) f.push([(r - 1) * 8 + i, (r - 1) * 8 + (i + 1) % 8, r * 8 + (i + 1) % 8, r * 8 + i]);
+    f.push([0, 1, 2, 3, 4, 5, 6, 7].reverse(), [24, 25, 26, 27, 28, 29, 30, 31]);
+    return this.add(color, p, f, { ...o, at });
+  }
+  // A flat outline in x/y given thickness in z. o.puff raises the middle into a
+  // ridge (outline must be star-shaped then), which is what makes a blade or ear.
+  plate(color, outline, thick, o = {}) {
+    const n = outline.length, p = [], f = [], h = thick / 2, puff = o.puff || 0;
+    for (const s of [1, -1]) for (const [x, y] of outline) p.push([x, y, s * h]);
+    if (puff) {
+      const c = o.centre || outline.reduce((s, a) => [s[0] + a[0] / n, s[1] + a[1] / n], [0, 0]);
+      p.push([...c, h + puff], [...c, -h - (o.back ?? puff)]);
+      for (let i = 0; i < n; i++) f.push([i, (i + 1) % n, 2 * n], [(i + 1) % n + n, i + n, 2 * n + 1]);
+    } else for (const [a, b, c] of ShapeUtils.triangulateShape(outline.map(a => new Vector2(...a)), [])) f.push([a, b, c], [c + n, b + n, a + n]);
+    // triangulateShape keeps the outline's own direction; the rim has to agree with it.
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; f.push([j, i, i + n], [j, i + n, j + n]); }
+    return this.add(color, p, f, o);
+  }
+  ring(color, at, R, r, o = {}) {
+    const g = new TorusGeometry(R, r, o.m || 5, o.n || 12, o.arc ?? Math.PI * 2), q = g.attributes.position, p = [], f = [];
+    for (let i = 0; i < q.count; i++) p.push([q.getX(i), q.getY(i), q.getZ(i)]);
+    for (let i = 0; i < g.index.count; i += 3) f.push([g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2)]);
+    return this.add(color, p, f, { rot: [90, 0, 0], ...o, at });
+  }
+  gem(color, at, r, h, o = {}) {
+    return this.loft(color, [[-h * .42, r * .12], [-h * .08, r], [h * .12, r * .9], [h * .58, r * .06]], { n: 6, mat: GLOW, ...o, at });
+  }
+
+  // Colour, a vertical gradient, light from above and contact shade from the
+  // neighbouring parts, all baked into the vertices: phones pay nothing for it.
+  bake(ids = null, ground = true) {
+    const parts = ids ? this.parts.filter(p => ids.includes(p.bone)) : this.parts, balls = [];
+    for (const part of this.parts) {
+      const q = part.p, m = part.middle, axis = new Vector3();
+      let far = 0;
+      for (const a of q) { const d = a.distanceToSquared(m); if (d > far) far = d, axis.subVectors(a, m); }
+      const long = Math.sqrt(far);
+      axis.normalize();
+      let wide = 0;
+      for (const a of q) { const d = a.clone().sub(m); wide += d.addScaledVector(axis, -d.dot(axis)).length() / q.length; }
+      wide = Math.max(wide, .008);
+      const count = Math.min(5, Math.max(1, Math.round(long / wide)));
+      if (part.mat !== GLOW) for (let i = 0; i < count; i++) balls.push({ part, r: wide * .95, at: m.clone().addScaledVector(axis, count === 1 ? 0 : (i / (count - 1) * 2 - 1) * (long - wide * .8)) });
+    }
+    const total = parts.reduce((s, p) => s + p.tris.length, 0);
+    const position = new Float32Array(total * 9), normal = new Float32Array(total * 9), color = new Float32Array(total * 12), bone = new Uint8Array(total * 3);
+    const n = new Vector3(), e = new Vector3(), base = new Color(), tip = new Color(), shade = new Color(), cool = new Color(0x26345e), warm = new Color(0xfff0c8);
+    let at = 0;
+    for (const part of parts) {
+      let low = Infinity, high = -Infinity;
+      for (const a of part.p) low = Math.min(low, a.y), high = Math.max(high, a.y);
+      base.set(part.color); tip.set(part.tip ?? part.color);
+      const near = balls.filter(b => b.part !== part && b.at.distanceTo(part.middle) < b.r * 4 + (high - low) + .3);
+      for (const t of part.tris) {
+        n.subVectors(part.p[t[2]], part.p[t[1]]).cross(e.subVectors(part.p[t[0]], part.p[t[1]])).normalize();
+        const tone = 1 + (this.random() - .5) * 2 * part.jitter;
+        for (const i of t) {
+          const a = part.p[i], up = high - low > 1e-5 ? (a.y - low) / (high - low) : 1;
+          const j = at * 3, c = at * 4;
+          position[j] = a.x; position[j + 1] = a.y; position[j + 2] = a.z;
+          normal[j] = n.x; normal[j + 1] = n.y; normal[j + 2] = n.z;
+          shade.copy(base).lerp(tip, part.tip != null ? up : 0);
+          if (part.mat !== GLOW) {
+            let hidden = 0;
+            for (const b of near) {
+              const x = b.at.x - a.x, y = b.at.y - a.y, z = b.at.z - a.z, facing = n.x * x + n.y * y + n.z * z;
+              const far = Math.max(Math.sqrt(x * x + y * y + z * z), b.r * .8), k = b.r / far;
+              hidden += Math.max(0, facing / far + .15) * k * k;
+            }
+            if (ground) hidden += Math.max(0, .5 - n.y * .5) * Math.max(0, 1 - a.y / .35) * .4;
+            hidden = Math.min(.62, hidden * .5);
+            const light = tone * (.9 + .16 * up + .08 * n.y);
+            shade.multiplyScalar(light);
+            if (n.y > 0) shade.lerp(warm, n.y * .07);
+            shade.lerp(tipShade.copy(shade).multiply(cool), hidden * .55).multiplyScalar(1 - hidden * .55);
+          }
+          color[c] = shade.r; color[c + 1] = shade.g; color[c + 2] = shade.b; color[c + 3] = part.mat;
+          bone[at] = part.bone;
+          at++;
+        }
+      }
+    }
+    return { position, normal, color, bone, count: at };
+  }
+  geometry(b, scale = 1, shift = [0, 0, 0]) {
+    const g = new BufferGeometry();
+    for (let i = 0; i < b.position.length; i++) b.position[i] = b.position[i] * scale + shift[i % 3];
+    g.setAttribute("position", new BufferAttribute(b.position, 3));
+    g.setAttribute("normal", new BufferAttribute(b.normal, 3));
+    g.setAttribute("color", new BufferAttribute(b.color, 4));
+    return g;
+  }
+
+  // A tower: one still mesh, and one small mesh for each joint that moves.
+  // moves: {Fire: {seconds, joint: {t|r|s: [[time, x, y, z], ...]}}, Idle: ...};
+  // turns in degrees, everything added to (or, for s, times) the joint's rest.
+  tower(name, moves) {
+    const root = new Group(), nodes = [], clips = [];
+    let triangles = 0;
+    root.name = name;
+    this.bones.forEach((j, i) => {
+      const mine = this.parts.some(p => p.bone === i), parent = this.bones.findIndex(b => b.name === j.parent);
+      let node;
+      if (mine) {
+        const b = this.bake([i]);
+        node = new Mesh(this.geometry(b, 1, j.at.map(a => -a)), unitMaterial());
+        // Whatever never stops moving stays out of the shadow map, or it would redraw every frame.
+        node.castShadow = !j.light; node.receiveShadow = true;
+        triangles += b.count / 3;
+      } else node = new Group();
+      node.name = j.name;
+      node.position.set(...j.at);
+      if (parent >= 0) node.position.sub(v3(this.bones[parent].at));
+      nodes.push(node);
+      (parent >= 0 ? nodes[parent] : root).add(node);
+    });
+    for (const [clip, { seconds, ...parts }] of Object.entries(moves)) {
+      const tracks = [], q = new Quaternion();
+      for (const [joint, move] of Object.entries(parts)) {
+        const rest = nodes[this.bones.findIndex(b => b.name === joint)].position, times = k => move[k].map(a => a[0]);
+        if (move.t) tracks.push(new VectorKeyframeTrack(joint + ".position", times("t"), move.t.flatMap(([, x, y, z]) => [rest.x + x, rest.y + y, rest.z + z])));
+        if (move.r) tracks.push(new QuaternionKeyframeTrack(joint + ".quaternion", times("r"), move.r.flatMap(([, x, y, z]) => turn([x, y, z], q).toArray())));
+        if (move.s) tracks.push(new VectorKeyframeTrack(joint + ".scale", times("s"), move.s.flatMap(([, x, y = x, z = x]) => [x, y, z])));
+      }
+      clips.push(new AnimationClip(name + "|" + clip, seconds, tracks));
+    }
+    return { root, clips, skinned: false, triangles };
+  }
+
+  // One skinned mesh standing on the ground, `height` tall, with its clips.
+  creature(name, height, motion) {
+    const b = this.bake();
+    let low = Infinity, high = -Infinity;
+    for (let i = 1; i < b.position.length; i += 3) low = Math.min(low, b.position[i]), high = Math.max(high, b.position[i]);
+    const scale = height / (high - low), g = this.geometry(b, scale, [0, -low * scale, 0]);
+    const index = new Uint16Array(b.count * 4), weight = new Float32Array(b.count * 4);
+    for (let i = 0; i < b.count; i++) index[i * 4] = b.bone[i], weight[i * 4] = 1;
+    g.setAttribute("skinIndex", new BufferAttribute(index, 4));
+    g.setAttribute("skinWeight", new BufferAttribute(weight, 4));
+    const rest = new Map(this.bones.map(j => [j.name, new Vector3(j.at[0], j.at[1] - low, j.at[2]).multiplyScalar(scale)]));
+    const made = this.bones.map(j => {
+      const bone = new Bone();
+      bone.name = j.name;
+      bone.position.copy(rest.get(j.name));
+      if (j.parent) bone.position.sub(rest.get(j.parent));
+      return bone;
+    });
+    this.bones.forEach((j, i) => j.parent && made[this.bones.findIndex(k => k.name === j.parent)].add(made[i]));
+    const mesh = new SkinnedMesh(g, unitMaterial()), root = new Group(), rig = new Group();
+    mesh.name = name; rig.name = name + "_rig"; root.name = name;
+    mesh.castShadow = mesh.receiveShadow = true;
+    rig.add(made[0], mesh); root.add(rig);
+    root.updateMatrixWorld(true);
+    mesh.bind(new Skeleton(made));
+    const body = new Rig(this.bones, made, rest, scale, g, b.bone);
+    return { root, clips: motion(body), stride: body.stride, skinned: true, triangles: b.count / 3 };
+  }
+}
+const tipShade = new Color();
+
+// Turns pose functions into clips. A pose is {bone: [rx, ry, rz, px, py, pz, s]}
+// in degrees and model units, added to the rest pose.
+export class Rig {
+  constructor(joints, bones, rest, scale, geometry, owner) {
+    Object.assign(this, { joints, bones, rest, scale });
+    // The outermost points of each bone, enough to set a falling body down on the ground.
+    this.hull = joints.map(() => []);
+    const p = geometry.attributes.position, ways = [];
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) if (x || y || z) ways.push([x, y, z]);
+    const best = joints.map(() => ways.map(() => [-Infinity, 0]));
+    for (let i = 0; i < p.count; i++) ways.forEach((w, k) => {
+      const d = p.getX(i) * w[0] + p.getY(i) * w[1] + p.getZ(i) * w[2], b = best[owner[i]][k];
+      if (d > b[0]) b[0] = d, b[1] = i;
+    });
+    best.forEach((list, j) => {
+      for (const i of new Set(list.filter(b => b[0] > -Infinity).map(b => b[1]))) this.hull[j].push(new Vector3().fromBufferAttribute(p, i).sub(rest.get(joints[j].name)));
+    });
+  }
+  at(name) { return this.rest.get(name); }
+  lowest(pose) {
+    const world = [], q = new Quaternion(), m = new Matrix4(), v = new Vector3();
+    let low = Infinity;
+    this.joints.forEach((j, i) => {
+      const a = pose[j.name] || [], own = this.rest.get(j.name).clone();
+      if (j.parent) own.sub(this.rest.get(j.parent));
+      own.add(v.set(a[3] || 0, a[4] || 0, a[5] || 0).multiplyScalar(this.scale));
+      const s = a[6] ?? 1;
+      m.compose(own, turn(a, q), new Vector3(s, a[7] ?? s, s));
+      world[i] = j.parent ? world[this.joints.findIndex(k => k.name === j.parent)].clone().multiply(m) : m.clone();
+      for (const h of this.hull[i]) low = Math.min(low, v.copy(h).applyMatrix4(world[i]).y);
+    });
+    return low;
+  }
+  clip(name, times, poses) {
+    const tracks = [], q = new Quaternion(), used = new Set(poses.flatMap(p => Object.keys(p)));
+    for (const j of this.joints) if (used.has(j.name)) {
+      const base = this.rest.get(j.name).clone(), turns = [], moves = [], sizes = [];
+      if (j.parent) base.sub(this.rest.get(j.parent));
+      let moved = false, sized = false;
+      for (const pose of poses) {
+        const a = pose[j.name] || [];
+        turns.push(...turn(a, q).toArray());
+        moves.push(base.x + (a[3] || 0) * this.scale, base.y + (a[4] || 0) * this.scale, base.z + (a[5] || 0) * this.scale);
+        const s = a[6] ?? 1;
+        sizes.push(s, a[7] ?? s, s);
+        moved ||= !!(a[3] || a[4] || a[5]); sized ||= s !== 1 || a[7] !== undefined;
+      }
+      tracks.push(new QuaternionKeyframeTrack(j.name + ".quaternion", times, turns));
+      // Every clip carries what another clip of the same rig may have moved.
+      if (moved || !j.parent || j.name === "hips") tracks.push(new VectorKeyframeTrack(j.name + ".position", times, moves));
+      if (sized) tracks.push(new VectorKeyframeTrack(j.name + ".scale", times, sizes));
+    }
+    return new AnimationClip(name, times[times.length - 1], tracks);
+  }
+  loop(name, seconds, pose, steps = 16) {
+    const times = [], poses = [];
+    for (let i = 0; i <= steps; i++) times.push(i / steps * seconds), poses.push(pose(i % steps / steps));
+    return this.clip(name, times, poses);
+  }
+  // Two-bone legs whose planted foot travels backwards at exactly the pace the
+  // body goes forwards, so nothing slides. t is the leg's own phase.
+  leg(pose, side, t, { step, lift, duty, drop = 0, toe = 24, x = 0 }) {
+    const H = this.at("leg" + side), K = this.at("shin" + side), A = this.at("foot" + side), s = this.scale;
+    const stand = t < duty, u = stand ? t / duty : (t - duty) / (1 - duty), ease = u * u * (3 - 2 * u);
+    const z = (stand ? .5 - u : -.5 + ease) * step * s, y = stand ? 0 : Math.sin(Math.PI * u) * lift * s;
+    this.reach(pose, side, A.z + z, A.y + y, drop, stand ? 0 : Math.sin(Math.PI * Math.min(1, u * 1.35)) * toe * (u < .62 ? 1 : -.4), x);
+  }
+  reach(pose, side, footZ, footY, drop = 0, pitch = 0, splay = 0) {
+    const H = this.at("leg" + side), K = this.at("shin" + side), A = this.at("foot" + side);
+    const a = Math.hypot(K.y - H.y, K.z - H.z), b = Math.hypot(A.y - K.y, A.z - K.z);
+    const y = footY - (H.y - drop * this.scale), z = footZ - H.z, D = Math.min(Math.hypot(y, z), (a + b) * .999);
+    const aim = Math.atan2(z, -y), bend = Math.acos(Math.min(1, Math.max(-1, (a * a + D * D - b * b) / (2 * a * D))));
+    const thigh = aim + bend, ky = -Math.cos(thigh) * a, kz = Math.sin(thigh) * a, ty = -Math.cos(aim) * D, tz = Math.sin(aim) * D;
+    const shin = Math.atan2(tz - kz, -(ty - ky)), rest = (P, Q) => Math.atan2(Q.z - P.z, -(Q.y - P.y));
+    const r1 = -(thigh - rest(H, K)) / RAD, r2 = -(shin - rest(K, A)) / RAD - r1;
+    pose["leg" + side] = [r1, 0, splay]; pose["shin" + side] = [r2, 0, 0]; pose["foot" + side] = [-r1 - r2 + pitch, 0, -splay];
+  }
+  // Holds the lowest point of every key at the ground while `root` tumbles.
+  settle(keys, float = 0) {
+    for (const [, pose] of keys) {
+      const r = pose.root ||= [0, 0, 0, 0, 0, 0];
+      while (r.length < 6) r.push(0);
+      const gap = this.lowest(pose) / this.scale;
+      r[4] -= gap - float - (pose.hop || 0);
+      delete pose.hop;
+    }
+    return this.clip("Death", keys.map(k => k[0]), keys.map(k => k[1]));
+  }
+}
+const euler = new Euler();
+function turn(a, q) {
+  return q.setFromEuler(euler.set((a[0] || 0) * RAD, (a[1] || 0) * RAD, (a[2] || 0) * RAD, "YXZ"));
+}
+
+// Walk, idle and death for anything with two legs. `speed` is how fast it has
+// to cover ground at its own scale; the step length then sets the rhythm.
+export function biped(o) {
+  return rig => {
+    const { speed, step = .5, duty = .6, lift = .1, bob = .025, sway = .02, lean = 6, twist = 7, roll = 3, swing = 26, arms = {}, crouch = .02, nod = 3, look = 12, extra, idle = 2.4, death = "back" } = o;
+    // The ground speed its feet are made for; the game plays the walk faster or slower to match.
+    rig.stride = speed;
+    const T = step * rig.scale / (duty * speed), wave = (t, k = 0) => Math.sin((t + k) * Math.PI * 2);
+    const hold = side => ({ arm: [0, 0, 0], fore: [-18, 0, 0], swing: 1, ...(arms.both || {}), ...(arms[side] || {}) });
+    const has = new Set(rig.joints.map(j => j.name));
+    const pose = (t, k, still) => {
+      const p = {}, drop = crouch + (still ? .006 * (1 + wave(t)) : bob * (.5 + .5 * Math.cos(t * Math.PI * 4 + .5)));
+      p.root = [0, 0, 0, 0, 0, 0];
+      p.hips = [0, 0, 0, still ? 0 : -sway * wave(t, .05), -drop, 0];
+      for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+        const phase = (t + (s > 0 ? 0 : .5)) % 1;
+        if (still) rig.reach(p, side, rig.at("foot" + side).z + (s > 0 ? .03 : -.03) * rig.scale, rig.at("foot" + side).y, drop);
+        else rig.leg(p, side, phase, { step, lift, duty, drop });
+        const h = hold(side), w = still ? wave(t, .1 * s) * 2.5 : Math.sin((phase + duty / 2 - .5) * Math.PI * 2 + 1.57) * swing * h.swing * k;
+        p["arm" + side] = [h.arm[0] + w, h.arm[1], (h.arm[2] + (still ? wave(t) * 1.5 : 0)) * s];
+        if (has.has("fore" + side)) p["fore" + side] = [h.fore[0] - Math.max(0, -w) * .5, h.fore[1] * s, h.fore[2] * s];
+      }
+      p.chest = [lean + (still ? wave(t) * 1.4 : Math.cos(t * Math.PI * 4) * 1.6), still ? 0 : -twist * Math.cos(t * Math.PI * 2 - .4), still ? 0 : roll * wave(t, .05)];
+      p.head = [-lean * .7 - look + (still ? wave(t, -.12) * 2 : Math.cos(t * Math.PI * 4 - .9) * nod), still ? wave(t, .3) * 7 : twist * .7 * Math.cos(t * Math.PI * 2 - .4), still ? 0 : -roll * .7 * wave(t, .05)];
+      extra?.(p, t, wave, still);
+      return p;
+    };
+    return [rig.loop("Walk", T, t => pose(t, 1, false)), rig.loop("Idle", idle, t => pose(t, 0, true), 12), DEATHS[death](rig, pose(0, 0, true), o)];
+  };
+}
+// The legless: drifts on the spot in Idle, leans into it in Walk, and in Death
+// sinks into its own cloth.
+export function floater({ seconds = 1.6, idle = 2.6, lean = 14, extra, arms = {}, look = 8, high = .05 }) {
+  return rig => {
+    const wave = (t, k = 0) => Math.sin((t + k) * Math.PI * 2);
+    const pose = (t, still) => {
+      const p = { root: [0, 0, 0, 0, high + wave(t) * .03, 0], hips: [still ? 0 : lean * .4, 0, wave(t, .25) * 2], chest: [still ? 2 : lean, wave(t, .1) * 4, 0], head: [(still ? 0 : -lean) - look + wave(t, .3) * 3, wave(t, .55) * 6, 0] };
+      for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+        const h = { arm: [0, 0, 0], fore: [-20, 0, 0], ...(arms[side] || arms.both || {}) };
+        p["arm" + side] = [h.arm[0] + wave(t, .2 * s) * 7, h.arm[1] * s, (h.arm[2] + wave(t, .1) * 3) * s];
+        p["fore" + side] = [h.fore[0] + wave(t, .35 + .1 * s) * 6, h.fore[1] * s, h.fore[2] * s];
+      }
+      extra?.(p, t, wave, still);
+      return p;
+    };
+    const p = pose(0, true);
+    return [rig.loop("Walk", seconds, t => pose(t, false)), rig.loop("Idle", idle, t => pose(t, true), 12), rig.settle([
+      [0, add(p, {})],
+      [.16, add(p, { root: [-10, 0, 0], chest: [-14, 0, 0], head: [-22, 0, 0], armL: [-60, 0, 50], armR: [-60, 0, -50], hop: .16 })],
+      [.42, add(p, { root: [-14, 30, 0], hips: [0, 0, 0, 0, 0, 0, 1.12, .8], chest: [10, 0, 0], head: [20, 0, 0], armL: [-40, 0, 80], armR: [-40, 0, -80], hop: .08 })],
+      [.7, add(p, { root: [10, 60, 0], hips: [0, 0, 0, 0, 0, 0, 1.3, .3], chest: [24, 0, 0], head: [16, 10, 0], armL: [-20, 0, 60], armR: [-20, 0, -60] })],
+      [.95, add(p, { root: [10, 64, 0], hips: [0, 0, 0, 0, 0, 0, 1.4, .14], chest: [26, 0, 0], head: [16, 12, 0], armL: [-14, 0, 60], armR: [-14, 0, -60] })]
+    ])];
+  };
+}
+const add = (p, more) => {
+  const out = {};
+  for (const k of new Set([...Object.keys(p), ...Object.keys(more)])) {
+    if (k === "hop") { out.hop = more.hop; continue; }
+    const a = p[k] || [], b = more[k] || [];
+    out[k] = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => i > 5 ? b[i] ?? a[i] ?? 1 : (a[i] || 0) + (b[i] || 0));
+  }
+  return out;
+};
+export { add as addPose };
+const DEATHS = {
+  // Knocked back off its feet, one small bounce, limbs come to rest apart.
+  back(rig, p, { heavy = 1, rest = {} }) {
+    const flat = { legL: [-12, 0, 7], legR: [-4, 0, -9], shinL: [20, 0, 0], shinR: [8, 0, 0], armL: [6, 0, 62], armR: [12, 0, -56], head: [-6, 24, 0], chest: [-8, 0, 0], ...rest };
+    const k = heavy;
+    return rig.settle([
+      [0, add(p, {})],
+      [.12 * k, add(p, { chest: [-16, 8, 0], head: [-14, 0, 0], armL: [-34, 0, 24], armR: [-26, 0, -30], root: [-6, 0, 0, 0, 0, -.02] })],
+      [.3 * k, add(p, { root: [-34, 4, 0, 0, 0, .06], chest: [-8, 0, 0], armL: [-70, 0, 40], armR: [-60, 0, -44], legL: [-26, 0, 0], shinL: [30, 0, 0], head: [16, 0, 0], hop: .05 })],
+      [.48 * k, add(p, { ...flat, root: [-86, 6, 0, 0, 0, .3], head: [-14, 10, 0], armL: [-30, 0, 70], armR: [-24, 0, -66], legL: [-34, 0, 4], legR: [-22, 0, -4] })],
+      [.58 * k, add(p, { ...flat, root: [-84, 6, 0, 0, 0, .32], hop: .05 / k, legL: [-26, 0, 6] })],
+      [.7 * k, add(p, { ...flat, root: [-90, 7, 0, 0, 0, .33] })],
+      [.95 * k, add(p, { ...flat, root: [-90, 7, 0, 0, 0, .33] })]
+    ]);
+  },
+  // Knees go first, then the whole weight comes down on its front.
+  front(rig, p, { heavy = 1, rest = {} }) {
+    const kneel = { legL: [-52, 0, 4], shinL: [112, 0, 0], footL: [20, 0, 0], legR: [-44, 0, -4], shinR: [104, 0, 0], footR: [20, 0, 0] };
+    const flat = { legL: [6, 0, 8], legR: [4, 0, -10], shinL: [10, 0, 0], shinR: [22, 0, 0], armL: [-96, 0, 34], armR: [-70, 0, -40], head: [-10, 30, 0], ...rest };
+    const k = heavy;
+    return rig.settle([
+      [0, add(p, {})],
+      [.14 * k, add(p, { chest: [-10, -6, 0], head: [-16, 0, 0], armL: [-10, 0, 16], armR: [-10, 0, -16] })],
+      [.36 * k, add(p, { ...kneel, chest: [14, 0, 0], head: [22, 0, 0], armL: [-8, 0, 12], armR: [-4, 0, -12] })],
+      [.5 * k, add(p, { ...kneel, root: [18, 0, 0], chest: [16, 0, 0], head: [16, 0, 0], armL: [-40, 0, 20], armR: [-30, 0, -20] })],
+      [.7 * k, add(p, { ...flat, root: [84, -4, 0, 0, 0, -.34] })],
+      [.79 * k, add(p, { ...flat, root: [83, -4, 0, 0, 0, -.35], hop: .035 / k })],
+      [.88 * k, add(p, { ...flat, root: [88, -4, 0, 0, 0, -.36] })],
+      [1.1 * k, add(p, { ...flat, root: [88, -4, 0, 0, 0, -.36] })]
+    ]);
+  }
+};

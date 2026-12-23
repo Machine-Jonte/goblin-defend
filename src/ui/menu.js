@@ -2,6 +2,7 @@
 import { playerPortrait, playerPortraitMarkup } from "../render/portraits.js";
 import { escapeHtml } from "./hud.js";
 import { obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
+import { BOT_LEVEL_NAMES, botLevel } from "../rules/bot.js";
 import { homepageDemo } from "./demo.js";
 import { world } from "../../index.jsx";
 const MENU_CSS = `
@@ -49,6 +50,7 @@ const MENU_CSS = `
 #menu .seat .pf { flex:none; width:40px; height:40px; border-radius:10px; border:3px solid #ffd04d; background:var(--c); }
 #menu .seat .pf img { width:100%; height:100%; object-fit:cover; display:block; transform:none; }
 #menu .seat .n { flex:1; min-width:0; overflow-wrap:anywhere; font-size:16px; }
+#menu .seat .lvl { flex:0 0 auto; min-width:76px; min-height:36px; padding:6px 10px; font:inherit; font-size:13px; font-weight:900; color:#fff; border-radius:4px; border:2px solid #141c12; background:linear-gradient(#7a5a34,#4e3720); box-shadow:inset 0 0 0 1px #b08a58,0 3px 0 #10160e; cursor:pointer; }
 #menu .seat .k { flex:0 0 auto; max-width:90px; text-align:right; overflow-wrap:anywhere; font-size:12px; color:#f3dfb8; }
 #menu .seat:has(.place) { display:grid; grid-template-columns:20px 40px minmax(0,1fr); column-gap:8px; row-gap:2px; }
 #menu .seat:has(.place) .place, #menu .seat:has(.place) img { grid-row:1 / 3; }
@@ -176,7 +178,7 @@ export const Menu = class {
   }
   show(e) {
     if (homepageDemo) homepageDemo.setActive(false);
-    world.renderer.domElement.style.visibility = "hidden";
+    (world.displayCanvas || world.renderSurface).style.visibility = "hidden";
     this.el.dataset.mode = this.mode;
     this.el.classList.toggle("demo-home", this.mode === "title");
     this.el.classList.toggle("camp-scene", this.mode !== "title");
@@ -206,7 +208,7 @@ export const Menu = class {
   }
   hide() {
     if (homepageDemo) homepageDemo.setActive(false);
-    world.renderer.domElement.style.visibility = "visible";
+    (world.displayCanvas || world.renderSurface).style.visibility = "visible";
     world.needsRender = true;
     this.el.classList.remove("demo-home");
     clearTimeout(this.pollT), this.menuVersion = (this.menuVersion || 0) + 1, this.el.classList.remove("on"), this.mode = null;
@@ -219,11 +221,22 @@ export const Menu = class {
     this.mode = "title";
     let e = !!this.sdk,
       t = this.show(`
+      ${e && this.h.savedGame?.() ? '<button class="btn b txt" id="bReconnect">Reconnect to your game</button>' : ""}
       <button class="btn b txt" id="bCr" ${e ? "" : "disabled"}>Host a game</button>
       <h2 class="games-heading txt">Hosted games</h2>
       <div class="games" aria-label="Hosted games"><p class="games-note txt" role="status">${e ? "Finding games..." : "Open in AppFold to play with friends."}</p></div>
       <div class="err txt" role="status"></div>`);
     t("bCr", () => this.create()), e && this.poll();
+    if (this.el.querySelector("#bReconnect")) t("bReconnect", async () => {
+      const button = this.el.querySelector("#bReconnect");
+      button.disabled = true;
+      button.textContent = "Reconnecting...";
+      await this.h.reconnect();
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = "Reconnect to your game";
+      }
+    });
   }
   create() {
     this.mode = "create";
@@ -303,7 +316,7 @@ export const Menu = class {
   lobby(e) {
     this.mode = "lobby";
     let t = e.net.isHost,
-      n = e.seats.map(a => `<div class="seat" style="--c:${hexColor(a.color)}">${playerPortraitMarkup(this.thumbs.portraits[a.color])}<div class="n txt">${escapeHtml(a.name)}${a.pid === e.net.me && !a.bot ? " (you)" : ""}</div><div class="k txt">${a.bot ? "bot" : a.pid === e.net.hostId || t && a.pid === e.net.me ? "host" : ""}</div></div>`).join(""),
+      n = e.seats.map(a => `<div class="seat" style="--c:${hexColor(a.color)}">${playerPortraitMarkup(this.thumbs.portraits[a.color])}<div class="n txt">${escapeHtml(a.name)}${a.pid === e.net.me && !a.bot ? " (you)" : ""}</div>${a.bot && t ? `<button class="lvl txt" data-bot="${a.seat}" aria-label="Bot difficulty: ${BOT_LEVEL_NAMES[botLevel(a.level)]}. Tap to change.">${BOT_LEVEL_NAMES[botLevel(a.level)]}</button>` : `<div class="k txt">${a.bot ? "bot " + BOT_LEVEL_NAMES[botLevel(a.level)].toLowerCase() : a.pid === e.net.hostId || t && a.pid === e.net.me ? "host" : ""}</div>`}</div>`).join(""),
       i = 4 - e.seats.length,
       s = this.show(`
       <h2 class="txt">Game lobby</h2>
@@ -315,6 +328,7 @@ export const Menu = class {
       <div class="err txt"></div>
       <button class="btn g txt" id="bLeave">Leave</button>`);
     s("bAdd", () => this.h.addBot()), s("bRem", () => this.h.removeBot()), s("bGo", () => this.h.start()), s("bLeave", () => this.h.leave());
+    for (const button of this.el.querySelectorAll("[data-bot]")) button.onclick = () => this.h.cycleBot(+button.dataset.bot);
   }
   end(e) {
     if (this.mode === "end" && this.endGen === e.gen && this.endClosed === e.closedReason) return;
@@ -343,10 +357,11 @@ export const Menu = class {
   closed(e) {
     if (e.phase === "end") return this.end(e);
     this.mode = "closed";
+    const disconnected = e.closedReason === "disconnected";
     const bind = this.show(`
-      <h2 class="txt">Game ended</h2>
-      <div class="sub txt" role="status">${this.closureText(e.closedReason)}</div>
+      <h2 class="txt">${disconnected ? "Connection lost" : "Game ended"}</h2>
+      <div class="sub txt" role="status">${disconnected ? "Return to the main menu to reconnect to your ongoing game." : this.closureText(e.closedReason)}</div>
       <button class="btn b txt" id="bLeave">Return to main menu</button>`);
-    bind("bLeave", () => this.h.leave());
+    bind("bLeave", () => this.h.leave(disconnected));
   }
 };

@@ -9,23 +9,69 @@ Control: Frost Keep, Curse. Support: War Drum, Power Totem.
 Economy: Gold Mine. These are browsing categories, not changes to tower
 models, effects, upgrade levels or combat.
 
-Sending prices are fixed on every send, never exponential. All twelve
+Sending prices are fixed on every send, never exponential. All fifteen
 units are available when the shared 60-second building period ends:
 Ghoul 10/+1; Runner 100/+10; Slime Swarm 200/+20; Orc 350/+35;
 Skeleton 600/+60; Imp 1000/+100; Wraith 1600/+160;
 Forest Troll 2500/+250; Stone Golem 4000/+400;
-Necromancer 6000/+600; Death Knight 8000/+600; Ghoul Lord 10000/+700.
-Only the exceptionally strong Death Knight and Ghoul Lord give less than
+Necromancer 6000/+600; Death Knight 8000/+600; Ghoul Lord 10000/+700;
+Infernal Colossus 15000/+900; Frost Revenant 22000/+1100;
+Abyss Sovereign 32000/+1280.
+The exceptionally strong Death Knight and all later tiers give less than
 10% income. Each send goes to every living rival, never the sender.
 Income still pays every 10 seconds; there is no new turn-based income.
-Every creature, tower, projectile and prop is a low-poly model made for
-this game in Blender, loaded from the gd2-*.glb Assets (one file per
-creature with Walk/Idle/Death, gd2-towers-2.glb with a node and a
-"<type>|Fire" clip per tower type, gd2-props.glb). Towers turn to aim, so
-every part of a model has to sit on its frame from all sides: the
-catapult's arm rests inside the frame and its stop beam stands on braces
-(gd2-towers.glb is the older copy, from before that fix). The earlier third-party
-models and their credits are gone; no large media is embedded.
+The three new tiers increase HP/armor/speed/lives to
+130000/130/1.5/12, 155000/170/1.7/15 and 240000/220/1.9/20.
+Each has its own rigged Blender model with Walk/Idle/Death
+(gd2-colossus/revenant/sovereign.glb, 1170-1690 triangles, 40-47 KB):
+an obsidian giant with ember seams and horns, a frost skeleton with a
+crown and glaive, and a crowned purple demon with bat wings and a sceptre.
+They replaced the earlier recoloured golem/deathknight/brute rigs with
+attached regalia. The Ghoul Lord and Death Knight capes hang from the
+shoulders down the back. Their HUD thumbnails are baked in
+src/render/thumbnail-data.json, regenerated with the models.
+The Ghoul is gd2-ghoul-2.glb (1664 triangles, 50 KB). Its walk clip covers
+1.88 squares a second (`stride` in src/models/models.js), and arena.js sets
+the clip's rate from that, so its feet stay put on the ground.
+`node tests/late-units.cjs` reproduces a sixteen-building mixed maze at
+480 seconds: level-four buildings stop Ghoul Lord but leak all new tiers;
+one and two level-five upgrades stop Colossus and Revenant respectively.
+Abyss Sovereign is unstoppable: all damage and control effects are ignored,
+including after full snapshot restore. It follows the normal maze route
+and deducts 20 lives at the exit even against maximum-level defenses.
+The test also covers repeat prices, setup locking, all-rival host routing,
+stats counts, snapshot keys used by maps, and deterministic full replay.
+The Ghoul, projectiles, portals and props are low-poly models made for this
+game in Blender, loaded from the gd2-*.glb Assets. Every other creature and
+every tower is built in three.js code when the game loads: src/models/kit.js
+has the shapes, the bones and the Walk/Idle/Death motion, creatures-*.js and
+towers-*.js the units themselves. All of them share one material; what a
+surface is (matte, metal, glossy, glowing) is carried in the vertex colour's
+alpha, and unit-shader.js reads it. A tower is 2-4 meshes: what stands still
+is one, what aims, fires or idles are its own. Parts that idle cast no shadow,
+or the cached shadow map would be redrawn every frame.
+- `stride` is the ground speed a walk was made for; arena.js plays the walk
+  faster or slower so the feet match the unit's real speed.
+- After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
+  src/render/thread-worker.js, --bundle --format=iife --minify
+  --target=es2020) and redraw its shop picture in
+  src/render/thumbnail-data.json.
+- v1.43 (commit 2d0f503) is the last version with the Blender creatures and
+  towers. Their gd2-*.glb Assets are kept, so going back is a release of that
+  commit.
+Towers turn to aim, so every part of a model has to sit on its frame from all
+sides. The earlier third-party models and their credits are gone.
+
+## Portals
+
+gd2-portals.glb has two nodes, gate-entrance (dark, horned, a skull on the
+keystone) and gate-exit (cream stone, gold, blue turrets). makePortal in
+world.js clones one onto each portal. Both are built round the same opening:
+0.84 to each side, straight to 1.62, then a half circle. Keep it clear, as
+creatures walk through it and are cut off at the magic. The gem and windows
+of the exit take the colour of the watched player (setKeepColor). The magic
+is computed in its shader from low frequencies only: finer threads turned
+to grain at the size a gate has on a phone.
 
 ## Meadow and light
 
@@ -34,11 +80,20 @@ past the walls and the lane, then trees, rocks, bushes, flowers and a
 few farm props from gd2-scenery.glb (one node per kind, each drawn as
 one InstancedMesh, seeded so every player sees the same layout). Nothing
 is placed on the board or the lane. One warm directional sun casts the
-only shadows (PCF soft), with a hemisphere fill and a cool rim light, under
-Neutral tone mapping. The shadow frustum is fitted to the board and its
-near surroundings. Phones with 4 cores or fewer, or 3 GB of memory or less, start on a
-1024 shadow map (2048 otherwise). Any device that keeps dropping frames during
-play switches to that tier and caps the pixel ratio at 1.5.
+only shadows (PCF soft). It stands on the camera's side of the board, up to
+the right, so the faces a player sees are lit and shadows fall away from
+them; keep it there. A hemisphere light fills, and a cool light from behind
+gives edges, under Neutral tone mapping. The menu pictures
+(src/render/portraits.js) have lights of their own. Rocks and towers also
+stand on one instanced soft dark decal (shadeGround in arena.js), which
+costs one draw call and works on every tier. The shadow frustum is fitted
+to the board and its near surroundings. Shadow maps are 2048 on computers;
+phones start on 1024 with a pixel ratio of at most 1.5, and weak or slow
+ones drop to 512 and 1. On phones towers cast shadows but creatures do not,
+so the map is redrawn only when towers change (towerVersion), not each time
+a creature arrives. src/render/thread-bundle.txt is the built drawing
+worker: rebuild it after any change to world.js, thread-worker.js or what
+they import.
 
 ## Coverage rules
 
@@ -412,3 +467,125 @@ Checks in Chromium SOFTWARE WebGL, no CPU throttle, DPR 2:
 Build and both node suites pass. Rendering tests assert full direct draws,
 dynamic instance shadow casting, standard shading, antialiasing, 2048 soft
 shadows, crisp resolution and no adaptive downgrade.
+
+## Host Authority And Reconnect (Work In Progress)
+
+The host now owns and advances every human and bot Field. Guests send validated
+build/upgrade/sell/send intents and render read-only authoritative mirrors and
+interpolated rival snapshots. Complete sequenced checkpoints support existing
+host handoff/loss; compact display snapshots never replace migration state.
+
+Same-device reconnect stores a room ID and private random token, never local
+gameplay. The host binds its SHA-256 hash to the SDK-trusted account ID and
+original seat. Migration carries hashes/account bindings, not private tokens.
+Returning players receive current host-owned state and stop bot control.
+Intentional exit revokes the claim and removes the menu entry. Completed and
+explicitly closed games clear it too; exhausted transport retries retain it
+and show Connection lost rather than incorrectly declaring the game ended.
+Thumbnail PNGs are session-cached to avoid repeated reload GPU readbacks.
+
+### What travels, and what keeps it small
+
+The host steps at 30 Hz and sends each guest one update about 15 times a
+second (match.js `updatePeer`). A guest says it can read the packed form with
+`p: 1` in `R` and `V`; it then gets `P` messages: for each arena the change
+against exactly what was last sent to that guest (net/compact.js, a walking
+creature is about five bytes). Rooms deliver everything in order, so there is
+no per-update baseline; a gap shows as a wrong base number and the guest asks
+again with `R`. Guests from before this get F/D/K as before.
+
+- Never put a growing list in a snapshot. The 256-event log in every update
+  (v1.29 to v1.40) made 700 kB/s and the lag people saw. `eventLifetime` and
+  `SHOWN_EVENTS` keep events short and only for the arena being watched.
+- The guest answers every update (`S`). The host sends less often when even
+  the best of the last ten answers was late, and never has more than a round
+  trip and .6 s outstanding: queueing more only makes everything later.
+- Rival arenas nobody watches go four times a second, without shots.
+- The recovery copy for losing the host goes along in parts within one packet,
+  about every two seconds. Losing the host can rewind a few seconds.
+- Creatures are drawn from recent positions a little behind the newest
+  (net/snapshot.js `ArenaTrack`), further behind on an uneven connection.
+- Build, upgrade, sell, rocks and sends show at once on the guest
+  (`Match.predict`). `A` carries `n`: updates numbered above it hold the
+  result, and then the prediction goes. A refusal takes it back.
+- A lost packet holds up everything behind it on the rooms' WebSocket. On
+  300 ms and 5% loss creatures are drawn about .6 s late for that reason;
+  less would need an unreliable channel in the platform.
+
+tests/packed-updates.cjs and tests/arena-track.cjs cover this; `createPeers`
+in host-authority.cjs plays an older guest unless `packed` is set.
+
+Latest build and all eleven node test files pass. Full-quality browser checks
+confirmed guest build/upgrade/sell/send acknowledgements, mutual combat, 32
+identical common snapshot sequences, desktop Stats, phone Exit cancellation,
+guest reload restoring seat 2/current economy and subsequent actions,
+automatic transport reconnect plus sale, and a late spectator receiving three
+arenas (including a bot) and watching the guest through Maps.
+
+NOT READY: full-quality software preview still has multi-second stalls.
+Initial guest build acknowledgement was 4478ms; lobby relay ping was 2-5ms,
+but gameplay guest ping was 4608ms and its largest RAF gap was 4600ms.
+Graphics, resolution, antialiasing, models and 2048 soft shadows remain intact.
+Intentional three-player handoff preserved a guest tower and both claims but
+took 11187ms. Abrupt two-player loss elected a replacement in 8989ms with a
+7445ms-old checkpoint. Rollback semantics were deliberately left unchanged;
+an earlier browser loss check removed one recent tower and restored 8 gold.
+The original host's reload eventually showed Reconnect, but both final
+continuity runs timed out before reclaim/post-reconnect action assertions.
+The stale-ended-room reconnect error and final dark-theme checks were not
+reached. Explicit closure itself showed Game ended and removed the saved entry.
+Eight previews were used; do not treat their partial flows as completed.
+
+## Ordered Performance Changes And Final Recovery Checks
+
+This section supersedes the historical full-quality-only renderer and
+unfinished recovery findings above. SceneStream observes topology mutations,
+builds the worker scene from spawn descriptions, and sends changed transforms
+in recycled transferable storage. No steady-state scene.toJSON or recursive
+topology discovery remains; registered nodes/materials are still scanned.
+The persistent worker retires nodes/resources and supports pooled respawns.
+Application GPU readPixels and fence waits have been removed.
+
+Device-selected phone tiers cap DPR at 1-1.5, reduce shadow maps to 512/1024,
+use static-only shadows, simpler materials/water, and downgrade after sustained
+long frames. The 50ms interval is the sole simulation driver; HUD stays 10Hz.
+Acknowledged per-recipient baselines support deltas and resync. Exact UTF-8
+payload bytes count per recipient, with 7000-byte packets and 768KiB/s host,
+48KiB/s guest budgets. SDK rate-limit errors trigger retry/resync.
+Simulation-worker migration is deferred: authority, input/UI callbacks and
+checkpoint recovery need a separate boundary change.
+
+Current browser evidence (Chromium software WebGL, not phone FPS evidence):
+- Late spectator joined during play, watched seat 2, and drew its acknowledged
+  tower; screenshot showed the complete arena, scenery and soft shadows.
+- Killed ghoul retained its completed death pose before visual/registry removal;
+  worker removal packet was acknowledged. A pooled ghoul then escaped,
+  reduced lives from 20 to 19, and left the visual/stream registry.
+- Abrupt host loss used navigation with voluntary handoff suppressed. The
+  successor preserved the acknowledged tower and 242 gold, rejected repeated
+  setup grants, and the original host reconnected to seat 1 during play.
+- Controlled render-worker failure replaced the transferred canvas. A real
+  pointer click built a second tower on the low-tier fallback; the other
+  client received both towers. Screenshot showed both towers and full scenery.
+- Explicit host closure displayed Game ended and the closed-game explanation.
+  The final two-player run completed without uncaught application errors.
+
+An earlier combined run exhausted 120s during high-tier fallback work; a later
+test used the wrong snapshot property. These are not successful checks; the
+corrected final run above supersedes them. No quality tuning used preview FPS.
+All 24 node regression files pass after obsolete new-mine expectations were
+updated, and appfold build passes.
+
+Gold Mine remains a legacy definition for reconnect/render/sell compatibility
+but is unavailable and authoritative new construction is rejected. Rock and
+Rock Remover are under Rocks; prices 4/50, five-remover cap and route rules
+are unchanged. Approved +50% upgrade prices, area damage reductions, 200
+starting gold and the once-only 50 setup-completion grant remain.
+
+Diagnostics inspected this turn contained only older published-version
+desktop reports. The SDK samples draft animation frames and sends app.frames
+on background/pagehide and during long sessions; persistence of real-phone
+draft samples into diagnostics has not been established. A useful collection
+step is one busy minute in phone Preview, then background the app; inspect
+appfold diagnostics for that phone and the current version before treating
+any report as evidence. No real-device performance improvement is claimed.

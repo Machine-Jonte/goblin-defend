@@ -43,10 +43,15 @@ function soloRoom(r) {
     leave() {}
   };
 }
-export function wrapRoom(r) {
+export function wrapRoom(r, identity = null) {
   let e = emitter(),
+    metrics = {rateLimited: 0, lastError: null, lastRateLimitedAt: null},
     t = i => queueMicrotask(() => e.emit("message", i, r.me)),
     n = {
+      identity,
+      metrics,
+      secureSeats: !!identity,
+      id: r.id,
       get me() {
         return r.me;
       },
@@ -86,5 +91,9 @@ export function wrapRoom(r) {
         } catch {}
       }
     };
-  return r.on("message", (i, s) => e.emit("message", i, s)), r.on("join", i => e.emit("join", i)), r.on("leave", (i, s) => e.emit("leave", i, s)), r.on("host", (i, s) => e.emit("host", i, s)), r.on("host-left", i => e.emit("host-left", i)), r.on("closed", i => e.emit("closed", i)), r.on("reconnecting", () => e.emit("reconnecting")), r.on("reconnected", () => e.emit("reconnected")), r.on("error", i => e.emit("error", i)), n;
+  return r.on("message", (i, s) => e.emit("message", i, s)), r.on("join", i => e.emit("join", i)), r.on("leave", (i, s) => e.emit("leave", i, s)), r.on("host", (i, s) => e.emit("host", i, s)), r.on("host-left", i => e.emit("host-left", i)), r.on("closed", i => e.emit("closed", i)), r.on("reconnecting", () => e.emit("reconnecting")), r.on("reconnected", () => e.emit("reconnected")), r.on("error", i => {
+    metrics.lastError = i?.code || i?.message || "transport_error";
+    if (i?.code === "rate_limited") { metrics.rateLimited++; metrics.lastRateLimitedAt = performance.now() / 1000; }
+    e.emit("error", i);
+  }), n;
 }

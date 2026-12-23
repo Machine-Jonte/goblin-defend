@@ -1,9 +1,11 @@
 // The three.js renderer, camera, lights and the shared scene every arena view
 // draws into, plus instanced batching of towers and creatures.
-import { MeshStandardMaterial, Scene, Color, PerspectiveCamera, HemisphereLight, DirectionalLight, Matrix4, Vector3, PlaneGeometry, Float32BufferAttribute, Mesh, BufferGeometry, InstancedMesh, Quaternion, Euler, Plane, DoubleSide, Group, BoxGeometry, Texture, LinearFilter, ShaderMaterial, WebGLRenderer, SRGBColorSpace, NeutralToneMapping, Vector2, Raycaster, Shape, ShapeGeometry } from "three";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { MeshStandardMaterial, Scene, Color, PerspectiveCamera, HemisphereLight, DirectionalLight, Matrix4, Vector3, PlaneGeometry, Float32BufferAttribute, Mesh, BufferGeometry, InstancedMesh, Quaternion, Euler, Plane, DoubleSide, Group, BoxGeometry, ShaderMaterial, ShaderChunk, WebGLRenderer, SRGBColorSpace, NeutralToneMapping, Vector2, Raycaster, Shape, ShapeGeometry } from "../vendor/three/three.module.js";
+import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { START, GOAL } from "../rules/config.js";
 import { loaded } from "../models/models.js";
+import { shadeUnits } from "../models/unit-shader.js";
+import {initialQuality, qualityRatio, shadowSize, QualityMonitor} from "./quality.js";
 import { seededRandom, colX, rowZ } from "../rules/grid.js";
 class ForestMaterial extends MeshStandardMaterial {
   constructor() {
@@ -23,27 +25,81 @@ class ForestMaterial extends MeshStandardMaterial {
   }
 }
 export const World = class {
-  constructor(e) {
-    this.renderer = this.makeRenderer(e), this.rebuilds = 0, this.scene = new Scene(), this.scene.background = new Color(4028972), this.camera = new PerspectiveCamera(30, 1, 1, 200), this.pitch = 74 * Math.PI / 180, this.frame = {
+  constructor(e, workerDrawing = false) {
+    this.workerDrawing = workerDrawing;
+    this.renderSurface = e;
+    this.rebuilds = 0, this.scene = new Scene(), this.scene.background = new Color(4028972), this.camera = new PerspectiveCamera(30, 1, 1, 200), this.pitch = 74 * Math.PI / 180, this.frame = {
       top: 0,
       bottom: 0
     };
-    let t = new HemisphereLight(0xdcefff, 0xa9cf86, 0.5);
+    let t = new HemisphereLight(0xeaf3ff, 0xc4b98c, 0.9);
     this.scene.add(t);
-    let n = this.sun = new DirectionalLight(0xffe2b4, 2.75);
-    n.position.set(7, 15, -6), n.castShadow = true;
-    const fill = new DirectionalLight(0xbfd8ff, 0.33);
-    fill.position.set(-8, 6, 7), this.scene.add(fill);
+    let n = this.sun = new DirectionalLight(0xffe9c6, 2.75);
+    // The sun stands on the player's side of the board, so the faces the camera
+    // sees are lit and shadows fall away from the player.
+    n.position.set(8, 13.5, 7), n.castShadow = true;
+    // A cool light from behind draws an edge on heads and roofs.
+    const fill = new DirectionalLight(0xbfd8ff, 0.7);
+    fill.position.set(-8, 7, -9), this.scene.add(fill);
     n.shadow.bias = -5e-4, n.shadow.normalBias = 0.025, n.shadow.radius = 3, this.scene.add(n, n.target);
-    this.quality = this.startQuality(), this.renderer.setPixelRatio(this.pixelRatio()), this.fitShadow(), this.ground(), this.plot(), this.resize();
+    this.quality = this.startQuality();
+    if (!workerDrawing) this.renderer.setPixelRatio(this.pixelRatio());
+    this.fitShadow(), this.ground(), this.plot(), this.resize();
+  }
+  get renderer() {
+    return this._renderer || (this._renderer = this.makeRenderer(this.renderSurface));
+  }
+  set renderer(value) {
+    this._renderer = value;
   }
   startQuality() {
-    return "high";
+    this.qualityMonitor = new QualityMonitor();
+    return initialQuality();
+  }
+  observeFrame(ms, now) {
+    const next = this.qualityMonitor.sample(ms, now, this.quality);
+    if (next === this.quality) return;
+    this.quality = next;
+    this.fitShadow();
+    this._renderer?.setPixelRatio(this.pixelRatio());
+    this.shadowDirty = this.staticDirty = true;
+    this.needsRender = true;
+  }
+  phoneMaterials() {
+    if (this.quality === "high" || this.phoneVersion === this.actorView?.visualVersion && this.phoneQuality === this.quality) return;
+    this.phoneVersion = this.actorView?.visualVersion;
+    this.phoneQuality = this.quality;
+    const replacements = new Map();
+    this.scene.traverse(node => {
+      if (!node.material) return;
+      const cheap = material => {
+        if (!material.isMeshPhysicalMaterial) return material;
+        if (replacements.has(material)) return replacements.get(material);
+        const simple = new MeshStandardMaterial();
+        for (const name of ["color", "emissive"]) simple[name].copy(material[name]);
+        for (const name of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "roughness", "metalness",
+          "opacity", "transparent", "alphaTest", "side", "depthWrite", "depthTest", "clippingPlanes", "clipShadows", "vertexColors"])
+          simple[name] = material[name];
+        simple.userData = {...material.userData};
+        replacements.set(material, simple);
+        return simple;
+      };
+      node.material = Array.isArray(node.material) ? node.material.map(cheap) : cheap(node.material);
+      for (const m of Array.isArray(node.material) ? node.material : [node.material]) if ("seaWave" in m.userData) {
+        m.onBeforeCompile = () => {};
+        m.customProgramCacheKey = () => "phone-water";
+        m.needsUpdate = true;
+      }
+      for (let parent = node; parent; parent = parent.parent) {
+        if (parent.name === "shared-obstacles" || parent.name === "tower") break;
+        if (parent === this.actorView?.root) { node.castShadow = false; break; }
+      }
+    });
   }
   fitShadow() {
     const sun = this.sun,
       camera = sun.shadow.camera,
-      size = 2048;
+      size = shadowSize(this.quality);
     if (sun.shadow.mapSize.x !== size) {
       sun.shadow.mapSize.set(size, size);
       sun.shadow.map && (sun.shadow.map.dispose(), sun.shadow.map = null);
@@ -67,7 +123,7 @@ export const World = class {
     camera.updateProjectionMatrix();
   }
   pixelRatio() {
-    return Math.min(window.devicePixelRatio || 1, 2);
+    return qualityRatio(this.quality, window.devicePixelRatio);
   }
   islandContour(angle) {
     return 1 + 0.018 * Math.sin(angle * 3 + 0.6) + 0.012 * Math.sin(angle * 7 - 0.4);
@@ -129,6 +185,16 @@ export const World = class {
       nearColors.push(color.r, color.g, color.b);
     }
     near.setAttribute("color", new Float32BufferAttribute(nearColors, 3));
+    // The island completely covers these triangles. Avoid shading underwater
+    // pixels without changing any visible coastline or moving surface.
+    const exposed = [];
+    for (let i = 0; i < near.index.count; i += 3) {
+      const triangle = [0,1,2].map(j => near.index.getX(i+j));
+      if (triangle.every(j => this.islandRho(near.attributes.position.getX(j),
+        -near.attributes.position.getY(j)) < .94)) continue;
+      exposed.push(...triangle);
+    }
+    near.setIndex(exposed);
     const water = new Mesh(near, new MeshStandardMaterial({
       vertexColors: true,
       roughness: 0.9
@@ -136,7 +202,17 @@ export const World = class {
     water.name = "island-water";
     water.renderOrder = 4;
     water.rotation.x = -Math.PI / 2, water.position.y = sea, water.receiveShadow = true;
-    const far = new Mesh(new PlaneGeometry(2000, 2000), new MeshStandardMaterial({
+    // Near water fully covers this rectangle. A ring avoids lighting the same
+    // sea twice, without changing the visible surface or shoreline.
+    const farGeometry = new BufferGeometry();
+    const farVertices = [];
+    for (const [x0,y0,x1,y1] of [
+      [-1000,-1000,1000,-19],[-1000,19,1000,1000],
+      [-1000,-19,-16,19],[16,-19,1000,19]
+    ]) farVertices.push(x0,y0,0,x1,y0,0,x1,y1,0,x0,y0,0,x1,y1,0,x0,y1,0);
+    farGeometry.setAttribute("position",new Float32BufferAttribute(farVertices,3));
+    farGeometry.computeVertexNormals();
+    const far = new Mesh(farGeometry, new MeshStandardMaterial({
       color: deep,
       roughness: 0.9
     }));
@@ -174,8 +250,17 @@ export const World = class {
       faces.push(a, b, a + count, b, b + count, a + count);
     }
     const plateau = new BufferGeometry();
+    // The opaque board covers this interior at every camera angle.
+    const exposedLand = [];
+    for (let i = 0; i < faces.length; i += 3) {
+      const triangle = faces.slice(i, i + 3);
+      if (triangle.every(j => Math.abs(top[j * 3]) < 5.5 &&
+          Math.abs(top[j * 3 + 2]) < 7.5)) continue;
+      exposedLand.push(...triangle);
+    }
     plateau.setAttribute("position", new Float32BufferAttribute(top, 3)), plateau.setAttribute("color", new Float32BufferAttribute(topColors, 3));
     plateau.setIndex(faces), plateau.computeVertexNormals();
+    plateau.setIndex(exposedLand);
     const land = new Mesh(plateau, new MeshStandardMaterial({
       vertexColors: true,
       roughness: 1
@@ -253,6 +338,7 @@ export const World = class {
     shore.receiveShadow = true, this.scene.add(shore);
   }
   seaWaves(material, foam, rim) {
+    material.userData.seaWave = !!foam;
     material.roughness = 0.7;
     const time = this.seaTime || (this.seaTime = {
       value: 0
@@ -262,7 +348,7 @@ export const World = class {
       for (let i = 0; i < rim.length; i++) for (const weight of [0, 1, 0.7]) sway.push(rim[i].nx, rim[i].nz, weight, i * 0.21);
       foam.setAttribute("foamSway", new Float32BufferAttribute(sway, 4));
     }
-    material.customProgramCacheKey = () => foam ? "sea-foam" : "sea";
+    material.customProgramCacheKey = () => foam ? "sea-foam-constant-surface" : "sea-constant-surface";
     material.onBeforeCompile = shader => {
       shader.uniforms.seaTime = time;
       shader.vertexShader = "attribute vec4 foamSway;\nvarying vec3 vSeaWave;\n" + shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -275,6 +361,14 @@ export const World = class {
       shader.fragmentShader = "varying vec3 vSeaWave;\n" + shader.fragmentShader.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         normal = normalize((viewMatrix * vec4(-vSeaWave.x, 1.0, -vSeaWave.y, 0.0)).xyz);
         diffuseColor.rgb *= 1.0 + vSeaWave.z;`);
+      // Both water and foam remain planar: waves change their shading normals,
+      // not their geometric normals. Their material parameters are fixed.
+      shader.fragmentShader = shader.fragmentShader
+        .replace("uniform float roughness;", "const float roughness = 0.7;")
+        .replace("uniform float metalness;", "const float metalness = 0.0;")
+        .replace("#include <lights_physical_fragment>", ShaderChunk.lights_physical_fragment
+          .replace("vec3 dxy = max( abs( dFdx( nonPerturbedNormal ) ), abs( dFdy( nonPerturbedNormal ) ) );", "")
+          .replace("float geometryRoughness = max( max( dxy.x, dxy.y ), dxy.z );", "float geometryRoughness = 0.0;"));
     };
   }
   plot() {
@@ -282,9 +376,10 @@ export const World = class {
       t = 11,
       n = 15,
       i = new Mesh(new RoundedBoxGeometry(t + 0.5, 0.5, n + 0.5, 1, 0.18), new MeshStandardMaterial({
-        color: 13210970,
+        color: 0xb08a63,
         roughness: 1
       }));
+    i.name = "course-base";
     i.renderOrder = 2;
     i.position.y = -0.27, i.receiveShadow = true, i.castShadow = true, this.scene.add(i);
     let s = new RoundedBoxGeometry(0.94, 0.14, 0.94, 1, 0.05),
@@ -295,9 +390,10 @@ export const World = class {
       o = new Matrix4(),
       c = new Quaternion(),
       l = new Euler(),
-      h = [15845763, 15318388, 16110481, 14922858].map(m => new Color(m)),
+      h = [0xefcb90, 0xeac184, 0xf2d39d, 0xe5ba7a].map(m => new Color(m)),
       u = 0;
     for (let m = 0; m < n; m++) for (let p = 0; p < t; p++) l.set((e() - 0.5) * 0.03, (e() - 0.5) * 0.06, (e() - 0.5) * 0.03), c.setFromEuler(l), o.compose(new Vector3(colX(p), 0 + (e() - 0.5) * 0.02, rowZ(m)), c, new Vector3(1, 1, 1)), a.setMatrixAt(u, o), a.setColorAt(u, h[Math.floor(e() * h.length)]), u++;
+    a.name = "course-tiles";
     a.renderOrder = 1, a.receiveShadow = true, this.scene.add(a);
     let d = new MeshStandardMaterial({
         color: 12102552,
@@ -314,9 +410,9 @@ export const World = class {
   }
   dress(e) {
     let t = seededRandom(23),
-      n = this.entrancePortal = this.makePortal("entrance", 0xff302c);
+      n = this.entrancePortal = this.makePortal("entrance", 0xff3a1c, 0x3a0410, 0xffb04a);
     n.position.set(colX(START.c), -0.18, rowZ(START.r) - 0.85), this.scene.add(n);
-    this.exitPortal = this.makePortal("exit", 0x258bff);
+    this.exitPortal = this.makePortal("exit", 0x1f7dff, 0x06205e, 0x9fe8ff);
     this.exitPortal.position.set(colX(GOAL.c), -0.15, rowZ(GOAL.r) + 0.85);
     this.scene.add(this.exitPortal);
     this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z - 0.315), new Plane(new Vector3(0, 0, -1), this.exitPortal.position.z + 0.315)];
@@ -458,32 +554,17 @@ export const World = class {
     walls("gatehouse-stones", new RoundedBoxGeometry(1, 1, 1, 1, 0.06), stones, [0xddd5c0, 0xcfc6ae, 0xe6dfcb, 0xc7bea6]);
     walls("gatehouse-moss", new BoxGeometry(1, 1, 1), moss, [0x8cc35c, 0x9bcf68, 0x7fb853]);
   }
-  makePortal(kind, color) {
+  makePortal(kind, color, deep, hot) {
     const portal = new Group();
     portal.name = kind + "-portal";
-    const blocks = new InstancedMesh(new RoundedBoxGeometry(0.4, 0.4, 0.62, 1, 0.05), new MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 1
-    }), 17);
-    const matrix = new Matrix4(),
-      rotation = new Quaternion(),
-      angles = new Euler();
-    const stones = [0xddd5c0, 0xc7bea6, 0xa9ad92, 0x8d9d70].map(c => new Color(c));
-    let index = 0;
-    const block = (x, y, angle, sx = 1, sy = 1) => {
-      rotation.setFromEuler(angles.set(0, 0, angle));
-      matrix.compose(new Vector3(x, y, 0), rotation, new Vector3(sx, sy, 1));
-      blocks.setMatrixAt(index, matrix);
-      blocks.setColorAt(index, stones[index++ % stones.length]);
-    };
-    for (const side of [-1, 1]) for (let row = 0; row < 4; row++) block(side * 1.04, 0.22 + row * 0.4, 0);
-    for (let j = 0; j < 9; j++) {
-      const angle = j / 8 * Math.PI;
-      block(Math.cos(angle) * 1.04, 1.62 + Math.sin(angle) * 1.04, angle - Math.PI / 2);
-    }
-    blocks.name = kind + "-stone-arch";
-    blocks.castShadow = blocks.receiveShadow = true;
-    portal.add(blocks);
+    // gate-entrance and gate-exit (gd2-portals.glb) are built round this opening.
+    const gate = loaded.get("gd2portals").root.getObjectByName("gate-" + kind).clone();
+    gate.name = kind + "-stone-arch";
+    // The crest and windows of the exit shine in the colour of the keep's owner.
+    if (kind === "exit") gate.traverse(mesh => {
+      if (mesh.isMesh && mesh.material.emissive?.getHex()) this.exitGlowMaterial = mesh.material;
+    });
+    portal.add(gate);
     const boundary = [[-0.84, 0.03], [0.84, 0.03]];
     for (let j = 0; j <= 24; j++) {
       const angle = j / 24 * Math.PI;
@@ -500,29 +581,6 @@ export const World = class {
     const time = this.portalTime || (this.portalTime = {
       value: 0
     });
-    if (!this.portalLookup) {
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = 256;
-      const ctx = canvas.getContext("2d"),
-        image = ctx.createImageData(256, 256);
-      for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) {
-        const px = x / 255 * 1.68 - .84,
-          py = (y / 255 * 2.46 + .03 - 1.25) * .8;
-        const radius = Math.hypot(px, py),
-          angle = Math.atan2(py, px),
-          i = (y * 256 + x) * 4;
-        image.data[i] = (angle + Math.log(Math.max(radius, .035)) * 3.4 + 24) / 32 * 255;
-        image.data[i + 1] = (angle + Math.PI) / (2 * Math.PI) * 255;
-        image.data[i + 2] = radius / 2 * 255;
-        image.data[i + 3] = (Math.sin(px * 17 + Math.sin(py * 13)) * Math.sin(py * 23 + Math.sin(px * 11)) * .5 + .5) * 255;
-      }
-      ctx.putImageData(image, 0, 0);
-      this.portalLookup = new Texture(canvas);
-      this.portalLookup.flipY = false;
-      this.portalLookup.generateMipmaps = false;
-      this.portalLookup.minFilter = LinearFilter;
-      this.portalLookup.needsUpdate = true;
-    }
     this.portalMotion = this.portalMotion || matchMedia("(prefers-reduced-motion: reduce)");
     const energy = new ShaderMaterial({
       uniforms: {
@@ -533,8 +591,11 @@ export const World = class {
         portalColor: {
           value: new Color(color)
         },
-        portalLookup: {
-          value: this.portalLookup
+        portalDeep: {
+          value: new Color(deep)
+        },
+        portalHot: {
+          value: new Color(hot)
         }
       },
       side: DoubleSide,
@@ -542,30 +603,29 @@ export const World = class {
       forceSinglePass: true,
       vertexShader: `varying vec2 gatePosition;
         void main() { gatePosition=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `uniform float portalTime; uniform float passageTime; uniform vec3 portalColor; uniform sampler2D portalLookup; varying vec2 gatePosition;
+      fragmentShader: `uniform float portalTime; uniform float passageTime; uniform vec3 portalColor; uniform vec3 portalDeep; uniform vec3 portalHot; varying vec2 gatePosition;
         void main() {
-          vec2 p=vec2(gatePosition.x, (gatePosition.y-1.25)*0.8);
-          vec4 field=texture2D(portalLookup,vec2((gatePosition.x+.84)/1.68,(gatePosition.y-.03)/2.46));
-          float r=field.b*2.0, a=field.g*6.2831853-3.14159265, time=portalTime*0.65;
-          // Logarithmic spiral layers wind into a dark eye, with broken luminous streaks.
-          float twist=field.r*32.0-24.0-time;
-          vec2 flow=vec2(cos(twist),sin(twist))*r;
-          float texture=texture2D(portalLookup,fract(flow*1.15+vec2(time*0.06,-time*0.04)+.5)).a*2.0-1.0;
-          float broad=pow(0.5+0.5*sin(twist*3.0+r*8.0+texture*0.9),3.0);
-          float fine=pow(0.5+0.5*sin(twist*7.0-r*19.0+texture*1.7),12.0);
-          float threads=pow(0.5+0.5*sin(twist*11.0+r*37.0+texture*2.0),18.0);
-          float eye=smoothstep(0.07,0.24,r);
-          float broken=0.55+0.45*sin(a*5.0+r*26.0+time);
+          // Seen from high above, so the middle sits low and height counts for less.
+          vec2 p=vec2(gatePosition.x,(gatePosition.y-1.2)*0.72);
+          float r=length(p), a=atan(p.y,p.x), time=portalTime*0.65;
+          // Broad arms winding inwards. Only low frequencies: thin threads
+          // turn to noise at the few dozen pixels a gate gets on a phone.
+          float wind=a+log(r+0.06)*2.1+time*1.3;
+          float sway=sin(a*2.0-time*0.9+r*5.0);
+          float arms=0.5+0.5*sin(wind*3.0+sway*0.7);
+          float veins=0.5+0.5*sin(wind*5.0-r*7.0-time*0.8+sway);
+          float body=smoothstep(0.1,0.95,arms*0.75+veins*0.35);
+          float crest=smoothstep(0.72,1.0,arms)*smoothstep(0.35,0.9,veins);
           float edge=min(0.84-abs(p.x),gatePosition.y-0.03);
           edge=min(edge,0.84-length(vec2(p.x,max(0.0,gatePosition.y-1.62))));
-          float rim=1.0-smoothstep(0.0,0.075,edge);
-          vec3 light=vec3(0.003,0.004,0.009)+portalColor*eye*
-            (0.025+broad*0.62+fine*broken*0.7+threads*0.28);
-          light+=mix(portalColor,vec3(0.72,0.9,1.0),0.5)*fine*threads*eye*0.65;
-          light+=portalColor*rim*0.3;
+          float rim=1.0-smoothstep(0.0,0.17,edge);
+          float heart=exp(-r*r*26.0)*(0.85+0.15*sin(time*3.0));
+          vec3 light=mix(portalDeep,portalColor,body*(0.35+0.65*smoothstep(0.85,0.15,r)));
+          light+=portalHot*(crest*0.55+heart*1.1);
+          light+=mix(portalColor,portalHot,0.35)*rim*rim*0.9;
           float age=portalTime-passageTime;
-          float ripple=(1.0-smoothstep(0.02,0.1,abs(r-age*2.2)))*max(0.0,1.0-age);
-          light+=portalColor*ripple*1.5;
+          float ripple=(1.0-smoothstep(0.03,0.16,abs(r-age*1.6)))*max(0.0,1.0-age);
+          light+=portalHot*ripple*0.9;
           gl_FragColor=vec4(light,1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -579,40 +639,27 @@ export const World = class {
     const glow = new Mesh(new PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), new ShaderMaterial({
       uniforms: {
         color: {
-          value: new Color(color)
+          value: new Color(color).lerp(new Color(hot), 0.5)
         }
       },
       transparent: true,
       depthWrite: false,
       vertexShader: `varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-      fragmentShader: `uniform vec3 color; varying vec2 vUv; void main(){float a=max(0.0,1.0-length(vUv-.5)*2.0); gl_FragColor=vec4(color,a*a*.16);}`
+      fragmentShader: `uniform vec3 color; varying vec2 vUv; void main(){float a=max(0.0,1.0-length(vUv-.5)*2.0); gl_FragColor=vec4(color,a*a*.26);}`
     }));
     glow.position.set(0, .24, .6);
     glow.name = kind + "-ground-light";
     portal.add(glow);
-    const runeMaterial = new MeshStandardMaterial({
-      color,
-      emissive: color,
-      emissiveIntensity: 0.7,
-      roughness: 0.5
-    });
-    for (let side of [-1, 1]) {
-      const rune = new Mesh(new RoundedBoxGeometry(0.1, 0.55, 0.06, 1, 0.02), runeMaterial);
-      rune.position.set(side * 1.05, 1.2, -0.3);
-      portal.add(rune);
-    }
     return portal;
   }
   setKeepColor(e) {
-    if (this.exitRuneMaterial) {
-      this.exitRuneMaterial.color.set(e);
-      this.exitRuneMaterial.emissive.set(e);
-    }
+    this.exitGlowMaterial?.emissive.set(e).multiplyScalar(0.9);
   }
   lightPortalMaterials(root) {
     root.traverse(mesh => {
       if (!mesh.isMesh) return;
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        shadeUnits(material);
         if (!material.isMeshStandardMaterial && !material.isMeshLambertMaterial || material.userData.portalLight) continue;
         material.userData.portalLight = true;
         const previous = material.onBeforeCompile;
@@ -640,11 +687,11 @@ export const World = class {
   resize() {
     let e = window.innerWidth,
       t = window.innerHeight;
-    if (this.drawFence) this.fenceContext.deleteSync(this.drawFence);
-    this.drawFence = null;
     this.nextRenderAt = 0;
     this.needsRender = true;
-    this.renderer.setSize(e, t, false), this.w = e, this.h = t, this.fit();
+    if (!this.renderThread && !this.workerDrawing) this.renderer.setSize(e, t, false);
+    this.w = e, this.h = t, this.fit();
+    if (this.renderThread) this.renderThread.resize(this);
   }
   fit() {
     let {
@@ -679,11 +726,12 @@ export const World = class {
   makeRenderer(e) {
     let t = new WebGLRenderer({
       canvas: e,
-      antialias: true,
+      antialias: this.pixelRatio() <= 1.5,
       stencil: true,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
       powerPreference: "high-performance"
     });
+    t.debug.checkShaderErrors = false;
     t.localClippingEnabled = true;
     return t.setPixelRatio(this.pixelRatio()), t.outputColorSpace = SRGBColorSpace, t.toneMapping = NeutralToneMapping, t.toneMappingExposure = 1.15, t.shadowMap.enabled = true, t.shadowMap.autoUpdate = true, t.shadowMap.type = 2, this.lostAt = 0, e.addEventListener("webglcontextlost", () => {
       this.lostAt = performance.now();
@@ -700,10 +748,49 @@ export const World = class {
     this.renderer.setRenderTarget(null);
     this.drawActors();
   }
-  drawActors() {
+  updateShadows() {
+    const view = this.actorView;
+    if (this.quality !== "high" && this.quality !== undefined) {
+      this.sun.shadow.autoUpdate = false;
+      this.sun.shadow.needsUpdate = this.shadowDirty || !this.shadowReady || this.shadowView !== view || this.shadowVersion !== view?.towerVersion;
+      this.shadowReady = true;
+      this.shadowView = view;
+      // Creatures cast nothing here, so only a tower change redraws the map.
+      this.shadowVersion = view?.towerVersion;
+      this.shadowDirty = false;
+      return;
+    }
+    let changed = this.shadowDirty || !this.shadowReady || this.shadowView !== view;
+    const pose = [];
+    if (view) {
+      view.root.updateMatrixWorld(true);
+      // Skinned creatures change their silhouette even at a fixed position.
+      if (view.creeps.size) changed = true;
+      for (const tower of view.towers.values()) tower.obj.traverse(mesh => {
+        if (!mesh.castShadow) return;
+        if (mesh.isSkinnedMesh) changed = true;
+        pose.push(mesh.visible, ...mesh.matrixWorld.elements);
+      });
+      for (const shot of view.shots?.values() || []) shot.traverse(mesh => {
+        if (mesh.castShadow) pose.push(mesh.uuid, mesh.visible, ...mesh.matrixWorld.elements);
+      });
+      changed ||= this.shadowVersion !== view.visualVersion;
+    }
+    const previous = this.shadowPose || [];
+    changed ||= pose.length !== previous.length || pose.some((value, index) => value !== previous[index]);
+    this.sun.shadow.autoUpdate = false;
+    this.sun.shadow.needsUpdate = !!changed;
+    this.shadowPose = pose;
+    this.shadowView = view;
+    this.shadowVersion = view?.visualVersion;
+    this.shadowReady = true;
+    this.shadowDirty = false;
+  }
+  drawActors(draw) {
     const view = this.actorView;
     if (!view) {
-      this.renderer.render(this.scene, this.camera);
+      if (draw) draw();
+      else this.renderer.render(this.scene, this.camera);
       return;
     }
     if (this.batchVersion !== view.visualVersion || this.batchView !== view) {
@@ -712,6 +799,10 @@ export const World = class {
         batch.mesh.dispose();
       }
       if (this.batchView !== view) this.actorBatchPool = new Map();
+      const inTower = node => {
+        while (node && node.name !== "tower") node = node.parent;
+        return !!node;
+      };
       const groups = new Map();
       const collect = mesh => {
         if (!mesh.isMesh || mesh.isSkinnedMesh || Array.isArray(mesh.material) || mesh.material.transparent) return;
@@ -730,7 +821,6 @@ export const World = class {
       for (const batch of this.actorBatchPool.values()) batch.sources = [];
       this.towerBatches = [];
       for (const [key, sources] of groups) {
-        if (sources.length < 2) continue;
         let batch = this.actorBatchPool.get(key);
         if (!batch || batch.mesh.instanceMatrix.count < sources.length) {
           if (batch) {
@@ -740,7 +830,8 @@ export const World = class {
           const first = sources[0],
             capacity = Math.max(16, 2 ** Math.ceil(Math.log2(sources.length)));
           const mesh = new InstancedMesh(first.geometry, first.material, capacity);
-          mesh.name = "arena-actors";
+          // Phones keep the shadows of towers only, so the drawing worker tells them apart by name.
+          mesh.name = sources.some(inTower) ? "tower-actors" : "arena-actors";
           mesh.frustumCulled = false;
           mesh.receiveShadow = first.receiveShadow;
           mesh.castShadow = sources.some(source => source.castShadow);
@@ -775,7 +866,8 @@ export const World = class {
       batch.mesh.visible = view.root.visible;
     }
     try {
-      this.renderer.render(this.scene, this.camera);
+      if (draw) draw();
+      else this.renderer.render(this.scene, this.camera);
     } finally {
       for (const batch of this.towerBatches) {
         for (const source of batch.hidden) source.visible = true;
@@ -784,6 +876,21 @@ export const World = class {
     }
   }
   render(prepare) {
+    if (this.renderThread) {
+      if (this.renderThread.busy) return false;
+      if (prepare) prepare();
+      this.updateShadows();
+      const now = this.lastFrame = performance.now();
+      if (this.seaTime) this.seaTime.value = now / 1e3;
+      if (this.portalTime) this.portalTime.value = this.portalMotion.matches ? 0 : now / 1e3;
+      if (this.portalMaterialsDirty) {
+        this.lightPortalMaterials(this.scene);
+        this.portalMaterialsDirty = false;
+      }
+      this.drawActors(() => this.renderThread.render(this));
+      this.needsRender = false;
+      return true;
+    }
     if (this.lostAt) {
       if (performance.now() - this.lostAt > 3e3 && this.rebuilds < 3) {
         this.rebuilds++;
@@ -801,23 +908,13 @@ export const World = class {
     if (navigator.scheduling && navigator.scheduling.isInputPending({
       includeContinuous: true
     })) return false;
-    if (this.drawFence && this.fenceContext !== gl) this.drawFence = null;
-    if (this.drawFence) {
-      if (gl.clientWaitSync(this.drawFence, 0, 0) === gl.TIMEOUT_EXPIRED) return false;
-      gl.deleteSync(this.drawFence);
-      this.drawFence = null;
-    }
     if (prepare) prepare();
+    this.phoneMaterials();
     const now = performance.now();
     this.lastFrame = now;
     this.seaTime && (this.seaTime.value = now / 1e3);
     if (this.portalTime) this.portalTime.value = this.portalMotion.matches ? 0 : now / 1e3;
-    if (this.shadowDirty || !this.shadowReady) {
-      this.renderer.shadowMap.needsUpdate = true;
-      this.staticDirty = true;
-      this.shadowReady = true;
-      this.shadowDirty = false;
-    }
+    this.updateShadows();
     if (!this.portalMaterialsReady || this.portalMaterialsDirty) {
       this.lightPortalMaterials(this.scene);
       this.portalMaterialsReady = true;
@@ -826,9 +923,6 @@ export const World = class {
     this.drawStartedAt = now;
     this.renderCachedScene();
     this.needsRender = false;
-    this.drawFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    this.fenceContext = gl;
-    gl.flush();
     return true;
   }
   pick(e, t) {

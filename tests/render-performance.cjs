@@ -7,7 +7,7 @@ const path = require("node:path");
 // stand-ins for three.js, so these budgets need no GPU.
 const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const worldSource = read("src/render/world.js");
-const batches = worldSource.slice(worldSource.indexOf("  drawActors() {"), worldSource.indexOf("  render(prepare) {"));
+const batches = worldSource.slice(worldSource.indexOf("  drawActors(draw) {"), worldSource.indexOf("  render(prepare) {"));
 assert(batches.includes("actorBatchPool"), "Load the shipped batching method");
 class Instance {
   constructor(geometry, material, capacity) {
@@ -57,6 +57,20 @@ assert.equal(reusable.visible, false, "Batches are visible only during full-scen
 view.visualVersion++;
 world.drawActors();
 assert.equal(world.towerBatches[0].mesh, reusable, "Reuse instance buffers");
+const originalTraverse = view.towers.get("tower").obj.traverse;
+view.towers.get("tower").obj.traverse = visit => visit(first);
+view.visualVersion++;
+world.renderer.render = () => {
+  assert.equal(world.towerBatches.length, 1, "A first tower uses the warmed instanced shader");
+  assert.equal(world.towerBatches[0].mesh.count, 1);
+  assert.equal(world.towerBatches[0].mesh.matrices[0], "first");
+  assert.equal(first.visible, false);
+};
+world.drawActors();
+assert.equal(world.towerBatches[0].mesh, reusable, "A singleton reuses the same GPU buffers");
+assert.equal(first.visible, true);
+view.towers.get("tower").obj.traverse = originalTraverse;
+view.visualVersion++;
 world.renderer.render = () => { throw new Error("draw failed"); };
 assert.throws(() => world.drawActors(), /draw failed/);
 assert(first.visible && second.visible, "Sources restored even if rendering fails");
@@ -83,13 +97,16 @@ game.hud = {
 game.view = {frame:() => visualUpdates++};
 game.frame(.02);
 game.frame(.03);
-assert.equal(ticks, 2, "Simulation continues even when no GPU draw is ready");
+assert.equal(ticks, 0, "Rendering never drives a second simulation loop");
+assert(read("index.jsx").includes("if (match && !match.closedReason) match.tick();"), "The independent 50ms driver remains");
 assert.equal(hudUpdates, 1, "HUD updates are throttled independently");
 assert.equal(visualUpdates, 0, "Do not animate invisible intermediate GPU frames");
 assert.equal(game.visualElapsed, .05, "Accumulate elapsed time for the next actual draw");
+assert(read("index.jsx").includes("game.frame(elapsed)"),
+  "The page must preserve real elapsed time for death and escape presentation");
 
 const arenaSource = read("src/render/arena.js");
-const visualStart = arenaSource.indexOf("  frame(e, t) {");
+const visualStart = arenaSource.indexOf("  frame(e, t, elapsed = e) {");
 const visualEnd = arenaSource.indexOf("  clear() {", visualStart);
 assert(visualStart >= 0 && visualEnd > visualStart);
 vm.runInContext(`globalThis.View = class {${arenaSource.slice(visualStart, visualEnd)}};`, context);
@@ -121,9 +138,26 @@ assert.equal(releases, 0, "Retain the completed pose for its hold interval");
 deathView.frame(.1, {quaternion:{}});
 assert.equal(releases, 1);
 assert.equal(deathView.creeps.size, 0);
+const slowDeath = {...dying, deathFinished:false, deathAge:0, finalPoseAge:0};
+slowDeath.mixer = {update() { slowDeath.deathFinished = true; }};
+deathView.creeps.set(2, slowDeath);
+deathView.frame(.1, {quaternion:{}}, 8);
+assert.equal(deathView.creeps.size, 1, "A slow frame still presents the final death pose");
+deathView.frame(.1, {quaternion:{}}, 8);
+assert.equal(deathView.creeps.size, 0, "Slow drawing cannot stretch completed deaths indefinitely");
+const escaped = {exiting:true, height:1, speedHint:1, mixer:{update(){}},
+  obj:{position:{x:0,y:0,z:8}, rotation:{}}};
+deathView.world = {entrancePortal:{position:{z:-8}}, exitPortal:{position:{z:8}}};
+deathView.creeps.set(3, escaped);
+deathView.release = visual => { assert(visual.exitFinished); };
+deathView.frame(.1, {quaternion:{}}, 8);
+assert(escaped.exitFinished, "Exit travel uses elapsed time, not the capped effects step");
+assert.equal(deathView.creeps.size, 1, "Present the completed exit before releasing its model");
+deathView.frame(.1, {quaternion:{}}, 8);
+assert.equal(deathView.creeps.size, 0);
 
 const cacheStart = worldSource.indexOf("  renderCachedScene() {");
-const cacheEnd = worldSource.indexOf("  drawActors() {", cacheStart);
+const cacheEnd = worldSource.indexOf("  drawActors(draw) {", cacheStart);
 vm.runInContext(`globalThis.CachedWorld = class {${worldSource.slice(cacheStart, cacheEnd)}};`, context);
 const cachedWorld = new context.CachedWorld();
 let actorDraws = 0;
@@ -138,18 +172,50 @@ assert.deepEqual(targets, [null,null], "Always render the complete arena directl
 assert.equal(actorDraws, 2);
 cachedWorld.drawActors = () => { throw new Error("actor failed"); };
 assert.throws(() => cachedWorld.renderCachedScene(), /actor failed/);
-const source = ["index.jsx", ...fs.readdirSync(path.join(__dirname, "../src"), {recursive:true}).filter(f => f.endsWith(".js")).map(f => "src/" + f)]
+const shadowsStart = worldSource.indexOf("  updateShadows() {");
+const shadowsEnd = worldSource.indexOf("  drawActors(draw) {", shadowsStart);
+vm.runInContext(`globalThis.ShadowWorld = class {${worldSource.slice(shadowsStart, shadowsEnd)}};`, context);
+const shadowWorld = new context.ShadowWorld();
+shadowWorld.sun = {shadow:{}};
+const caster = {castShadow:true, visible:true, matrixWorld:{elements:[1,0,0,1]}};
+shadowWorld.actorView = {
+  root:{updateMatrixWorld() {}}, visualVersion:1, creeps:new Map(),
+  towers:new Map([[1,{obj:{traverse:visit => visit(caster)}}]])
+};
+shadowWorld.updateShadows();
+assert(shadowWorld.sun.shadow.needsUpdate, "Draw initial full-quality shadows");
+shadowWorld.updateShadows();
+assert.equal(shadowWorld.sun.shadow.needsUpdate, false, "Reuse identical stationary shadows");
+caster.matrixWorld.elements[3] = 2;
+shadowWorld.updateShadows();
+assert(shadowWorld.sun.shadow.needsUpdate, "Moved tower parts invalidate shadows");
+shadowWorld.actorView.creeps.set(1, {});
+shadowWorld.updateShadows();
+assert(shadowWorld.sun.shadow.needsUpdate, "Creature animation always redraws shadows");
+shadowWorld.actorView.creeps.clear();
+shadowWorld.actorView.visualVersion++;
+shadowWorld.updateShadows();
+assert(shadowWorld.sun.shadow.needsUpdate, "Building removal invalidates shadows");
+const source = ["index.jsx", ...fs.readdirSync(path.join(__dirname, "../src"), {recursive:true}).filter(f => f.endsWith(".js") && !f.startsWith("vendor")).map(f => "src/" + f)]
   .map(read).join("\n");
 const app = worldSource;
-assert(/stencil: true,\s+preserveDrawingBuffer: true/.test(app), "Canvas depth/stencil matches copy target");
+assert(/stencil: true,\s+preserveDrawingBuffer: false/.test(app), "Complete scene draws need no retained drawing-buffer copy");
+assert(/preserveDrawingBuffer: false/.test(
+  require("node:fs").readFileSync("src/render/thread-worker.js","utf8")),
+  "Do not retain redundant worker drawing-buffer copies");
 assert(!source.includes("this.renderScale ="), "Combat load must not soften resolution");
-assert(app.includes("antialias: true"));
-assert(/camera = sun\.shadow\.camera,\s+size = 2048/.test(app));
+assert(app.includes("antialias: this.pixelRatio() <= 1.5"));
+assert(/camera = sun\.shadow\.camera,\s+size = shadowSize/.test(app));
 assert(app.includes("shadowMap.autoUpdate = true, t.shadowMap.type = 2"));
-assert(app.includes("Math.min(window.devicePixelRatio || 1, 2)"));
+assert(app.includes("qualityRatio(this.quality, window.devicePixelRatio)"));
 assert(!source.includes("lowerQuality"), "No automatic graphics downgrade");
-assert(!source.includes("blitFramebuffer"), "No driver-sensitive scenery copy");
+assert(!worldSource.includes("blitFramebuffer"), "No scenery or canvas readback copies");
+assert(read("src/render/shadow-cache.js").includes("gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT"),
+  "Stationary shadows retain both exact packed depth and the depth buffer");
 assert(!source.includes("RE_ForestDiffuse"), "Keep physically based material shading");
 assert(!source.includes("new ForestMaterial"), "Keep original standard materials");
 assert(!source.includes("inputQuietUntil"), "No artificial post-input draw delay");
-console.log("PASS: batching, shadow casting, buffer reuse, failure cleanup, independent timing, complete deaths, direct full-scene rendering, antialiasing, 2048 soft shadows, crisp resolution, and no quality downgrade.");
+assert(!read("src/render/thread-worker.js").includes("readPixels"));
+assert(!read("src/render/thread-worker.js").includes("fenceSync"));
+assert(!worldSource.includes("clientWaitSync"));
+console.log("PASS: batching, buffer reuse, independent simulation, 10Hz HUD, complete deaths, tiered resolution/soft shadows and no GPU waits.");

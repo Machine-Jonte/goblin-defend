@@ -1,0 +1,91 @@
+// What the walking creatures share: a skeleton, limbs, eyes, blades. Heads and
+// shoulders are drawn large because the board is seen almost straight down.
+import { Kit, METAL, GLOSS, GLOW } from "./kit.js";
+
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+const flip = (p, s) => [p[0] * s, p[1], p[2]];
+export { mix, flip };
+
+export function body(b) {
+  const k = new Kit();
+  k.joint("root", null, [0, 0, 0]).joint("hips", "root", b.hips).joint("chest", "hips", b.chest).joint("head", "chest", b.head);
+  k.both((s, side) => {
+    k.joint("arm" + side, "chest", flip(b.arm, s)).joint("fore" + side, "arm" + side, flip(b.fore, s));
+    k.joint("leg" + side, "hips", flip(b.leg, s)).joint("shin" + side, "leg" + side, flip(b.shin, s)).joint("foot" + side, "shin" + side, flip(b.foot, s));
+  });
+  k.b = b;
+  return k;
+}
+// r: hip, knee, ankle. The foot is a wedge with toes when it is bare.
+export function legs(k, color, r, foot, o = {}) {
+  const { leg, shin, foot: ankle } = k.b;
+  k.both((s, side) => {
+    const H = flip(leg, s), K = flip(shin, s), A = flip(ankle, s);
+    k.on("leg" + side).tube(color, [[H[0], H[1] + r[0] * .5, H[2]], mix(H, K, .45), K], [r[0], r[0] * .95, r[1]], { tip: o.tip });
+    k.on("shin" + side).tube(o.shin ?? color, [[K[0], K[1] + r[1] * .3, K[2]], mix(K, A, .4), A], [r[1] * 1.02, r[1] * 1.08, r[2]], { tip: o.tip });
+    if (o.knee != null) k.ball(o.knee, [K[0], K[1] + .01, K[2] + r[1] * .75], [r[1] * .85, r[1] * .95, r[1] * .6], { mat: METAL, detail: 0 });
+    const [w, h, l] = foot, c = o.foot ?? color;
+    k.on("foot" + side).loft(c, [[0, w * .5, l * .5, 0, l * .22], [h * .5, w * .52, l * .5, 0, l * .2], [h, w * .38, l * .28, 0, l * .03], [h * 1.35, r[2] * .95, r[2] * .95, 0, -l * .04]], { n: 8, square: .75, at: [A[0], 0, A[2]], mat: o.footMat });
+    if (o.claws != null) for (const x of [-1, 0, 1]) k.spike(o.claws, [A[0] + x * w * .3, h * .35, A[2] + l * .62], [A[0] + x * w * .4, .005, A[2] + l * .86], h * .26, { n: 4 });
+  });
+}
+// r: shoulder, elbow, wrist, fist.
+export function arms(k, color, r, o = {}) {
+  const { arm, fore, hand } = k.b;
+  k.both((s, side) => {
+    if (o.only && o.only !== side) return;
+    const S = flip(arm, s), E = flip(fore, s), H = flip(hand, s), d = mix(E, H, 1.14);
+    k.on("arm" + side).tube(color, [S, mix(S, E, .4), E], [r[0], r[0] * 1.02, r[1]], { tip: o.tip });
+    k.on("fore" + side).tube(o.fore ?? color, [mix(E, S, .08), mix(E, H, .35), H], [r[1] * 1.02, r[1] * 1.14, r[2]]);
+    if (o.cuff != null) k.tube(o.cuff, [mix(E, H, .3), mix(E, H, .92)], [r[1] * 1.3, r[2] * 1.42], { n: 7, mat: o.cuffMat });
+    if (o.bony) return;
+    k.ball(o.hand ?? color, d, [r[3] * .92, r[3] * 1.05, r[3]], { rough: .1 });
+    k.ball(o.hand ?? color, [d[0] - s * r[3] * .75, d[1] + r[3] * .2, d[2] + r[3] * .55], r[3] * .42, { detail: 0 });
+    if (o.claws != null) for (const z of [-.5, .1, .7]) k.spike(o.claws, [d[0] + s * r[3] * .2, d[1] - r[3] * .7, d[2] + z * r[3]], [d[0] + s * r[3] * .15, d[1] - r[3] * 1.7, d[2] + z * r[3] * 1.3 + r[3] * .3], r[3] * .24, { n: 4 });
+  });
+}
+// A sunken socket, a lit eye that also reads from above, and an angry brow.
+export function eyes(k, color, [x, y, z], r, o = {}) {
+  k.both(s => {
+    k.ball(o.socket ?? 0x1b1420, [s * x, y, z - r * .35], [r * 1.35, r * 1.2, r * .9], { jitter: 0, mat: GLOSS });
+    k.ball(color, [s * x, y + r * .12, z + r * .12], [r * .98, r * (o.squint ?? .78), r * .72], { mat: GLOW, jitter: 0 });
+    if (!o.blank) k.ball(0x1a0d12, [s * (x - r * .12), y + r * .1, z + r * .7], [r * .24, r * .42, r * .24], { detail: 0, jitter: 0 });
+    if (o.brow != null) k.box(o.brow, [s * x * 1.02, y + r * 1.12, z + r * .2], [r * 2.9, r * .72, r * 1.5], { rot: [14, 0, s * (o.angry ?? 20)], jitter: .02 });
+  });
+}
+// A sword standing along +y from its grip, later turned into the hand.
+export function sword(k, at, rot, L, w, o = {}) {
+  const place = { at, rot };
+  k.tube(o.grip ?? 0x4a2c1c, [[0, -.09 * L * 1.6, 0], [0, .05, 0]], w * .3, { n: 5, ...place });
+  k.gem(o.guard ?? 0xc99a3c, add(at, turned([0, -.17 * L, 0], rot)), w * .42, w * .7, { mat: METAL, rot });
+  k.box(o.guard ?? 0xc99a3c, add(at, turned([0, .06, 0], rot)), [w * 2.7, w * .55, w * .75], { mat: METAL, rot });
+  const y = .08;
+  k.plate(o.blade ?? 0xc9d4de, o.shape ? o.shape(L, w, y) : [[-w * .5, y], [w * .5, y], [w * .56, y + L * .72], [0, y + L], [-w * .56, y + L * .72]], .012, { puff: w * .24, mat: METAL, jitter: .02, ...place, ...o.look, centre: [0, y + L * .5] });
+  if (o.rune != null) k.plate(o.rune, [[-w * .13, y + L * .06], [w * .13, y + L * .06], [w * .1, y + L * .74], [0, y + L * .84], [-w * .1, y + L * .74]], w * .62, { mat: GLOW, ...place });
+}
+export const add = (a, b) => a.map((v, i) => v + b[i]);
+export function turned([x, y, z], [rx, ry, rz]) {
+  const R = Math.PI / 180, c = Math.cos, s = Math.sin; rx *= R; ry *= R; rz *= R;
+  [x, y] = [x * c(rz) - y * s(rz), x * s(rz) + y * c(rz)];
+  [y, z] = [y * c(rx) - z * s(rx), y * s(rx) + z * c(rx)];
+  [x, z] = [x * c(ry) + z * s(ry), -x * s(ry) + z * c(ry)];
+  return [x, y, z];
+}
+// Shaft along +y through the grip, so anything on top goes at `head(y)`.
+export function shaft(k, color, at, rot, down, up, r, o = {}) {
+  k.tube(color, [[0, -down, 0], [0, (up - down) / 2, 0], [0, up, 0]], [r * .85, r, r * .9], { n: 6, at, rot, ...o });
+  return p => add(at, turned(p, rot));
+}
+export function bone(k, color, a, b, r, o = {}) {
+  k.tube(color, [a, mix(a, b, .22), mix(a, b, .78), b], [r * 1.5, r * .8, r * .75, r * 1.35], { n: 6, ...o });
+}
+// A bat's wing in the x/y plane, hinged at the origin and opening towards +x.
+export function wing(k, side, at, size, skin, rib, o = {}) {
+  const s = side === "L" ? 1 : -1, rot = [o.tilt ?? -40, s > 0 ? (o.sweep ?? 24) : 180 - (o.sweep ?? 24), s > 0 ? (o.lift ?? 14) : (o.lift ?? 14)];
+  if (s < 0) rot[0] = -rot[0];
+  const P = p => p.map(v => v * size), web = [[0, .03], [.2, .24], [.52, .36], [1, .3], [.86, .06], [.7, .1], [.6, -.14], [.42, -.04], [.28, -.24], [.12, -.1], [0, -.12]].map(P);
+  k.plate(skin, web, .014, { at, rot, tip: o.tip, jitter: .08 });
+  for (const path of [[[0, 0], [.22, .23], [.52, .36], [1.03, .3]], [[.22, .23], [.45, .12], [.6, -.15]], [[.22, .23], [.25, 0], [.28, -.25]], [[.52, .36], [.76, .2], [.87, .05]]])
+    k.tube(rib, path.map(p => [...P(p), 0]), path.map((_, i) => .034 * size * (1 - i * .22)), { n: 4, at, rot });
+  k.spike(o.claw ?? 0xf0e2bf, [...P([.5, .34]), 0], [...P([.54, .52]), 0], .04 * size, { n: 4, at, rot });
+}

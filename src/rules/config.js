@@ -11,7 +11,8 @@ export const GOAL = {
 };
 export const TICK = 1 / 30;
 export const START_LIVES = 20;
-export const START_GOLD = 100;
+export const START_GOLD = 200;
+export const SETUP_GOLD = 50;
 export const START_INCOME = 10;
 export const INCOME_PERIOD = 10;
 const WAVE_BASE_TIME = 20;

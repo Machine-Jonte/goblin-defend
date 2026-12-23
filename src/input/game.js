@@ -1,13 +1,13 @@
 // Pointer and keyboard input for a match, the camera, and the per-frame loop
 // that ticks the Match, updates the HUD and asks the views to draw.
-import { Vector3 } from "three";
+import { Vector3 } from "../vendor/three/three.module.js";
 import { TOWERS } from "../rules/config.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
 import { unitIcon } from "../render/arena.js";
 import { distanceField } from "../rules/path.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
-import { capitalize, interpolateCreeps } from "../net/snapshot.js";
+import { capitalize, interpolateCreeps, interpolateShots } from "../net/snapshot.js";
 const hexColor = r => "#" + r.toString(16).padStart(6, "0");
 export const Game = class {
   constructor({
@@ -20,8 +20,14 @@ export const Game = class {
     this.world = e, this.view = t, this.hud = n, this.thumbs = i, this.sound = s, this.match = null, this.watch = null, this.shown = void 0, this.shownTv = -1, this.shownTowers = null, this.buildType = null, this.ghostCell = null, this.popupTower = null, this.scratch = new Field(0), this.portraits = {}, this.input();
   }
   attach(e) {
+    this.sound?.setArena(null, true);
+    this.audioSequences = new Map();
+    this.audioGeneration = undefined;
     this.closePopup();
     this.visualElapsed = 0;
+    this.pendingCreatureEnds = new Map();
+    this.creatureEnds = new Map();
+    this.endSequences = new Map();
     this.match = e, this.watch = null, this.shown = void 0, this.shownTv = -1, this.view.clear(), this.select(null);
   }
   on(e, t) {
@@ -30,15 +36,45 @@ export const Game = class {
       this.portraits = {};
       for (let i of n.seats) this.portraits[i.seat] = this.thumbs.portraits[i.color];
       this.hud.seats(n, this.portraits), this.hud.maps(n, this.shownSeat()), this.relayout();
-    } else if (e === "field") this.shown = void 0;else if (e === "event") this.fieldEvent(t[0], t[1]);
+    } else if (e === "field") this.shown = void 0;else if (e === "event") this.fieldEvent(...t);
+    else if (e === "snap") {
+      const snapshot = n.snaps.get(t)?.cur;
+      let sequence = this.endSequences?.get(t) || 0;
+      for (const [id, time, event, payload] of snapshot?.ev || []) {
+        if (id > sequence && snapshot.T - time <= 2 && t === this.shownSeat()) this.rememberCreatureEnd(event, payload, time);
+        sequence = Math.max(sequence, id);
+      }
+      this.endSequences?.set(t, sequence);
+    }
+    else if (e === "action" && t.error) {
+      this.hud.hint(capitalize(t.error));
+      this.sound && this.sound.no();
+    }
   }
-  fieldEvent(e, t) {
+  syncAudioView() {
+    const generation = this.match?.gen;
+    if (generation !== this.audioGeneration) {
+      this.audioSequences = new Map();
+      this.audioGeneration = generation;
+      this.sound?.setArena(null, true);
+    }
+    this.sound?.setArena(this.match ? this.shownSeat() : null);
+  }
+  fieldEvent(e, t, seat = this.match.mySeat, sequence, fresh = true, time) {
+    this.syncAudioView();
+    this.audioSequences ||= new Map();
+    const previous = this.audioSequences.get(seat) || 0;
+    const newAudio = sequence === undefined || sequence > previous;
+    if (sequence !== undefined) this.audioSequences.set(seat, Math.max(previous, sequence));
     let n = this.match,
-      i = this.shownSeat() === n.mySeat,
+      i = this.shownSeat() === seat,
       s = (a, o) => this.world.toScreen(new Vector3(colEdge(a), 0.9, rowEdge(o)));
+    if (!i) return;
+    if (fresh && newAudio) this.sound?.playArena(e, e === "fire" ? TOWERS[t.type].kind : t, seat);
+    this.rememberCreatureEnd(e, t, time);
     switch (e) {
       case "fire":
-        i && this.view.fired(t.c, t.r, t.aim), this.sound && this.sound.fire(TOWERS[t.type].kind);
+        i && this.view.fired(t.c, t.r, t.aim);
         if (i && TOWERS[t.type].role) this.view.towerEffect(t);
         break;
       case "hit":
@@ -52,7 +88,6 @@ export const Game = class {
           let a = s(t.x, t.y);
           this.hud.pop(a.x, a.y, "+" + t.bounty);
         }
-        this.sound && this.sound.kill();
         break;
       case "leak":
         {
@@ -60,11 +95,9 @@ export const Game = class {
             let a = s(t.x, 15 - 0.3);
             this.hud.pop(a.x, a.y, "-" + t.lives + " \u2665", "#ff6b5e");
           }
-          this.sound && this.sound.leak();
           break;
         }
       case "income":
-        this.sound && this.sound.coin();
         break;
       case "wave":
         {
@@ -79,17 +112,56 @@ export const Game = class {
         }
       case "incoming":
         {
-          this.sound && this.sound.horn();
           break;
         }
       case "dead":
-        this.hud.banner("You are out", "Tap a player to watch", 3e3), this.select(null);
+        if (seat === n.mySeat) this.hud.banner("You are out", "Tap a player to watch", 3e3), this.select(null);
         break;
+    }
+  }
+  rememberCreatureEnd(event, creep, time = -Infinity) {
+    if (!["kill", "leak"].includes(event) || !Number.isFinite(creep.id)) return;
+    this.pendingCreatureEnds ||= new Map();
+    this.creatureEnds ||= new Map();
+    if (this.creatureEnds.has(creep.id) && time !== -Infinity) return;
+    const end = {id: creep.id, x: creep.x, y: creep.y, T: time,
+      key: unitIcon(creep), hp: 0, dying: event === "kill", exiting: event === "leak"};
+    this.pendingCreatureEnds.set(creep.id, end);
+    this.creatureEnds.set(creep.id, end);
+  }
+  // Draws an arena from its track. Deaths and escapes wait for the drawing
+  // clock too, or a creature would die ahead of where it is seen walking.
+  syncTrack(track, now, elapsed) {
+    const head = track.advance(now), newest = track.entries.at(-1).T;
+    // A new host resumes from up to a second ago; what ended since then has not.
+    for (const [id, end] of this.creatureEnds || []) if (end.T > newest + .001) {
+      this.creatureEnds.delete(id);
+      this.pendingCreatureEnds.delete(id);
+    }
+    const drawn = track.sample(this.creatureEnds);
+    this.syncVisualCreeps(drawn.creeps, elapsed, head);
+    this.view.syncShots(drawn.shots);
+    for (const [id, end] of this.creatureEnds || []) if (head - end.T > 5) this.creatureEnds.delete(id);
+  }
+  syncVisualCreeps(creeps, elapsed, head = Infinity) {
+    const pending = new Map([...this.pendingCreatureEnds || []].filter(([, ending]) => ending.T <= head));
+    const merged = new Map(creeps.map(creep => [creep.id, creep]));
+    for (const [id, ending] of pending) merged.set(id, ending);
+    this.view.syncCreeps([...merged.values()], elapsed);
+    for (const [id, ending] of pending) {
+      const visual = this.view.creeps?.get(id);
+      if (visual) { visual.missing = true; visual.exiting = ending.exiting; }
+      this.pendingCreatureEnds.delete(id);
     }
   }
   hudHandlers() {
     return {
       layout: () => this.relayout(),
+      clearBuild: () => {
+        if (!this.buildType) return false;
+        this.select(null);
+        return true;
+      },
       card: (e, t) => {
         let n = this.match;
         if (e === "build") {
@@ -109,13 +181,17 @@ export const Game = class {
       watch: e => {
         let t = this.match;
         this.watch = e === t.mySeat ? null : e, this.closePopup(), this.select(null);
+        this.syncAudioView();
       },
       upgrade: e => {
-        let t = this.match.field;
-        t.upgrade(e.c, e.r) ? (this.sound && this.sound.build(), this.openPopup(t.towers.get(e.i))) : this.sound && this.sound.no();
+        const error = this.match.upgrade(e.c, e.r);
+        if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
+        else this.sound && this.sound.build();
       },
       sell: e => {
-        this.match.field.sell(e.c, e.r) && this.sound && this.sound.sell(), this.closePopup();
+        const error = this.match.sell(e.c, e.r);
+        if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
+        else this.sound && this.sound.sell(), this.closePopup();
       }
     };
   }
@@ -139,11 +215,19 @@ export const Game = class {
   input() {
     let e = {
         addEventListener: (n, i) => window.addEventListener(n, s => {
-          s.target === this.world.renderer.domElement && i(s);
+          s.target === (this.world.displayCanvas || this.world.renderer.domElement) && i(s);
         })
       },
       t = null;
     e.addEventListener("pointerdown", n => {
+      if (n.pointerType === "mouse" && n.button !== 0) {
+        t = null;
+        if (n.button === 2) {
+          if (this.buildType) this.select(null);
+          this.closePopup();
+        }
+        return;
+      }
       this.touch = n.pointerType !== "mouse", t = {
         x: n.clientX,
         y: n.clientY,
@@ -154,10 +238,14 @@ export const Game = class {
     }), e.addEventListener("pointerout", n => {
       n.pointerType === "mouse" && this.buildType && (this.ghostCell = null, this.view.showGhost(null));
     }), e.addEventListener("pointerup", n => {
+      if (n.pointerType === "mouse" && n.button !== 0) {
+        t = null;
+        return;
+      }
       if (!t) return;
       let i = Math.hypot(n.clientX - t.x, n.clientY - t.y);
       t = null, !(i > 14) && this.tap(this.world.pick(n.clientX, n.clientY), n.pointerType === "mouse");
-    });
+    }), e.addEventListener("contextmenu", n => n.preventDefault());
   }
   mineShown() {
     let e = this.match;
@@ -200,7 +288,12 @@ export const Game = class {
       this.hud.hint(capitalize(o)), this.sound && this.sound.no(), this.hover(e);
       return;
     }
-    i.build(e.c, e.r, this.buildType), this.sound && this.sound.build(), t ? this.hover(e) : (this.ghostCell = null, this.view.showGhost(null), this.hud.hint(this.buildType === "rockRemover" ? `Rock removed. ${5 - i.rockRemovals} of 5 uses left.` : "Built. Tap another tile, or the card again to stop."));
+    const error = n.build(e.c, e.r, this.buildType);
+    if (error) {
+      this.hud.hint(capitalize(error)), this.sound && this.sound.no();
+      return;
+    }
+    this.sound && this.sound.build(), t ? this.hover(e) : (this.ghostCell = null, this.view.showGhost(null), this.hud.hint("Tap another tile, or the card again to stop."));
   }
   shownSeat() {
     let e = this.match;
@@ -233,21 +326,29 @@ export const Game = class {
   visualFrame() {
     let t = this.match;
     if (!t) return;
-    const e = this.visualElapsed || 0;
+    this.syncAudioView();
+    const elapsed = this.visualElapsed || 0;
+    const e = Math.min(.1, elapsed);
     this.visualElapsed = 0;
     let n = this.shownSeat();
+    // The host sends the arena being watched as often as your own.
+    t.watched = n;
     if (n !== this.shown) {
+      if (this.shown !== undefined) { this.pendingCreatureEnds?.clear(); this.creatureEnds?.clear(); }
       this.shown = n, this.view.clear(), this.shownTv = -1, this.shownTowers = null, this.remoteVisualSequence = 0;
       this.view.setObstacles(t.obstacles);
       let a = t.seatOf(n);
       a && (this.view.setColor(a.color), this.world.setKeepColor(a.color)), this.hud.watching(n !== t.mySeat && a ? a.name : null), this.relayout();
     }
-    if (n === t.mySeat && t.field) {
+    if (n === t.mySeat && t.field && t.net.isHost) {
       let a = t.field;
       a.tv !== this.shownTv && (this.shownTv = a.tv, this.view.setObstacles(arenaRockCells(t.obstacles, {
         rm: [...a.removedRocks],
         br: [...a.builtRocks]
-      })), this.view.syncTowers([...a.towers.values()]), this.view.setRoute(a.route()), this.buildType && this.ghostCell && this.hover(this.ghostCell)), this.view.syncCreeps(a.creeps.map(o => ({
+      })), this.view.syncTowers([...a.towers.values()]), this.view.setRoute(a.route()), this.buildType && this.ghostCell && this.hover(this.ghostCell));
+      const track = t.track?.(n);
+      if (track?.entries.length) this.syncTrack(track, t.now(), e);
+      else this.syncVisualCreeps(a.creeps.map(o => ({
         id: o.id,
         x: o.x,
         y: o.y,
@@ -258,52 +359,55 @@ export const Game = class {
     } else if (n !== null) {
       let a = t.snaps.get(n);
       if (a) {
-        if (a.towers !== this.shownTowers) {
+        // Snapshot arrays are replaced by transport; tv owns layout changes.
+        // Your own arena is drawn from the mirror, which also holds what you
+        // just built and the host has not answered yet.
+        const own = n === t.mySeat && t.field?.layout ? t.field : null;
+        // Every update rebuilds the mirror while an action is unanswered. Only a
+        // real difference is drawn again: that redraws all shadows too.
+        if (own && own.layout !== this.ownLayout) { this.ownLayout = own.layout; this.ownKey = own.layoutKey(); }
+        const layout = own ? this.ownKey : a.cur.tv;
+        if (layout !== this.shownTv) {
           this.shownTowers = a.towers;
-          let o = (a.towers || []).map(([c, l, h, u]) => ({
+          this.shownTv = layout;
+          let o = own ? [...own.towers.values()] : (a.towers || []).map(([c, l, h, u]) => ({
             c,
             r: l,
             type: h,
             lvl: u
           }));
           this.view.syncTowers(o), this.scratch.blocked.fill(0);
-          const removed = new Set(a.cur.rm || []);
-          const rocks = arenaRockCells(t.obstacles, a.cur);
+          const rocks = arenaRockCells(t.obstacles, own ? {rm: own.removedRocks, br: own.builtRocks} : a.cur);
           this.view.setObstacles(rocks);
           for (let cell of rocks) this.scratch.blocked[cell] = 1;
           for (let c of o) this.scratch.blocked[c.r * 11 + c.c] = 1;
           this.scratch.dist = distanceField(this.scratch.blocked), this.scratch.pathSteps.clear(), this.view.setRoute(this.scratch.route());
+          if (n === t.mySeat && this.buildType && this.ghostCell) this.hover(this.ghostCell);
         }
-        this.view.syncCreeps(interpolateCreeps(a, t.now()), e);
-        for (const [seq, time, event, type, x, y, lvl, sx, sy] of a.cur.vfx || []) {
+        for (const [seq, time, event, payload] of a.cur.ev || []) {
           if (seq <= this.remoteVisualSequence) continue;
           this.remoteVisualSequence = seq;
-          if (a.cur.T - time > .8) continue;
-          if (event === "fire") {
-            this.view.fired(x, y);
-            this.view.towerEffect({
-              type,
-              c: x,
-              r: y,
-              lvl
-            });
-          } else this.view.impact({
-            type,
-            x,
-            y,
-            sx,
-            sy
-          });
+          // Finish terminal poses for actors already on screen even when a
+          // slow presentation frame has outlived the normal effects window.
+          const terminal = event === "kill" || event === "leak";
+          if (a.cur.T - time > .8 && !(terminal && this.view.creeps?.has(payload.id))) continue;
+          // Own events are dispatched by Match; watched arenas replay them here.
+          if (n !== t.mySeat) this.fieldEvent(event, payload, n, seq, a.cur.T - time <= .8, time);
         }
+        if (a.track?.entries.length) this.syncTrack(a.track, t.now(), e);
+        else {
+          this.syncVisualCreeps(interpolateCreeps(a, t.now()), e);
+          this.view.syncShots(interpolateShots(a, t.now()));
+        }
+      } else {
+        this.view.syncShots([]);
       }
-      this.view.syncShots([]);
     }
-    this.view.frame(e, this.world.camera);
+    this.view.frame(e, this.world.camera, elapsed);
   }
   frame(e) {
     let t = this.match;
     if (!t) return;
-    t.tick();
     this.visualElapsed = (this.visualElapsed || 0) + e;
     let n = this.shownSeat();
     let s = t.field;
@@ -318,6 +422,14 @@ export const Game = class {
     }
     this.popupTower && (!s || !s.towers.has(this.popupTower.i)) && this.closePopup();
     if (this.popupTower) {
+      const tower = s.towers.get(this.popupTower.i);
+      // A new update brings new tower objects; only a changed tower is news.
+      const same = tower.type === this.popupTower.type && tower.lvl === this.popupLevel;
+      this.popupTower = tower;
+      if (!same) {
+        this.popupLevel = tower.lvl;
+        this.openPopup(tower);
+      }
       const next = TOWERS[this.popupTower.type].lv[this.popupTower.lvl + 1];
       const upgrade = this.hud.q("#popup .up");
       if (upgrade && next) upgrade.disabled = s.gold < next.cost;

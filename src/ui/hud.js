@@ -44,7 +44,15 @@ const HUD_CSS = `
 #game-menu { position:relative; z-index:6; width:100%; }
 #game-menu summary { flex-direction:column; gap:0 !important; padding:3px 1px !important; font-size:10px !important; }
 #game-menu summary, #exit-game, #maps-toggle { display:flex; align-items:center; justify-content:center; gap:7px; min-height:44px; width:100%; padding:8px 10px; border:2px solid #c6a363; border-radius:6px; color:#fff1ce; background:linear-gradient(#43504a,#202d28); box-shadow:inset 0 0 0 1px #101c16, inset 0 2px 0 #ffffff20, 0 3px 6px #0006; font:inherit; font-size:12px; font-weight:900; white-space:nowrap; cursor:pointer; touch-action:manipulation; }
-#game-menu .menu-actions { position:absolute; top:calc(100% + 4px); left:0; width:138px; padding:4px; border:1px solid #c6a363; border-radius:6px; background:#202d28; box-shadow:0 4px 10px #0007; }
+#game-menu .menu-actions { position:absolute; top:calc(100% + 4px); left:0; width:220px; max-width:calc(100vw - 24px); max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; padding:4px; border:1px solid #c6a363; border-radius:6px; background:#202d28; box-shadow:0 4px 10px #0007; }
+#sound-settings { margin:8px 0 4px; padding:8px; border:0; border-top:1px solid #c6a363; color:#fff1ce; font-size:13px; line-height:18px; }
+#sound-settings legend { padding:0 4px; font-weight:900; }
+#sound-settings .sound-mute { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; }
+#sound-muted { width:20px; height:20px; margin:0; flex:none; accent-color:var(--gold); }
+#sound-settings .sound-volume-label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+#sound-volume-value { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; }
+#sound-volume { display:block; width:100%; height:44px; margin:0; accent-color:var(--gold); cursor:pointer; touch-action:pan-y; }
+#sound-settings input:focus-visible { outline:2px solid #fff1ce; outline-offset:2px; }
 #game-menu:not([open]) .menu-actions { display:none; }
 #game-menu summary { list-style:none; }
 #game-menu summary::-webkit-details-marker { display:none; }
@@ -230,13 +238,13 @@ const el = (r, e, t) => {
 const clock = r => (r = Math.max(0, Math.floor(r)), `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`);
 const hexColor = r => "#" + r.toString(16).padStart(6, "0");
 export const Hud = class {
-  constructor(e, t) {
+  constructor(e, t, sound) {
     this.thumbs = e, this.h = t;
     let n = el("style");
     n.textContent = HUD_CSS, document.head.appendChild(n);
     let i = this.root = el("div");
     i.id = "hud", i.innerHTML = `
-      <div id="top"><details id="game-menu" class="hx"><summary class="txt">Menu</summary><div class="menu-actions"><button id="maps-toggle" type="button" class="txt" aria-controls="player-maps" aria-expanded="false">Maps</button><button id="stats-toggle" type="button" class="txt" aria-controls="stats-shell" aria-expanded="false">Stats</button><button id="exit-game" type="button" class="txt"><span class="exit-symbol" aria-hidden="true">&larr;</span>Exit Game</button></div></details><div class="seats l"></div><div id="clock"><div class="t txt">0:00</div><div class="w txt"></div></div><div class="seats r"></div></div>
+      <div id="top"><details id="game-menu" class="hx"><summary class="txt">Menu</summary><div class="menu-actions"><button id="maps-toggle" type="button" class="txt" aria-controls="player-maps" aria-expanded="false">Maps</button><button id="stats-toggle" type="button" class="txt" aria-controls="stats-shell" aria-expanded="false">Stats</button><fieldset id="sound-settings"><legend>Sound</legend><label class="sound-mute" for="sound-muted"><input id="sound-muted" type="checkbox">Mute sounds</label><div class="sound-volume-label"><label for="sound-volume">Volume</label><output id="sound-volume-value" for="sound-volume">100%</output></div><input id="sound-volume" type="range" min="0" max="100" step="1" value="100" aria-valuetext="100%"></fieldset><button id="exit-game" type="button" class="txt"><span class="exit-symbol" aria-hidden="true">&larr;</span>Exit Game</button></div></details><div class="seats l"></div><div id="clock"><div class="t txt">0:00</div><div class="w txt"></div></div><div class="seats r"></div></div>
       <button id="stats-web-toggle" type="button" class="hx txt" aria-controls="stats-shell" aria-expanded="true">Hide Stats</button>
       <dialog id="exit-confirm" aria-labelledby="exit-confirm-title"><h2 id="exit-confirm-title" class="txt">Are you sure you want to exit the game?</h2><div class="actions"><button id="exit-confirm-cancel" type="button" autofocus>Cancel</button><button id="exit-confirm-yes" type="button">Exit Game</button></div></dialog>
       <div id="player-maps" aria-label="Live player maps" hidden></div>
@@ -256,7 +264,7 @@ export const Hud = class {
           <button type="button" class="tab txt" data-group="Splash" aria-pressed="false">Splash</button>
           <button type="button" class="tab txt" data-group="Control" aria-pressed="false">Control</button>
           <button type="button" class="tab txt" data-group="Support" aria-pressed="false">Support</button>
-          <button type="button" class="tab txt" data-group="Economy" aria-pressed="false">Economy</button>
+          <button type="button" class="tab txt" data-group="Rocks" aria-pressed="false">Rocks</button>
         </div>
         <div class="cards"></div>
       </div><div class="hint txt"></div></div>`, document.body.appendChild(i), this.q = a => i.querySelector(a), this.tab = "build", this.sel = null;
@@ -288,6 +296,24 @@ export const Hud = class {
     };
     const gameMenu = this.q("#game-menu"),
       exitDialog = this.q("#exit-confirm");
+    const mute = this.q("#sound-muted"),
+      volume = this.q("#sound-volume"),
+      volumeValue = this.q("#sound-volume-value");
+    const refreshSound = () => {
+      mute.checked = sound.muted;
+      volume.value = String(sound.volume);
+      volumeValue.value = `${sound.volume}%`;
+      volume.setAttribute("aria-valuetext", `${sound.volume}%`);
+    };
+    refreshSound();
+    mute.onchange = () => {
+      sound.setMuted(mute.checked);
+      refreshSound();
+    };
+    volume.oninput = () => {
+      sound.setVolume(Number(volume.value));
+      refreshSound();
+    };
     this.q("#exit-game").onclick = () => {
       gameMenu.open = false;
       if (!exitDialog.open) exitDialog.showModal();
@@ -314,12 +340,14 @@ export const Hud = class {
     this.q("#stats-shell").onclick = event => {
       if (event.target === this.q("#stats-shell")) this.showStats(false);
     };
-    this.root.addEventListener("keydown", event => {
-      if (event.key === "Escape") {
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape" && this.root.style.display !== "none") {
         if (exitDialog.open) return;
         if (gameMenu.open) {
           gameMenu.open = false;
           gameMenu.querySelector("summary").focus();
+        } else if (this.h.clearBuild()) {
+          event.preventDefault();
         } else if (!this.q("#player-maps").hidden) this.showMaps(false);else this.showStats(false);
       }
     });
@@ -499,7 +527,7 @@ export const Hud = class {
     e.innerHTML = "", this.cards = new Map();
     e.scrollLeft = 0;
     let t = this.tab === "build" ? TOWER_KEYS.filter(key => TOWERS[key].category === this.towerGroup) : UNIT_KEYS;
-    if (this.tab === "build" && this.towerGroup === "Economy") t = [...t, "rock", "rockRemover"];
+    if (this.tab === "build" && this.towerGroup === "Rocks") t = ["rock", "rockRemover"];
     for (let n of t) {
       let i = el("button", "card txt" + (this.tab === "send" ? " send" : ""));
       i.type = "button";
@@ -511,7 +539,7 @@ export const Hud = class {
         i.innerHTML = `${n === "rockRemover" ? '<div class="uses">5 of 5 left</div><div class="remover-icon" aria-hidden="true">&#9935;</div>' : n === "rock" ? '<div class="remover-icon" aria-hidden="true">&#129704;</div>' : `<img src="${this.thumbs.towers[n]}">`}<div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.lv[0].cost}</div>`;
       } else {
         let s = UNITS[n];
-        i.title = `${s.name}: ${s.cost} gold, +${s.inc} income. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.inc < s.cost / 10 ? " Exceptional power; reduced income return." : ""}`;
+        i.title = `${s.name}: ${s.cost} gold, +${s.inc} income. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.description ? " " + s.description : ""}${s.inc < s.cost / 10 ? " Exceptional power; reduced income return." : ""}`;
         i.setAttribute("aria-label", i.title);
         i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div><div class="inc">+${s.inc}</div>${s.n > 1 ? `<div class="n">\xD7${s.n}</div>` : ""}`;
       }
