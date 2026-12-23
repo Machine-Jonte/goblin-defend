@@ -4,9 +4,10 @@ import { escapeHtml } from "./hud.js";
 import { obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
 import { BOT_LEVEL_NAMES, botLevel } from "../rules/bot.js";
 import { homepageDemo } from "./demo.js";
+import { SOUND_CSS, soundSettings, bindSoundSettings } from "./sound-settings.js";
 import { MenuScene } from "../render/camp-thread.js";
 import { world } from "../../index.jsx";
-const MENU_CSS = `
+const MENU_CSS = `${SOUND_CSS}
 #menu { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding: calc(env(safe-area-inset-top,0px) + 16px) 14px calc(env(safe-area-inset-bottom,0px) + 16px);
   background: radial-gradient(ellipse at 50% 30%, #2d6a2088, #0f2a0bdd); font-family: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; color:#fff; z-index:5; }
 #menu.on { display:flex; }
@@ -61,6 +62,16 @@ const MENU_CSS = `
   #menu .games { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #menu .games-note { grid-column:1 / -1; }
 }
+#menu-sound { position:absolute; z-index:2; top:calc(env(safe-area-inset-top,0px) + 14px); right:max(14px,calc(var(--appfold-menu-inset-right,0px) + 8px)); }
+#menu-sound summary { display:grid; place-items:center; width:44px; height:44px; box-sizing:border-box; margin-left:auto; list-style:none; cursor:pointer; border:2px solid #c6a363; border-radius:6px; background:linear-gradient(#43504a,#202d28); box-shadow:inset 0 0 0 1px #101c16,0 3px 0 #0007; }
+#menu-sound summary::-webkit-details-marker { display:none; }
+#menu-sound summary:focus-visible { outline:3px solid #fff1ce; outline-offset:3px; }
+#menu-sound svg { width:26px; height:26px; fill:#f0ce82; stroke:#f0ce82; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#menu-sound svg .on, #menu-sound svg .off { fill:none; }
+#menu-sound:not(:has(.sound-mute input:checked)) .off, #menu-sound:has(.sound-mute input:checked) .on { display:none; }
+#menu-sound .sound-settings { position:absolute; top:48px; right:0; width:220px; box-sizing:border-box; margin:0; border:1px solid #c6a363; border-radius:6px; background:#202d28; box-shadow:0 4px 10px #0007; }
+#menu-sound legend { float:left; width:100%; box-sizing:border-box; }
+#menu-sound legend + * { clear:both; }
 #menu .place { flex:none; width:20px; font-size:20px; text-align:center; color:#ffd04d; }
 #menu { background:#101913; }
 #menu.over-battle { background:none; transition:background .6s; }
@@ -132,6 +143,7 @@ export const Menu = class {
   constructor({
     thumbs: e,
     sdk: t,
+    sound,
     handlers: n
   }) {
     this.thumbs = e, this.sdk = t, this.h = n;
@@ -144,6 +156,13 @@ export const Menu = class {
     this.scenery.innerHTML = `<div class="scene-sky"></div><div class="scene-paint"><div class="firelight"></div>${Array.from({
       length: 6
     }, (_, i) => `<i class="ember" style="--delay:-${i * .53}s;--drift:${(i - 3) * 9}px"></i>`).join("")}</div><div class="scene-3d"></div><div class="scene-shade"></div>`;
+    // Before the scenery, so it stays, open or not, from one menu to the next.
+    this.el.insertAdjacentHTML("beforeend", `<details id="menu-sound"><summary aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="on" d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></summary>${soundSettings("menu-sound")}</details>`);
+    const soundMenu = this.el.lastChild;
+    bindSoundSettings(soundMenu, sound);
+    addEventListener("pointerdown", e => {
+      if (!soundMenu.contains(e.target)) soundMenu.open = false;
+    });
     this.el.append(this.scenery);
     this.scene = new MenuScene(this.scenery.querySelector(".scene-3d"), {
       drawn: () => this.sceneReady(),

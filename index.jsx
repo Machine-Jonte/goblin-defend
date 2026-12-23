@@ -89,6 +89,7 @@ async function boot() {
   }), hud = new Hud(e, game.hudHandlers(), sound), game.hud = hud, hud.show(false), menu = new Menu({
     thumbs: e,
     sdk: sdk,
+    sound,
     handlers: {
       create: createRoom,
       join: joinRoom,
@@ -122,6 +123,7 @@ function startMatch(r, coverage = obstacleCoverageDefault) {
           forgetGame(r.id);
           r.leave();
           match = null;
+          soundPhase();
           game.attach(null);
           hud.show(false);
           menu.title();
@@ -145,6 +147,7 @@ let heardMatch = null;
 let heardPhase = null;
 function soundPhase() {
   const phase = match && match.closedReason === null ? match.phase : null;
+  sound.setMusic(phase === "count" || phase === "play" ? "match" : "menu");
   const before = heardMatch === match ? heardPhase : null;
   heardMatch = match, heardPhase = phase;
   // Joining halfway is not the start of anything.
@@ -219,7 +222,7 @@ export function leaveMatch(keepReconnect = false) {
     forgetGame(match.net.id);
     match.wire({t: "Q"}, "host");
   }
-  match && match.net.leave(), match = null, game.attach(null), hud.show(false), menu.title();
+  match && match.net.leave(), match = null, soundPhase(), game.attach(null), hud.show(false), menu.title();
 }
 let lastFrame = performance.now();
 let renderedMenuVersion = -1;

@@ -1,10 +1,12 @@
 // Builds the game's audio from recipe.mjs:
 //
-//   node sounds/build.mjs <folder for the downloaded packs>
+//   node sounds/build.mjs <folder for the downloaded packs> [music]
 //
 // writes assets/gd-sfx.mp3 (every take, one after the other, behind a marker
-// click), assets/gd-music.mp3 (the loop, with a little of itself on both
-// sides) and src/sound-clips.js (where each take is). Needs ffmpeg and unzip.
+// click) and src/sound-clips.js (where each take is), then the music:
+// assets/gd-music-menu.mp3 and assets/gd-music-match.mp3 (each loop, with a
+// little of itself on both sides) and src/music-tracks.js (where they loop).
+// With "music" it builds only the music. Needs ffmpeg and unzip.
 //
 // Every take comes out equally loud (LOUDNESS, over its loudest 100 ms, with
 // the ear's weighting of ITU-R BS.1770), so how loud a sound is in the game is
@@ -20,7 +22,7 @@ const SITE = "https://opengameart.org/sites/default/files/";
 const LOUDNESS = -16, PEAK = 0.84, GAP = 0.06, LEAD = 0.1, MUSIC_WRAP = 0.25, MUSIC_LOUDNESS = -17;
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cache = process.argv[2];
-if (!cache) throw new Error("usage: node sounds/build.mjs <folder for the downloaded packs>");
+if (!cache) throw new Error("usage: node sounds/build.mjs <folder for the downloaded packs> [music]");
 
 const db = x => 10 ** (x / 20);
 const ffmpeg = (args, input) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { input, maxBuffer: 1 << 30 });
@@ -132,42 +134,55 @@ function take(layers) {
 const wav = (x, channels) => ["-f", "f32le", "-ar", String(RATE), "-ac", String(channels), "-i", "-"];
 const bytesOf = x => Buffer.from(x.buffer, x.byteOffset, x.byteLength);
 
-const clips = {}, pieces = [];
-let time = LEAD;
-for (const [cue, takes] of Object.entries(cues)) {
-  clips[cue] = takes.map(layers => {
-    const x = take(layers), length = x.length / RATE;
-    const place = [Number(time.toFixed(4)), Number(length.toFixed(4))];
-    pieces.push([Math.round(time * RATE), x]);
-    console.log(cue.padEnd(18), length.toFixed(2) + "s", loudness(x).toFixed(1) + " LUFS", "peak " + peakOf(x).toFixed(2));
-    time += length + GAP;
-    return place;
-  });
-}
-const sprite = new Float32Array(Math.ceil((time + 0.1) * RATE));
-// Decoders disagree on how much silence an MP3 starts with; the game finds
-// this click and counts from there.
-sprite.fill(0.9, 0, 20);
-for (const [at, x] of pieces) sprite.set(x, at);
-ffmpeg([...wav(sprite, 1), "-c:a", "libmp3lame", "-b:a", "80k", "-map_metadata", "-1", join(root, "assets/gd-sfx.mp3")], bytesOf(sprite));
+const report = name => console.log(name, Math.round(statSync(join(root, "assets", name)).size / 1024) + " KB");
 
-// The loop starts and ends with a bit of its own other end, so the seam falls
-// where the encoder left the samples alone.
-const file = fetched(music), left = decode(file, 2), wrap = Math.round(MUSIC_WRAP * RATE) * 2;
-const report = execFileSync("sh", ["-c", 'ffmpeg -nostats -i "$0" -af ebur128 -f null - 2>&1 | grep " I:" | tail -1', file]).toString();
-const gain = db(MUSIC_LOUDNESS - Number(report.match(/-?[\d.]+/)[0]));
-const loop = new Float32Array(left.length + 2 * wrap);
-loop.set(left.subarray(left.length - wrap), 0);
-loop.set(left, wrap);
-loop.set(left.subarray(0, wrap), wrap + left.length);
-for (let i = 0; i < loop.length; i++) loop[i] *= gain;
-ffmpeg([...wav(loop, 2), "-c:a", "libmp3lame", "-b:a", "112k", "-map_metadata", "-1", join(root, "assets/gd-music.mp3")], bytesOf(loop));
+if (process.argv[3] !== "music") effects();
 
-writeFileSync(join(root, "src/sound-clips.js"), `// Written by sounds/build.mjs. Seconds from the marker click in gd-sfx.mp3 to
+function effects() {
+  const clips = {}, pieces = [];
+  let time = LEAD;
+  for (const [cue, takes] of Object.entries(cues)) {
+    clips[cue] = takes.map(layers => {
+      const x = take(layers), length = x.length / RATE;
+      const place = [Number(time.toFixed(4)), Number(length.toFixed(4))];
+      pieces.push([Math.round(time * RATE), x]);
+      console.log(cue.padEnd(18), length.toFixed(2) + "s", loudness(x).toFixed(1) + " LUFS", "peak " + peakOf(x).toFixed(2));
+      time += length + GAP;
+      return place;
+    });
+  }
+  const sprite = new Float32Array(Math.ceil((time + 0.1) * RATE));
+  // Decoders disagree on how much silence an MP3 starts with; the game finds
+  // this click and counts from there.
+  sprite.fill(0.9, 0, 20);
+  for (const [at, x] of pieces) sprite.set(x, at);
+  ffmpeg([...wav(sprite, 1), "-c:a", "libmp3lame", "-b:a", "80k", "-map_metadata", "-1", join(root, "assets/gd-sfx.mp3")], bytesOf(sprite));
+
+  writeFileSync(join(root, "src/sound-clips.js"), `// Written by sounds/build.mjs. Seconds from the marker click in gd-sfx.mp3 to
 // each take, and how long it lasts.
 export const CLIPS = ${JSON.stringify(clips, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, "[$1, $2]")};
-
-// Where gd-music.mp3 loops, in seconds.
-export const MUSIC_LOOP = [${MUSIC_WRAP}, ${(MUSIC_WRAP + left.length / 2 / RATE).toFixed(5)}];
 `);
-for (const name of ["gd-sfx.mp3", "gd-music.mp3"]) console.log(name, Math.round(statSync(join(root, "assets", name)).size / 1024) + " KB");
+  report("gd-sfx.mp3");
+}
+
+// A loop starts and ends with a bit of its own other end, so the seam falls
+// where the encoder left the samples alone.
+function musicLoop(name, source) {
+  const file = fetched(source), left = decode(file, 2), wrap = Math.round(MUSIC_WRAP * RATE) * 2;
+  const measured = execFileSync("sh", ["-c", 'ffmpeg -nostats -i "$0" -af ebur128 -f null - 2>&1 | grep " I:" | tail -1', file]).toString();
+  const gain = db(MUSIC_LOUDNESS - Number(measured.match(/-?[\d.]+/)[0]));
+  const loop = new Float32Array(left.length + 2 * wrap);
+  loop.set(left.subarray(left.length - wrap), 0);
+  loop.set(left, wrap);
+  loop.set(left.subarray(0, wrap), wrap + left.length);
+  for (let i = 0; i < loop.length; i++) loop[i] *= gain;
+  const out = `gd-music-${name}.mp3`;
+  ffmpeg([...wav(loop, 2), "-c:a", "libmp3lame", "-b:a", "112k", "-map_metadata", "-1", join(root, "assets", out)], bytesOf(loop));
+  report(out);
+  return { file: out, loop: [MUSIC_WRAP, Number((MUSIC_WRAP + left.length / 2 / RATE).toFixed(5))] };
+}
+const tracks = Object.entries(music).map(([name, source]) => `  ${name}: ${JSON.stringify(musicLoop(name, source))},\n`);
+writeFileSync(join(root, "src/music-tracks.js"), `// Written by sounds/build.mjs. The music, and where each track loops, in seconds.
+export const MUSIC = {
+${tracks.join("")}};
+`);

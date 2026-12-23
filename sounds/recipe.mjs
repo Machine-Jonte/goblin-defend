@@ -16,7 +16,12 @@ export const packs = {
   water: "water-splash-slime-sfx.zip",
 };
 
-export const music = "Loop_The_Old_Tower_Inn.wav";
+// The two music loops. To swap one, name another seamless loop here, add it to
+// LICENSES.md and run: node sounds/build.mjs <folder> music
+export const music = {
+  menu: "Loop_The_Bards_Tale.wav",
+  match: "Loop_The_Old_Tower_Inn.wav",
+};
 
 export const cues = {
   // Towers firing

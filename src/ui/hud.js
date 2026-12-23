@@ -5,6 +5,7 @@ import { playerPortrait } from "../render/portraits.js";
 import { arenaRockCells, buildSpec, towerLevelLabel } from "../rules/catalog.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
+import { soundSettings, bindSoundSettings } from "./sound-settings.js";
 const HUD_CSS = `
 :root { --gold:#ffd04d; --gold2:#c98a12; --ink:#2b1a0c; --panel:#3b2716; --panel2:#24170c; }
 #hud { position:fixed; inset:0; pointer-events:none; font-family: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; color:#fff; user-select:none; -webkit-user-select:none; }
@@ -47,14 +48,6 @@ const HUD_CSS = `
 #game-menu summary { flex-direction:column; gap:0 !important; padding:3px 1px !important; font-size:10px !important; }
 #game-menu summary, #exit-game, #maps-toggle { display:flex; align-items:center; justify-content:center; gap:7px; min-height:44px; width:100%; padding:8px 10px; border:2px solid #c6a363; border-radius:6px; color:#fff1ce; background:linear-gradient(#43504a,#202d28); box-shadow:inset 0 0 0 1px #101c16, inset 0 2px 0 #ffffff20, 0 3px 6px #0006; font:inherit; font-size:12px; font-weight:900; white-space:nowrap; cursor:pointer; touch-action:manipulation; }
 #game-menu .menu-actions { position:absolute; top:calc(100% + 4px); left:0; width:220px; max-width:calc(100vw - 24px); max-height:calc(100dvh - 100px); overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; padding:4px; border:1px solid #c6a363; border-radius:6px; background:#202d28; box-shadow:0 4px 10px #0007; }
-#sound-settings { margin:8px 0 4px; padding:8px; border:0; border-top:1px solid #c6a363; color:#fff1ce; font-size:13px; line-height:18px; }
-#sound-settings legend { padding:0 4px; font-weight:900; }
-#sound-settings .sound-mute { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; }
-#sound-muted { width:20px; height:20px; margin:0; flex:none; accent-color:var(--gold); }
-#sound-settings .sound-volume-label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-#sound-settings output { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; }
-#sound-settings .sound-level { display:block; width:100%; height:44px; margin:0; accent-color:var(--gold); cursor:pointer; touch-action:pan-y; }
-#sound-settings input:focus-visible { outline:2px solid #fff1ce; outline-offset:2px; }
 #game-menu:not([open]) .menu-actions { display:none; }
 /* The match goes on behind its menu: dimmed, never blurred, and still open to taps. */
 #game-menu[open]::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(ellipse 90% 70% at 60% 45%,#07140d59,#07140da6); }
@@ -221,7 +214,7 @@ export const Hud = class {
     n.textContent = HUD_CSS, document.head.appendChild(n);
     let i = this.root = el("div");
     i.id = "hud", i.innerHTML = `
-      <div id="top"><details id="game-menu" class="hx"><summary class="txt">Menu</summary><div class="menu-actions"><button id="maps-toggle" type="button" class="txt" aria-controls="player-maps" aria-expanded="false">Maps</button><fieldset id="sound-settings"><legend>Sound</legend><label class="sound-mute" for="sound-muted"><input id="sound-muted" type="checkbox">Mute sounds</label><div class="sound-volume-label"><label for="sound-volume">Volume</label><output id="sound-volume-value" for="sound-volume"></output></div><input id="sound-volume" class="sound-level" type="range" min="0" max="100" step="1"><div class="sound-volume-label"><label for="sound-effects">Effects</label><output id="sound-effects-value" for="sound-effects"></output></div><input id="sound-effects" class="sound-level" type="range" min="0" max="100" step="1"><div class="sound-volume-label"><label for="sound-music">Music</label><output id="sound-music-value" for="sound-music"></output></div><input id="sound-music" class="sound-level" type="range" min="0" max="100" step="1"></fieldset><button id="exit-game" type="button" class="txt"><span class="exit-symbol" aria-hidden="true">&larr;</span>Exit Game</button></div></details><div class="seats l"></div><div id="clock"><div class="t txt">0:00</div><div class="w txt"></div></div><div class="seats r"></div></div>
+      <div id="top"><details id="game-menu" class="hx"><summary class="txt">Menu</summary><div class="menu-actions"><button id="maps-toggle" type="button" class="txt" aria-controls="player-maps" aria-expanded="false">Maps</button>${soundSettings("sound")}<button id="exit-game" type="button" class="txt"><span class="exit-symbol" aria-hidden="true">&larr;</span>Exit Game</button></div></details><div class="seats l"></div><div id="clock"><div class="t txt">0:00</div><div class="w txt"></div></div><div class="seats r"></div></div>
       <dialog id="exit-confirm" aria-labelledby="exit-confirm-title"><h2 id="exit-confirm-title" class="txt">Are you sure you want to exit the game?</h2><div class="actions"><button id="exit-confirm-cancel" type="button" autofocus>Cancel</button><button id="exit-confirm-yes" type="button">Exit Game</button></div></dialog>
       <div id="player-maps" aria-label="Live player maps" hidden></div>
       <div id="feed"></div>
@@ -266,25 +259,7 @@ export const Hud = class {
     };
     const gameMenu = this.q("#game-menu"),
       exitDialog = this.q("#exit-confirm");
-    const mute = this.q("#sound-muted"),
-      levels = ["volume", "effects", "music"].map(part => [part, this.q(`#sound-${part}`), this.q(`#sound-${part}-value`)]);
-    const refreshSound = () => {
-      mute.checked = sound.muted;
-      for (const [part, input, output] of levels) {
-        input.value = String(sound[part]);
-        output.value = `${sound[part]}%`;
-        input.setAttribute("aria-valuetext", `${sound[part]}%`);
-      }
-    };
-    refreshSound();
-    mute.onchange = () => {
-      sound.setMuted(mute.checked);
-      refreshSound();
-    };
-    for (const [part, input] of levels) input.oninput = () => {
-      sound.setLevel(part, Number(input.value));
-      refreshSound();
-    };
+    bindSoundSettings(gameMenu, sound);
     this.q("#exit-game").onclick = () => {
       gameMenu.open = false;
       if (!exitDialog.open) exitDialog.showModal();
