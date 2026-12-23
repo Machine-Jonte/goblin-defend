@@ -54,6 +54,8 @@ const HUD_CSS = `
 #sound-settings .sound-level { display:block; width:100%; height:44px; margin:0; accent-color:var(--gold); cursor:pointer; touch-action:pan-y; }
 #sound-settings input:focus-visible { outline:2px solid #fff1ce; outline-offset:2px; }
 #game-menu:not([open]) .menu-actions { display:none; }
+/* The match goes on behind its menu: dimmed, never blurred, and still open to taps. */
+#game-menu[open]::before { content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(ellipse 90% 70% at 60% 45%,#07140d59,#07140da6); }
 #game-menu summary { list-style:none; }
 #game-menu summary::-webkit-details-marker { display:none; }
 #game-menu summary::before { content:"\\2630"; font-size:18px; color:#f0ce82; }
@@ -62,7 +64,7 @@ const HUD_CSS = `
 #game-menu summary:hover { background:linear-gradient(#586653,#2b3d30); }
 #game-menu summary:focus-visible { outline:3px solid #fff1ce; outline-offset:3px; }
 #exit-confirm { width:calc(100% - 32px); max-width:360px; max-height:calc(100dvh - 32px); overflow:auto; padding:20px; border:2px solid #c6a363; border-radius:8px; background:linear-gradient(#43504a,#202d28); color:#fff1ce; box-shadow:inset 0 0 0 1px #101c16, 0 8px 30px #0009; font:inherit; pointer-events:auto; }
-#exit-confirm::backdrop { background:#07140dbb; }
+#exit-confirm::backdrop { background:radial-gradient(ellipse at 50% 45%,#07140d40,#07140dc0); -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px); }
 #exit-confirm h2 { margin:0 0 20px; font-size:20px; line-height:1.4; }
 #exit-confirm .actions { display:flex; gap:10px; }
 #exit-confirm button { flex:1; min-width:0; min-height:44px; padding:8px; border:2px solid #c6a363; border-radius:6px; background:#293b30; color:#fff1ce; font:inherit; font-weight:900; cursor:pointer; touch-action:manipulation; }

@@ -6,6 +6,7 @@ import {DirtyRegions} from "./dirty-regions.js";
 import {SceneryCache} from "./scenery-cache.js";
 import {shadowSize} from "./quality.js";
 import {shareViewLookup} from "./physical-shader.js";
+import {campMessage} from "./camp-worker.js";
 
 let renderer, scene, camera = new PerspectiveCamera(), size, quality;
 const objects = new Map(), ids = new Map();
@@ -133,6 +134,7 @@ function prune() {
 }
 self.onmessage = event => {
   const data = event.data;
+  if (data.camp) return void campMessage(data);
   try {
     if (data.canvas) {
       quality = data.quality || "high";

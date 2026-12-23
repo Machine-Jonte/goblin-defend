@@ -4,6 +4,7 @@ import { escapeHtml } from "./hud.js";
 import { obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
 import { BOT_LEVEL_NAMES, botLevel } from "../rules/bot.js";
 import { homepageDemo } from "./demo.js";
+import { MenuScene } from "../render/camp-thread.js";
 import { world } from "../../index.jsx";
 const MENU_CSS = `
 #menu { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding: calc(env(safe-area-inset-top,0px) + 16px) 14px calc(env(safe-area-inset-bottom,0px) + 16px);
@@ -73,8 +74,19 @@ const MENU_CSS = `
 }
 #menu .place { flex:none; width:20px; font-size:20px; text-align:center; color:#ffd04d; }
 #menu, #menu.demo-home { background:#101913; }
+#menu.over-battle { background:none; transition:background .6s; }
+#menu.over-battle .scene-sky { opacity:.55; }
 #menu > .menu-scenery { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
 #menu .scene-paint { position:absolute; background-size:100% 100%; }
+/* The camp's colours, blurred: what shows in the second before it is drawn. */
+#menu .scene-sky { position:absolute; inset:0; background:radial-gradient(ellipse 60% 22% at 50% 42%,#e8803a,#8a4a3a66 55%,transparent),linear-gradient(#1b2a5e,#4a4470 22%,#5a3f3a 45%,#24332e 70%,#1a2a2a); }
+#menu[data-hour="dawn"] .scene-sky { background:linear-gradient(#e0b48a,#a89a62 25%,#6a7238 50%,#4a5424); }
+#menu[data-hour="ash"] .scene-sky { background:radial-gradient(ellipse 60% 25% at 55% 25%,#d8602a,transparent),linear-gradient(#5a2a34,#6a3a2a 35%,#3a2614 70%,#241a10); }
+#menu[data-hour="cold"] .scene-sky { background:linear-gradient(#1c3a4c,#24484e 40%,#1c4236); }
+#menu .menu-3d { position:absolute; inset:0; width:100%; height:100%; opacity:0; transition:opacity .7s; }
+#menu .menu-3d.on { opacity:1; }
+#menu .scene-paint { display:none; }
+#menu.painted .scene-paint { display:block; }
 #menu .scene-shade { position:absolute; inset:0; background:linear-gradient(90deg,#080d0bd9,transparent 70%),linear-gradient(0deg,#080d0b99,transparent 45%); }
 #menu .firelight { position:absolute; width:18%; height:28%; left:59%; top:37%; border-radius:50%; background:radial-gradient(ellipse,#ffb13270,#ff6b1625 45%,transparent 70%); mix-blend-mode:screen; animation:forge-breathe 2.7s ease-in-out infinite alternate; }
 #menu.camp-scene .firelight { left:63%; top:57%; }
@@ -86,6 +98,8 @@ const MENU_CSS = `
 @keyframes forge-breathe { from { opacity:.45; transform:scale(.9); } to { opacity:.9; transform:scale(1.06); } }
 @keyframes ember-rise { 0% { opacity:0; transform:translate(0,0); } 15% { opacity:.9; } 100% { opacity:0; transform:translate(var(--drift),-80px); } }
 @keyframes gear-turn { to { transform:rotate(360deg); } }
+#menu:not(.painted) .scene-shade { background:linear-gradient(0deg,#080d0bb0,transparent 40%); }
+@media (min-width:768px) { #menu:not(.painted) .scene-shade { background:linear-gradient(90deg,#080d0bb0,transparent 48%); } }
 #menu .box, #menu.demo-home .box { box-sizing:border-box; border-radius:6px; border:8px solid #493522; background:repeating-linear-gradient(0deg,#221d16f5 0px,#221d16f5 35px,#2e261cf5 36px,#2e261cf5 38px); box-shadow:inset 0 0 0 2px #88704b,0 0 0 2px #141710,0 14px 32px #0008; position:relative; padding:20px; }
 #menu .box::before { content:""; position:absolute; inset:4px; pointer-events:none; background:radial-gradient(circle at 3px 3px,#b2ad99 0 2px,#31362c 3px,transparent 4px),radial-gradient(circle at calc(100% - 3px) 3px,#b2ad99 0 2px,#31362c 3px,transparent 4px); }
 #menu .btn, #menu .btn.b, #menu .btn.g { border-radius:4px; border:2px solid #141c12; background:linear-gradient(#547341,#344f2b); box-shadow:inset 0 0 0 1px #8c9d69,inset 0 3px 0 #c2d49730,0 4px 0 #10160e; position:relative; padding-left:18px; padding-right:18px; transition:transform .08s,filter .08s; }
@@ -129,6 +143,35 @@ export const Menu = class {
     let i = document.createElement("style");
     i.textContent = MENU_CSS, document.head.appendChild(i), this.el = document.createElement("div"), this.el.id = "menu", document.body.appendChild(this.el), this.pollT = null;
     this.sceneryUrls = {};
+    this.scenery = document.createElement("div");
+    this.scenery.className = "menu-scenery";
+    this.scenery.setAttribute("aria-hidden", "true");
+    this.scenery.innerHTML = `<div class="scene-sky"></div><div class="scene-paint"><div class="firelight"></div>${Array.from({
+      length: 6
+    }, (_, i) => `<i class="ember" style="--delay:-${i * .53}s;--drift:${(i - 3) * 9}px"></i>`).join("")}</div><div class="scene-3d"></div><div class="scene-shade"></div>`;
+    this.el.append(this.scenery);
+    this.scene = new MenuScene(this.scenery.querySelector(".scene-3d"), {
+      drawn: () => this.sceneReady(),
+      failed: () => this.paint()
+    });
+    this.boxWatch = globalThis.ResizeObserver && new ResizeObserver(() => this.frameScene());
+    this.sdk && this.sdk.assets.url("goblin-defend-title", {
+      size: "original"
+    }).then(url => {
+      this.titleSpriteUrl = url;
+      this.updateTitleSprite();
+    }).catch(() => {});
+    addEventListener("resize", () => {
+      this.layoutScenery();
+      this.frameScene(true);
+    });
+  }
+  // Without WebGL in a worker the menus keep the two paintings they had.
+  paint() {
+    this.el.classList.add("painted");
+    this.sceneReady();
+    if (this.painted) return;
+    this.painted = true;
     for (const name of ["workshop-interior", "forest-campfire"]) {
       this.sdk && this.sdk.assets.url(name, {
         size: "original"
@@ -140,13 +183,34 @@ export const Menu = class {
         this.layoutScenery();
       }).catch(() => {});
     }
-    this.sdk && this.sdk.assets.url("goblin-defend-title", {
-      size: "original"
-    }).then(url => {
-      this.titleSpriteUrl = url;
-      this.updateTitleSprite();
-    }).catch(() => {});
-    addEventListener("resize", () => this.layoutScenery());
+  }
+  sceneReady() {
+    if (!this.mode) return;
+    this.el.classList.remove("over-battle");
+    (world.displayCanvas || world.renderSurface).style.visibility = "hidden";
+  }
+  // The part of the screen the menu leaves free, from -1 to 1 each way.
+  freeSpace() {
+    const box = this.el.querySelector(".box")?.getBoundingClientRect(),
+      w = innerWidth,
+      h = innerHeight;
+    if (!box) return [-1, -1, 1, 1];
+    if (w >= 768) return [Math.min(.35, box.right / w * 2 - .96), -.92, .97, .92];
+    const title = this.mode === "title" && this.el.querySelector(".home-title")?.getBoundingClientRect(),
+      top = 1 - (title ? title.bottom + 4 : 26) / h * 2;
+    return [-1, Math.min(top - .5, 1 - box.top / h * 2 + .02), 1, top];
+  }
+  frameScene(resized) {
+    if (!this.mode) return;
+    const free = this.freeSpace();
+    if (resized !== true && this.framed && free.every((v, i) => Math.abs(v - this.framed[i]) < .02)) return;
+    this.framed = free;
+    this.scene.resize(free);
+  }
+  // The match is loading behind the menu: every frame is its own now.
+  opening() {
+    this.error("Opening arena...");
+    this.scene.rest(true);
   }
   layoutScenery() {
     const paint = this.el.querySelector(".scene-paint");
@@ -176,15 +240,16 @@ export const Menu = class {
       if (title.isConnected) title.replaceChildren(image);
     };
   }
-  show(e) {
+  show(e, scene = {}) {
     if (homepageDemo) homepageDemo.setActive(false);
-    (world.displayCanvas || world.renderSurface).style.visibility = "hidden";
+    // The last sight of the battle stays, dimmed, until the next scene is drawn.
+    const overBattle = this.mode === "end" && !this.scene.drawn && !this.scene.broken;
+    this.el.classList.toggle("over-battle", overBattle);
+    if (!overBattle) (world.displayCanvas || world.renderSurface).style.visibility = "hidden";
+    this.el.dataset.hour = this.mode === "end" ? scene.won ? "dawn" : "ash" : this.mode === "closed" ? "cold" : "dusk";
     this.el.dataset.mode = this.mode;
     this.el.classList.toggle("demo-home", this.mode === "title");
     this.el.classList.toggle("camp-scene", this.mode !== "title");
-    const scenery = `<div class="menu-scenery" aria-hidden="true"><div class="scene-paint"><div class="firelight"></div>${Array.from({
-      length: 6
-    }, (_, i) => `<i class="ember" style="--delay:-${i * .53}s;--drift:${(i - 3) * 9}px"></i>`).join("")}</div><div class="scene-shade"></div></div>`;
     clearTimeout(this.pollT), this.menuVersion = (this.menuVersion || 0) + 1;
     const portraits = new Map();
     for (const box of this.el.querySelectorAll("[data-portrait]")) {
@@ -192,7 +257,8 @@ export const Menu = class {
       if (!portraits.has(source)) portraits.set(source, []);
       portraits.get(source).push(box);
     }
-    this.el.innerHTML = scenery + (this.mode === "title" ? `<h1 class="home-title txt">Goblin Defend</h1><div class="home-menu"><div class="box">${e}</div></div>` : `<div class="box">${e}</div>`);
+    while (this.el.lastChild !== this.scenery) this.el.lastChild.remove();
+    this.el.insertAdjacentHTML("beforeend", (this.mode === "title" ? `<h1 class="home-title txt">Goblin Defend</h1><div class="home-menu"><div class="box">${e}</div></div>` : `<div class="box">${e}</div>`));
     for (const box of this.el.querySelectorAll("[data-portrait]")) {
       const source = box.dataset.portrait,
         retained = portraits.get(source)?.shift();
@@ -201,6 +267,14 @@ export const Menu = class {
     this.layoutScenery();
     this.updateTitleSprite();
     this.el.classList.add("on");
+    this.boxWatch?.disconnect();
+    this.boxWatch?.observe(this.el.querySelector(".box"));
+    this.framed = this.freeSpace();
+    this.scene.show({
+      mode: this.mode,
+      free: this.framed,
+      ...scene
+    });
     return (n, i) => {
       let s = this.el.querySelector("#" + n);
       s && (s.onclick = i);
@@ -211,7 +285,7 @@ export const Menu = class {
     (world.displayCanvas || world.renderSurface).style.visibility = "visible";
     world.needsRender = true;
     this.el.classList.remove("demo-home");
-    clearTimeout(this.pollT), this.menuVersion = (this.menuVersion || 0) + 1, this.el.classList.remove("on"), this.mode = null;
+    clearTimeout(this.pollT), this.menuVersion = (this.menuVersion || 0) + 1, this.el.classList.remove("on"), this.mode = null, this.boxWatch?.disconnect(), this.scene.stop();
   }
   error(e) {
     let t = this.el.querySelector(".err");
@@ -254,6 +328,9 @@ export const Menu = class {
     const slider = this.el.querySelector("#obstacleCoverage");
     slider.oninput = () => {
       const coverage = safeObstacleCoverage(Number(slider.value));
+      this.scene.tell({
+        coverage
+      });
       this.el.querySelector("#coverageValue").textContent = coverage + "%";
       slider.setAttribute("aria-valuetext", coverage + " percent");
     };
@@ -326,7 +403,9 @@ export const Menu = class {
       ${t ? `<div class="row"><button class="btn g txt" id="bAdd" ${i > 0 ? "" : "disabled"}>+ Bot</button><button class="btn g txt" id="bRem" ${e.seats.some(a => a.bot) ? "" : "disabled"}>\u2212 Bot</button></div>
       <button class="btn txt" id="bGo" ${e.seats.length >= 2 ? "" : "disabled"}>Start</button>` : '<div class="sub txt">Waiting for the host to start\u2026</div>'}
       <div class="err txt"></div>
-      <button class="btn g txt" id="bLeave">Leave</button>`);
+      <button class="btn g txt" id="bLeave">Leave</button>`, {
+        seats: e.seats.map(a => a.color)
+      });
     s("bAdd", () => this.h.addBot()), s("bRem", () => this.h.removeBot()), s("bGo", () => this.h.start()), s("bLeave", () => this.h.leave());
     for (const button of this.el.querySelectorAll("[data-bot]")) button.onclick = () => this.h.cycleBot(+button.dataset.bot);
   }
@@ -343,7 +422,10 @@ export const Menu = class {
       <div class="sub txt">${clock(a)} played</div>
       ${i}
       ${e.closedReason !== null ? `<div class="sub txt" role="status"><b>Game ended.</b> ${this.closureText(e.closedReason)}</div>` : s ? '<button class="btn txt" id="bAgain">Play again</button>' : '<div class="sub txt">The host can start another round.</div>'}
-      <button class="btn ${e.closedReason !== null ? "b" : "g"} txt" id="bLeave">${e.closedReason !== null ? "Return to main menu" : "Back to the title"}</button>`);
+      <button class="btn ${e.closedReason !== null ? "b" : "g"} txt" id="bLeave">${e.closedReason !== null ? "Return to main menu" : "Back to the title"}</button>`, {
+        won: !!n || !t,
+        winner: e.seats.find(c => c.seat === e.winner)?.color
+      });
     o("bAgain", () => this.h.again()), o("bLeave", () => this.h.leave());
   }
   closureText(reason) {

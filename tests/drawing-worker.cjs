@@ -48,6 +48,9 @@ const {SceneStream} = require("../src/render/scene-stream.js");
     plugins: [{
       name: "drawing-test",
       setup(build) {
+        // The menus' camp shares the worker but not the arena this test draws.
+        build.onResolve({filter: /camp-worker\.js$/}, () => ({path:"camp",namespace:"camp"}));
+        build.onLoad({filter:/.*/,namespace:"camp"}, () => ({contents:"export const campMessage=()=>{};"}));
         build.onResolve({filter: /scenery-cache\.js$/}, () => ({path:"scenery",namespace:"scenery"}));
         build.onLoad({filter:/.*/,namespace:"scenery"}, () => ({contents:
           "export class SceneryCache {constructor(renderer){this.renderer=renderer;this.regions={buffers:new Map()}} render(scene,camera){this.renderer.render(scene,camera)}}"}));
