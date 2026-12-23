@@ -1,5 +1,6 @@
 // What the walking creatures share: a skeleton, limbs, eyes, blades. Heads and
 // shoulders are drawn large because the board is seen almost straight down.
+import { Euler, Matrix4 } from "../vendor/three/three.module.js";
 import { Kit, METAL, GLOSS, GLOW } from "./kit.js";
 
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -52,6 +53,14 @@ export function eyes(k, color, [x, y, z], r, o = {}) {
     if (!o.blank) k.ball(0x1a0d12, [s * (x - r * .12), y + r * .1, z + r * .7], [r * .24, r * .42, r * .24], { detail: 0, jitter: 0 });
     if (o.brow != null) k.box(o.brow, [s * x * 1.02, y + r * 1.12, z + r * .2], [r * 2.9, r * .72, r * 1.5], { rot: [14, 0, s * (o.angry ?? 20)], jitter: .02 });
   });
+}
+// The turn of a weapon in the hand. Weapons are drawn with their width along x,
+// but an arm swings in y/z: a quarter turn about the shaft brings the edge (+x)
+// or the hammer's face forward, into the swing. Round heads and staffs do without.
+export function held(rot) {
+  const R = Math.PI / 180, m = new Matrix4().makeRotationFromEuler(new Euler(...rot.map(a => a * R), "YXZ"));
+  const e = new Euler().setFromRotationMatrix(m.multiply(new Matrix4().makeRotationY(-Math.PI / 2)), "YXZ");
+  return [e.x / R, e.y / R, e.z / R];
 }
 // A sword standing along +y from its grip, later turned into the hand.
 export function sword(k, at, rot, L, w, o = {}) {

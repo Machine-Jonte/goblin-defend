@@ -1,6 +1,6 @@
 // The four at the end of the shop: Ghoul Lord, colossus, revenant, sovereign.
 import { biped, METAL, GLOSS, GLOW } from "./kit.js";
-import { body, legs, arms, eyes, shaft, bone, wing, mix } from "./parts.js";
+import { body, legs, arms, eyes, shaft, held, bone, wing, mix } from "./parts.js";
 import { cape, swing, crystal } from "./creatures-large.js";
 
 function crown(k, color, at, r, h, n, gem, o = {}) {
@@ -36,7 +36,7 @@ export function brute() {
     for (const [x, z] of [[.02, -.09], [.05, .02], [.02, .13]]) k.spike(bone_, [s * (.38 + x), .92, z], [s * (.5 + x), 1.08, z * 1.3], .042, { n: 5 });
   });
   k.on("foreR");
-  const at = [-.465, .34, .18], rot = [64, 6, 0], up = shaft(k, leather, at, rot, .24, .56, .036);
+  const at = [-.465, .34, .18], rot = held([64, 6, 0]), up = shaft(k, leather, at, rot, .24, .56, .036);
   k.box(iron, up([0, .56, 0]), [.42, .25, .25], { chamfer: .045, rot, mat: METAL, tip: 0x9aa5b1 });
   k.both(s => { k.box(gold, up([s * .185, .56, 0]), [.07, .275, .275], { chamfer: .03, rot, mat: METAL }); k.ball(0x67f0a0, up([s * .222, .56, 0]), [.05, .05, .05], { detail: 0, mat: GLOW }); });
   k.gem(gold, up([0, -.27, 0]), .05, .1, { mat: METAL, rot });
@@ -127,7 +127,7 @@ export function revenant() {
   [[.58, .15, .11], [.65, .185, .14], [.72, .205, .155], [.79, .19, .14]].forEach(([y, r, d]) => k.ring(pale, [0, y, .005], r, .025, { n: 10, m: 4, scale: [1, d / r, 1.2], rot: [97, 0, 0] })); k.box(pale, [0, .7, .165], [.055, .25, .035]);
   k.loft(steel, [[.77, .245, .17], [.85, .2, .15], [.91, .1, .1]], { n: 9, mat: METAL, tip: light }); k.ring(ice, [0, .775, 0], .245, .02, { n: 10, m: 4, scale: [1, .7, 1], mat: GLOSS });
   k.on("foreR");
-  const at = [-.392, .4, .13], rot = [46, 0, 24], up = shaft(k, dark, at, rot, .42, .62, .024);
+  const at = [-.392, .4, .13], rot = held([46, 0, 24]), up = shaft(k, dark, at, rot, .42, .62, .024);
   k.plate(ice, [[-.03, .5], [.05, .52], [.17, .66], [.17, .84], [.06, 1.04], [.045, .86], [-.03, .74], [-.1, .7], [-.05, .62]], .02, { puff: .035, at, rot, centre: [.05, .72], mat: GLOW, tip: 0xc4f0ff });
   k.gem(light, up([0, .56, 0]), .05, .13, { mat: METAL, rot }); k.spike(light, up([0, -.4, 0]), up([0, -.54, 0]), .035, { n: 4, mat: METAL });
   k.on("head").ball(pale, [0, 1.0, .08], [.19, .18, .195], { rough: .04, tip: 0xffffff }); k.box(pale, [0, .895, .17], [.19, .09, .14], { chamfer: .028 }); k.box(0xb8d5e0, [0, .835, .155], [.155, .045, .12], { chamfer: .014 }); k.box(0x0c1c2a, [0, .864, .165], [.165, .02, .12], { jitter: 0 });
