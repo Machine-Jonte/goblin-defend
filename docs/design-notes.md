@@ -52,6 +52,8 @@ is one, what aims, fires or idles are its own. Parts that idle cast no shadow,
 or the cached shadow map would be redrawn every frame.
 - `stride` is the ground speed a walk was made for; arena.js plays the walk
   faster or slower so the feet match the unit's real speed.
+- A weapon with an edge or a striking face takes its turn from `held()` in
+  src/models/parts.js, so the edge faces the way the arm swings.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in

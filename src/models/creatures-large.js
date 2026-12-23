@@ -1,6 +1,6 @@
 // The middle of the shop: troll, golem, necromancer, death knight.
 import { biped, METAL, GLOSS, GLOW } from "./kit.js";
-import { body, legs, arms, eyes, sword, shaft, mix, add } from "./parts.js";
+import { body, legs, arms, eyes, sword, shaft, held, mix, add } from "./parts.js";
 
 const RAD = Math.PI / 180;
 export function crystal(k, color, at, to, r, o = {}) {
@@ -185,7 +185,7 @@ export function deathknight() {
     k.spike(light, [s * .35, .92, 0], [s * .5, 1.12, -.03], .055, { n: 5, mat: METAL, bend: [s * .04, -.03, 0] });
     k.spike(light, [s * .42, .88, .07], [s * .56, .97, .09], .038, { n: 5, mat: METAL }); k.spike(light, [s * .42, .88, -.08], [s * .56, .97, -.12], .038, { n: 5, mat: METAL });
   });
-  k.on("foreR"); sword(k, [-.425, .39, .15], [72, -7, 0], .74, .15, { blade: 0x5d6a88, guard: gold, rune: fire, shape: (L, w, y) => [[-w * .5, y], [w * .5, y], [w * .42, y + L * .3], [w * .62, y + L * .42], [w * .45, y + L * .52], [w * .5, y + L * .8], [0, y + L], [-w * .5, y + L * .8], [-w * .45, y + L * .52], [-w * .62, y + L * .42], [-w * .42, y + L * .3]] });
+  k.on("foreR"); sword(k, [-.425, .39, .15], held([72, -7, 0]), .74, .15, { blade: 0x5d6a88, guard: gold, rune: fire, shape: (L, w, y) => [[-w * .5, y], [w * .5, y], [w * .42, y + L * .3], [w * .62, y + L * .42], [w * .45, y + L * .52], [w * .5, y + L * .8], [0, y + L], [-w * .5, y + L * .8], [-w * .45, y + L * .52], [-w * .62, y + L * .42], [-w * .42, y + L * .3]] });
   k.on("head").loft(steel, [[.86, .13, .13, 0, .08], [.93, .185, .195, 0, .07], [1.06, .195, .205, 0, .06], [1.16, .15, .16, 0, .05], [1.205, .05, .06, 0, .04]], { n: 9, mat: METAL, tip: light });
   k.box(0x0d0a12, [0, 1.025, .235], [.285, .075, .07], { jitter: 0 });
   k.both(s => k.plate(hot, [[.02, -.024], [.125, -.005], [.12, .034], [.02, .004]].map(([x, y]) => [x * s, y]), .02, { at: [0, 1.025, .275], mat: GLOW, jitter: 0 }));

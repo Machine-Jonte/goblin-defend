@@ -1,6 +1,6 @@
 // The quick and cheap creatures: runner, slime, orc, skeleton, imp, wraith.
 import { Kit, biped, floater, METAL, GLOSS, GLOW } from "./kit.js";
-import { body, legs, arms, eyes, sword, shaft, bone, wing, mix } from "./parts.js";
+import { body, legs, arms, eyes, sword, shaft, held, bone, wing, mix } from "./parts.js";
 
 export function runner() {
   const k = body({ hips: [0, .42, 0], chest: [0, .56, 0], head: [0, .82, .06], arm: [.17, .75, .01], fore: [.27, .6, -.03], hand: [.3, .46, .05], leg: [.1, .42, 0], shin: [.12, .24, .05], foot: [.12, .06, -.02] });
@@ -17,7 +17,7 @@ export function runner() {
   k.on("scarf").plate(red, [[-.06, 0], [.06, 0], [.075, .24], [-.075, .24]], .022, { at: [0, .83, -.09], rot: [-95, 0, 0], jitter: .02 });
   k.on("scarf2").plate(0xdd4a34, [[-.075, 0], [.075, 0], [.1, .24], [.02, .17], [-.06, .27]], .02, { at: [0, .85, -.31], rot: [-90, 0, 0], jitter: .02 });
   arms(k, skin, [.062, .05, .04, .062], { tip: light, cuff: 0x7c4526, claws: 0x5b3218 });
-  k.on("foreR"); sword(k, [-.31, .45, .08], [78, -8, 0], .3, .075, { blade: 0xd6dfe6, guard: 0x6b3a1e });
+  k.on("foreR"); sword(k, [-.31, .45, .08], held([78, -8, 0]), .3, .075, { blade: 0xd6dfe6, guard: 0x6b3a1e });
   k.on("head").ball(skin, [0, .98, .1], [.235, .205, .23], { tip: light, rough: .05 });
   k.ball(0x8cc23f, [0, .885, .2], [.15, .085, .13]);
   k.spike(0x86b83a, [0, .98, .3], [0, .93, .47], .06, { n: 6 });
@@ -61,9 +61,9 @@ export function orc() {
     for (const z of [-.06, .1]) k.spike(0xe8d9b4, [s * .37, .9, z], [s * .47, 1.01, z], .038, { n: 5 });
   });
   k.on("foreR");
-  const up = shaft(k, 0x5b3520, [-.43, .35, .18], [66, 8, 0], .2, .5, .03);
-  for (const f of [1, -1]) k.plate(f > 0 ? 0xc3ced8 : 0x9aa6b3, [[.02, -.07], [.12, -.1], [.24, -.17], [.28, 0], [.24, .17], [.12, .1], [.02, .07]].map(([x, y]) => [x * f * (f > 0 ? 1.25 : .9), y * (f > 0 ? 1.25 : .9)]), .02, { puff: .03, mat: METAL, at: up([0, .4, 0]), rot: [66, 8, 0], centre: [.1 * f, 0] });
-  k.box(dark, up([0, .4, 0]), [.09, .16, .09], { mat: METAL, rot: [66, 8, 0] });
+  const rot = held([66, 8, 0]), up = shaft(k, 0x5b3520, [-.43, .35, .18], rot, .2, .5, .03);
+  for (const f of [1, -1]) k.plate(f > 0 ? 0xc3ced8 : 0x9aa6b3, [[.02, -.07], [.12, -.1], [.24, -.17], [.28, 0], [.24, .17], [.12, .1], [.02, .07]].map(([x, y]) => [x * f * (f > 0 ? 1.25 : .9), y * (f > 0 ? 1.25 : .9)]), .02, { puff: .03, mat: METAL, at: up([0, .4, 0]), rot, centre: [.1 * f, 0] });
+  k.box(dark, up([0, .4, 0]), [.09, .16, .09], { mat: METAL, rot });
   k.on("head").ball(skin, [0, .95, .13], [.2, .19, .2], { tip: light });
   k.box(light, [0, .865, .245], [.25, .12, .16], { chamfer: .04, tip: skin });
   k.ball(0x6c873f, [0, .945, .33], [.055, .04, .045], { detail: 0 });
@@ -107,7 +107,7 @@ export function skeleton() {
   k.tube(ivory, [[-.21, .8, 0], [0, .82, .03], [.21, .8, 0]], .03, { n: 5 });
   k.on("foreL");
   shield(k, [.4, .46, .11], .215, 0xa0602f, iron, rust);
-  k.on("foreR"); sword(k, [-.315, .37, .11], [68, -6, 0], .46, .09, { blade: 0xb8c2c8, guard: rust, shape: (L, w, y) => [[-w * .5, y], [w * .5, y], [w * .55, y + L * .4], [w * .3, y + L * .47], [w * .55, y + L * .55], [w * .3, y + L * .9], [-w * .1, y + L], [-w * .55, y + L * .75]] });
+  k.on("foreR"); sword(k, [-.315, .37, .11], held([68, -6, 0]), .46, .09, { blade: 0xb8c2c8, guard: rust, shape: (L, w, y) => [[-w * .5, y], [w * .5, y], [w * .55, y + L * .4], [w * .3, y + L * .47], [w * .55, y + L * .55], [w * .3, y + L * .9], [-w * .1, y + L], [-w * .55, y + L * .75]] });
   k.on("head").ball(ivory, [0, .995, .06], [.205, .185, .21], { tip: pale, rough: .04 });
   k.box(pale, [0, .895, .17], [.215, .1, .14], { chamfer: .03, top: [1.1, 1.1] });
   k.box(ivory, [0, .828, .155], [.18, .05, .13], { chamfer: .015 });
