@@ -205,6 +205,14 @@ export class Kit {
     }
     return { position, normal, color, bone, count: at };
   }
+  // Everything built so far as one still shape.
+  still(ground = true) { return this.geometry(this.bake(null, ground)); }
+  // Moves the parts added since `from`: for pieces made of many shapes.
+  placed(from, at, [rx, ry, rz] = [0, 0, 0], scale = 1) {
+    const m = new Matrix4().compose(v3(at), new Quaternion().setFromEuler(new Euler(rx * RAD, ry * RAD, rz * RAD, "YXZ")), new Vector3(scale, scale, scale));
+    for (const part of this.parts.slice(from)) { for (const p of part.p) p.applyMatrix4(m); part.middle.applyMatrix4(m); }
+    return this;
+  }
   geometry(b, scale = 1, shift = [0, 0, 0]) {
     const g = new BufferGeometry();
     for (let i = 0; i < b.position.length; i++) b.position[i] = b.position[i] * scale + shift[i % 3];

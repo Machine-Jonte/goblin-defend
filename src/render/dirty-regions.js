@@ -71,7 +71,8 @@ export class DirtyRegions {
       for (let parent = node; parent; parent = parent.parent) visible &&= parent.visible;
       if (!visible) continue;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
-      const water = materials.some(material => "seaWave" in material.userData);
+      // Plants and flags stir all the time; their small shadows may stand still.
+      const water = materials.some(material => "seaWave" in material.userData || material.userData.sway);
       if (!includeAmbient && (water || !node.castShadow)) continue;
       if (!dynamic.has(node.uuid) && !water &&
           !node.name.includes("portal-veil") && !node.name.includes("ground-light")) continue;

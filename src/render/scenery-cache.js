@@ -51,14 +51,14 @@ export class SceneryCache {
     for (const node of objects.values()) {
       if (!node.isMesh) continue;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
-      if (materials.some(m => "seaWave" in m.userData || m.transparent) ||
+      if (materials.some(m => "seaWave" in m.userData || m.userData.sway || m.transparent) ||
           node.name.includes("portal-veil") || node.name.includes("ground-light")) animated.add(node.uuid);
     }
     let patches = this.regions.regions(scene,camera,objects,animated,width,height,false);
     const key = this.regions.key;
     const pixelsW = Math.round(width*ratio), pixelsH = Math.round(height*ratio);
     const saved = [...objects.values()].filter(n => n.isMesh).map(n => [n,n.visible]);
-    const background = scene.background, clear = renderer.autoClear;
+    const unseen = new Set(), background = scene.background, clear = renderer.autoClear;
     const select = moving => {
       for (const [node,visible] of saved) node.visible = visible && animated.has(node.uuid) === moving;
     };
@@ -77,11 +77,19 @@ export class SceneryCache {
           this.target.samples = this.samples;
         }
         select(false);
+        // What sways is drawn afresh every frame, but its shadow belongs to the
+        // stationary picture: let it into this pass without leaving a mark.
+        for (const [node,visible] of saved) if (node.castShadow && !Array.isArray(node.material) && node.material.userData.sway) {
+          node.visible = visible;
+          node.material.colorWrite = node.material.depthWrite = false;
+          unseen.add(node.material);
+        }
         renderer.setRenderTarget(this.target);
         renderer.autoClear = true;
         this.shadows.render(scene,camera,objects,dynamic);
         mark?.("stationary-scene");
         renderer.setRenderTarget(null);
+        for (const material of unseen) material.colorWrite = material.depthWrite = true;
         this.key = key;
         patches = this.regions.regions(scene,camera,objects,animated,width,height,false);
       }

@@ -41,11 +41,11 @@ including after full snapshot restore. It follows the normal maze route
 and deducts 20 lives at the exit even against maximum-level defenses.
 The test also covers repeat prices, setup locking, all-rival host routing,
 stats counts, snapshot keys used by maps, and deterministic full replay.
-The Ghoul, projectiles, portals and props are low-poly models made for this
-game in Blender, loaded from the gd2-*.glb Assets. Every other creature and
-every tower is built in three.js code when the game loads: src/models/kit.js
-has the shapes, the bones and the Walk/Idle/Death motion, creatures-*.js and
-towers-*.js the units themselves. All of them share one material; what a
+Only the Ghoul is a model made in Blender, loaded from gd2-ghoul-2.glb. Every
+other creature, every tower, the scenery, the portals and the projectiles are
+built in three.js code when the game loads: src/models/kit.js has the shapes,
+the bones and the Walk/Idle/Death motion, creatures-*.js and towers-*.js the
+units, scenery.js, portals.js and props.js the rest. All of them share one material; what a
 surface is (matte, metal, glossy, glowing) is carried in the vertex colour's
 alpha, and unit-shader.js reads it. A tower is 2-4 meshes: what stands still
 is one, what aims, fires or idles are its own. Parts that idle cast no shadow,
@@ -66,21 +66,27 @@ sides. The earlier third-party models and their credits are gone.
 
 ## Portals
 
-gd2-portals.glb has two nodes, gate-entrance (dark, horned, a skull on the
-keystone) and gate-exit (cream stone, gold, blue turrets). makePortal in
-world.js clones one onto each portal. Both are built round the same opening:
+src/models/portals.js builds gate-entrance (a horned beast's skull in basalt,
+with fire in the cracks) and gate-exit (marble, gold, blue domes, a winged
+crown). makePortal in world.js clones one onto each portal and lays the magic
+and its light on the ground. Both are built round the same opening:
 0.84 to each side, straight to 1.62, then a half circle. Keep it clear, as
 creatures walk through it and are cut off at the magic. The gem and windows
 of the exit take the colour of the watched player (setKeepColor). The magic
 is computed in its shader from low frequencies only: finer threads turned
-to grain at the size a gate has on a phone.
+to grain at the size a gate has on a phone. The winged crown is a mesh of its
+own that casts no shadow: it stands south of the board, so its shade would lie
+over cells people build on.
 
 ## Meadow and light
 
-Around the board is a light-grass meadow with gentle hills that start
-past the walls and the lane, then trees, rocks, bushes, flowers and a
-few farm props from gd2-scenery.glb (one node per kind, each drawn as
-one InstancedMesh, seeded so every player sees the same layout). Nothing
+The island tells the match from end to end: burnt ground with a goblin camp by
+the skull's gate, a meadow down the sides, a royal garden by the exit. The
+shapes are in src/models/scenery.js, the layout in src/render/surroundings.js
+(seeded, so every player sees the same). What grows comes in numbers, one
+InstancedMesh per kind; everything that stands there once (tents, fountain,
+jetty...) is merged into one mesh, and so is the kerb. Phones get fewer low
+plants. The camera looks almost straight down, so a prop is judged by its top. Nothing
 is placed on the board or the lane. One warm directional sun casts the
 only shadows (PCF soft). It stands on the camera's side of the board, up to
 the right, so the faces a player sees are lit and shadows fall away from
@@ -96,6 +102,14 @@ so the map is redrawn only when towers change (towerVersion), not each time
 a creature arrives. src/render/thread-bundle.txt is the built drawing
 worker: rebuild it after any change to world.js, thread-worker.js or what
 they import.
+
+What moves out there moves on the GPU. A material asks for it with
+`userData.sway` ("plant" or "life") and src/render/wind.js adds it to the
+vertex shader, here and again in the drawing worker, where hooks get lost.
+Flags, the boat and the gulls are one mesh; sparks, smoke, petals and drops
+are one mesh of quads. The high tier's scenery cache draws swaying things
+every frame but keeps their shadows in the stationary picture. With reduced
+motion on, all of it stands still.
 
 ## Coverage rules
 
