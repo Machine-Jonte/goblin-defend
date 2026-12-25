@@ -2,6 +2,7 @@
 // that ticks the Match, updates the HUD and asks the views to draw.
 import { Vector3 } from "../vendor/three/three.module.js";
 import { TOWERS } from "../rules/config.js";
+import { COMBOS } from "../rules/towers.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
 import { unitIcon } from "../render/arena.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
@@ -80,7 +81,21 @@ export const Game = class {
         if (i) this.view.impact(t);
         break;
       case "chain":
-        if (i) this.view.lightning(t.from, t.to);
+        if (i) {
+          this.view.lightning(t.from, t.to, t.n);
+          if (t.n > 2) {
+            // One count per strike that moves along with it.
+            const a = s(t.to.x, t.to.y);
+            if (t.n > 3) this.leapCount?.remove();
+            this.leapCount = this.hud.pop(a.x, a.y - 14, `\xD7${t.n}`, "#8adfff");
+          }
+        }
+        break;
+      case "combo":
+        if (i && COMBOS[t.key]) {
+          const a = s(t.x, t.y);
+          this.hud.pop(a.x, a.y, COMBOS[t.key].name + "!", COMBOS[t.key].color);
+        }
         break;
       case "kill":
         if (i) {
@@ -353,7 +368,8 @@ export const Game = class {
         y: o.y,
         key: unitIcon(o),
         hp: o.hp / o.maxHp * 100,
-        dying: !!o.dying
+        dying: !!o.dying,
+        status: a.statusBits(o)
       })), e), this.view.syncShots(a.shots);
     } else if (n !== null) {
       let a = t.snaps.get(n);

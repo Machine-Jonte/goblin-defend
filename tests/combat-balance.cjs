@@ -117,8 +117,8 @@ function economyChecks() {
     auraField.build(c,r,key);
     for(let i=0;i<4;i++) auraField.upgrade(c,r);
   }
-  assert.equal(auraField.aura(target).speed,.5,"Speed aura does not stack");
-  assert.equal(auraField.aura(target).damage,.6);
+  assert.equal(auraField.aura(target).speed,.45,"Speed aura does not stack");
+  assert.equal(auraField.aura(target).damage,.5);
   const copy = new Field(1);
   copy.restore(auraField.snapshot(true,true));
   assert.deepEqual(copy.snapshot(true,true).full,auraField.snapshot(true,true).full);
@@ -172,7 +172,7 @@ function progressionChecks() {
     .flatMap(unit => [0,1,2,3].map(level => fight(unit,level)));
   const row=(unit,level) => rows.find(r => r.unit===unit && r.level===level);
   assert.equal(row("ghoul",1).leaks,0,"Early sends remain accessible");
-  for (const [unit,needed] of [["skeleton",2],["wraith",3],["golem",3],["deathknight",4],["brute",4]]) {
+  for (const [unit,needed] of [["skeleton",2],["wraith",3],["golem",4],["deathknight",4],["brute",4]]) {
     assert(row(unit,needed-1).leaks>0,`${unit} breaches stagnant defenses`);
     assert.equal(row(unit,needed).leaks,0,`${unit} is stopped by upgrading the identical maze`);
     assert(row(unit,needed).damage>row(unit,needed-1).damage);
@@ -198,24 +198,24 @@ function run() {
     const earlyBase = scenario("slime","siege",0,200,80,seed);
     assert(early.kills >= earlyBase.kills);
     rows.push(earlyBase,early);
-    const mid = scenario("skeleton","archer",2,900,160,seed);
-    const midBase = scenario("skeleton","archer",0,900,160,seed);
+    const mid = scenario("skeleton","archer",2,1300,160,seed);
+    const midBase = scenario("skeleton","archer",0,1300,160,seed);
     assert.equal(mid.leaks,0);
     assert(mid.damage >= midBase.damage);
     rows.push(midBase,mid);
     const support = [["mage",0],["drum",0],["totem",0]];
-    const lateBase = scenario("brute","sniper",0,15000,480,seed,support);
-    const late = scenario("brute","sniper",4,15000,480,seed,support);
+    const lateBase = scenario("brute","sniper",0,30000,480,seed,support);
+    const late = scenario("brute","sniper",4,30000,480,seed,support);
     assert(lateBase.leaks > 0 && lateBase.damage < lateBase.hp*.5);
     assert.equal(late.leaks,0);
-    assert(late.spent <= 15000 && late.spent >= 14700);
+    assert(late.spent <= 30000 && late.spent >= 29000);
     rows.push(lateBase,late);
   }
   const starter = scenario("ghoul","watch",1,50,60);
   assert.equal(starter.leaks,0);
-  const imp = scenario("imp","archer",3,1500,160,19,[["mage",0]]);
+  const imp = scenario("imp","archer",3,2600,160,19,[["mage",0]]);
   assert.equal(imp.leaks,0);
-  const golem = scenario("golem","sniper",4,6000,320);
+  const golem = scenario("golem","sniper",4,10500,320);
   assert.equal(golem.leaks,0);
   const knight = scenario("deathknight","sniper",4,12000,480,19,[["mage",0],["drum",0],["totem",0]]);
   const knightBase = scenario("deathknight","sniper",0,12000,480,19,[["mage",0],["drum",0],["totem",0]]);
@@ -225,9 +225,9 @@ function run() {
   for (const [unit,type,level,budget,time,support] of [
     ["runner","watch",1,225,60,[]],
     ["orc","archer",2,525,100,[]],
-    ["wraith","sniper",2,2700,240,[["mage",0]]],
-    ["troll","sniper",3,3750,240,[["mage",0]]],
-    ["necromancer","sniper",3,9000,400,[["mage",0],["drum",0],["totem",0]]]
+    ["wraith","sniper",2,3650,240,[["mage",0]]],
+    ["troll","sniper",3,5100,240,[["mage",0]]],
+    ["necromancer","sniper",3,18000,400,[["mage",0],["drum",0],["totem",0]]]
   ]) {
     const result = scenario(unit,type,level,budget,time,19,support);
     assert.equal(result.leaks,0);

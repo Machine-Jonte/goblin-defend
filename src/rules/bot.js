@@ -9,6 +9,7 @@
 // upgraded again; this one skips what it cannot use and keeps choosing.
 import { START, UNIT_KEYS, UNITS, TOWERS, sellValue } from "./config.js";
 import { cellIndex } from "./path.js";
+import { comboOf } from "./towers.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
 export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
@@ -218,12 +219,17 @@ export const Bot = class {
     const cover = this.cover(c, r, spec.range, route);
     let dps = spec.cd ? spec.dmg / spec.cd : 0;
     if (spec.splash) dps *= 1 + spec.splash * 0.5;
-    if (spec.chainCount) dps *= 1 + (spec.chainCount - 1) * spec.attenuation * 0.5;
+    if (spec.jump) dps *= 1 + spec.jump / (1 - spec.jump) * 0.5;
+    if (spec.pierce) dps *= 2;
     if (spec.bonus) dps *= 1 + (spec.bonus - 1) * 0.3;
     if (spec.rampCap) dps *= 1 + (spec.rampCap - 1) * 0.5;
     if (type === "quake") dps *= 2;
-    dps += (spec.poisonDps || 0) + (spec.burnDps || 0);
-    let help = spec.slow ? spec.slow * 0.5 : 0;
+    // Poison goes round from one creature to the next while it lasts.
+    dps += (spec.poisonDps || 0) * Math.max(1, (spec.poisonT || 0) / (spec.cd || 1)) + (spec.burnDps || 0);
+    // A partner in reach of the same stretch makes a combination likely.
+    const combo = comboOf[type];
+    if (combo && towers.some(t => t.type === combo.from && Math.hypot(t.c - c, t.r - r) <= 4)) dps *= 1 + ((combo.damage || 1.3) - 1) * 0.6;
+    let help = (spec.slow || 0) * 0.6 + (spec.poisonSlow || 0) * 0.35;
     if (spec.vulnerability) help += spec.vulnerability * 0.5;
     if (spec.stunT) help += spec.stunT / spec.cd;
     help += spec.attackSpeed || 0;

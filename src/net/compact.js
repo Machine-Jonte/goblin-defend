@@ -40,7 +40,7 @@ class Reader {
 }
 const GONE = 128;
 const whole = (value, scale) => Math.round(value * scale);
-// A creature row is [x, y, unit, hp%, dying, id, tileC, tileR, hp, maxHp].
+// A creature row is [x, y, unit, hp%, dying, id, tileC, tileR, hp, maxHp, status].
 
 function packCreeps(before, rows) {
   const now = new Map(rows.map(row => [row[5], row])), out = new Writer();
@@ -50,14 +50,15 @@ function packCreeps(before, rows) {
     now.delete(old[5]);
     const dx = whole(row[0], 1000) - whole(old[0], 1000), dy = whole(row[1], 1000) - whole(old[1], 1000);
     const hp = whole(row[8], 10) - whole(old[8], 10), tile = row[6] !== old[6] || row[7] !== old[7];
-    out.byte((dx ? 1 : 0) | (dy ? 2 : 0) | (hp ? 4 : 0) | (tile ? 8 : 0) | (row[4] ? 16 : 0));
+    out.byte((dx ? 1 : 0) | (dy ? 2 : 0) | (hp ? 4 : 0) | (tile ? 8 : 0) | (row[4] ? 16 : 0) | (row[10] !== old[10] ? 32 : 0));
     if (dx) out.int(dx);
     if (dy) out.int(dy);
     if (hp) out.int(hp);
     if (tile) { out.int(row[6] - old[6]); out.int(row[7] - old[7]); }
+    if (row[10] !== old[10]) out.byte(row[10] || 0);
   }
   // The percentage follows from the last two.
-  return [out.done(), [...now.values()].map(([x, y, unit, , dying, id, c, r, hp, maxHp]) => [x, y, unit, dying, id, c, r, hp, maxHp])];
+  return [out.done(), [...now.values()].map(([x, y, unit, , dying, id, c, r, hp, maxHp, status = 0]) => [x, y, unit, dying, id, c, r, hp, maxHp, status])];
 }
 function unpackCreeps(before, [text, added]) {
   const input = new Reader(text), rows = [];
@@ -70,9 +71,10 @@ function unpackCreeps(before, [text, added]) {
     if (flags & 4) { row[8] = (whole(old[8], 10) + input.int()) / 10; row[3] = hpPercent(row[8], row[9]); }
     if (flags & 8) { row[6] += input.int(); row[7] += input.int(); }
     row[4] = flags & 16 ? 1 : 0;
+    if (flags & 32) row[10] = input.byte();
     rows.push(row);
   }
-  for (const [x, y, unit, dying, id, c, r, hp, maxHp] of added) rows.push([x, y, unit, hpPercent(hp, maxHp), dying, id, c, r, hp, maxHp]);
+  for (const [x, y, unit, dying, id, c, r, hp, maxHp, status = 0] of added) rows.push([x, y, unit, hpPercent(hp, maxHp), dying, id, c, r, hp, maxHp, status]);
   return rows;
 }
 const cut = value => typeof value === "number" ? Math.round(value * 100) / 100 : value ?? null;
