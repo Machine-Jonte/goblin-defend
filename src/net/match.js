@@ -522,7 +522,7 @@ export const Match = class {
     if (error) return error;
     const field = this.authoritativeFields.get(seat);
     if (action.op === "send") field.queueUnit(action.k);
-    else if (action.op === "unsend") field.unqueueUnit(action.k);
+    else if (action.op === "unsend") field.unqueueUnit(action.k, action.i);
     else if (action.op === "repeat") field.repeatWave();
     else if (action.op === "build") field.build(action.c, action.r, action.k);
     else if (action.op === "upgrade") field.upgrade(action.c, action.r);
@@ -567,7 +567,7 @@ export const Match = class {
     if (!["build", "upgrade", "sell", "send", "unsend", "repeat"].includes(action.op) || !this.field?.readOnly) return;
     if (this.actionError(this.mySeat, action, this.field)) return;
     const tower = this.field.towers.get(action.r * 11 + action.c);
-    const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, type: tower?.type, lvl: tower?.lvl, at: this.now(), T: null};
+    const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, type: tower?.type, lvl: tower?.lvl, at: this.now(), T: null};
     if (this.field.predict(prediction)) this.predictions.set(action.id, prediction);
   }
   // The snapshot holding the result normally comes just before the answer; until
@@ -600,7 +600,7 @@ export const Match = class {
   upgrade(c, r) { return this.submit("upgrade", {c, r}); }
   sell(c, r) { return this.submit("sell", {c, r}); }
   send(k) { return this.submit("send", {k}); }
-  unsend(k) { return this.submit("unsend", {k}); }
+  unsend(k, i) { return this.submit("unsend", {k, i}); }
   repeatWave() { return this.submit("repeat", {}); }
   receiveIntent(action, sender) {
     const cached = this.intentReplies.get(sender)?.get(action.id);

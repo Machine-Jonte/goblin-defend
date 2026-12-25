@@ -1,7 +1,7 @@
 // One player's arena: towers, creatures, gold, lives, sends and combat. It is
 // pure (no three.js, no DOM, no clock of its own), so the host runs every
 // arena, clients replay snapshots of it, and tests/ drive it directly.
-import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, SEND_SPACING, TICK, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, buildAllowance, sendAllowance } from "./config.js";
+import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, SEND_SPACING, TICK, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
 import { comboOf, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
@@ -220,17 +220,23 @@ export const Field = class {
     if (this.outboxCount + UNITS[key].n > WAVE_LIMIT) return "this wave is full";
     return null;
   }
+  // The queue keeps the order units were bought in: [unit, how many in a row].
   putInQueue(key) {
-    const entry = this.outbox.find(([unit]) => unit === key);
-    if (entry) entry[1]++;
+    const entry = this.outbox.at(-1);
+    if (entry?.[0] === key) entry[1]++;
     else this.outbox.push([key, 1]);
     this.sendGold -= UNITS[key].cost;
     return true;
   }
-  takeFromQueue(key) {
-    const index = this.outbox.findIndex(([unit]) => unit === key);
+  // Takes one back from the group at `index`, or from the last group of its kind.
+  takeFromQueue(key, index) {
+    if (this.outbox[index]?.[0] !== key) index = this.outbox.findLastIndex(([unit]) => unit === key);
     if (index < 0) return false;
-    if (!--this.outbox[index][1]) this.outbox.splice(index, 1);
+    if (!--this.outbox[index][1]) {
+      this.outbox.splice(index, 1);
+      const before = this.outbox[index - 1], after = this.outbox[index];
+      if (before && before[0] === after?.[0]) before[1] += after[1], this.outbox.splice(index, 1);
+    }
     this.sendGold += UNITS[key].cost;
     return true;
   }
@@ -241,7 +247,7 @@ export const Field = class {
     return added;
   }
   queueUnit(key) { return !this.readOnly && !this.whyNotSend(key) && this.putInQueue(key); }
-  unqueueUnit(key) { return !this.readOnly && !this.dead && this.takeFromQueue(key); }
+  unqueueUnit(key, index) { return !this.readOnly && !this.dead && this.takeFromQueue(key, index); }
   repeatWave() { return !this.readOnly && !this.dead && this.fillFromLastWave(); }
   // Everything queued leaves together, and the next round pays.
   endRound() {
@@ -268,13 +274,21 @@ export const Field = class {
     for (const spec of this.unitSpecs(key, from, T)) this.enqueue(spec);
     this.emit("incoming", {kind: key, from, n: UNITS[key].n});
   }
-  // A whole wave from one player. Waves of several players come in side by side,
-  // and a big one closer together, so it is through the gate before the next.
+  // A whole wave from one player, in the order it was bought. Each creature gets
+  // a little way ahead before the next comes out; a big wave closes up, so that it
+  // is through the gate in time. Several players' waves come in between each other.
   receiveWave(units, from, T = this.T) {
     if (this.readOnly || this.dead) return;
     const specs = units.flatMap(([key, count]) => Array.from({length: count}, () => this.unitSpecs(key, from, T)).flat());
-    const gap = Math.min(SEND_SPACING, WAVE_SPREAD / Math.max(1, specs.length));
-    specs.forEach((spec, i) => this.queue.push({at: this.T + i * gap, spec}));
+    if (!specs.length) return;
+    const gaps = specs.map(spec => WAVE_GAP / spec.speed);
+    const squeeze = Math.min(1, WAVE_SPREAD / gaps.reduce((sum, gap) => sum + gap, 0));
+    const others = new Set(this.queue.map(({spec}) => spec.from)).size;
+    let at = this.T + gaps[0] * squeeze * others / (others + 1);
+    specs.forEach((spec, i) => {
+      this.queue.push({at, spec});
+      at += gaps[i] * squeeze;
+    });
     this.queue.sort((a, b) => a.at - b.at);
     for (const [key, count] of units) this.emit("incoming", {kind: key, from, n: count * UNITS[key].n});
   }
@@ -778,7 +792,7 @@ export const Field = class {
 Field.prototype.predict = function (action) {
   if (!this.readOnly) return false;
   if (action.op === "send") return this.whyNotSend(action.k) ? false : this.putInQueue(action.k);
-  if (action.op === "unsend") return this.takeFromQueue(action.k);
+  if (action.op === "unsend") return this.takeFromQueue(action.k, action.i);
   if (action.op === "repeat") return this.fillFromLastWave();
   const i = cellIndex(action.c, action.r), tower = this.towers.get(i);
   if (action.op === "build" && action.k === "rockRemover") {

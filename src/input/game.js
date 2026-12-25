@@ -166,7 +166,7 @@ export const Game = class {
         }
         this.waveChanged(n.send(t));
       },
-      unsend: key => this.waveChanged(this.match.unsend(key)),
+      unsend: (key, at) => this.waveChanged(this.match.unsend(key, at)),
       repeatWave: () => this.waveChanged(this.match.repeatWave()),
       tab: () => {
         this.select(null), this.closePopup(), this.hud.hint("");

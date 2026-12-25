@@ -30,7 +30,9 @@ export const sendAllowance = allowance(50, 1.23);
 // The most creatures one player can have in a wave, and how long a wave may
 // take to come through the gate.
 export const WAVE_LIMIT = 40;
-export const WAVE_SPREAD = 14;
+export const WAVE_SPREAD = 22;
+// How far, in tiles, a creature of a wave walks before the next one comes out.
+export const WAVE_GAP = 1.4;
 export const SEND_SPACING = .45;
 export const SELL_REFUND = .7;
 export const sellValue = tower => tower.type === "mine" ? 0 : Math.floor(tower.spent * (TOWERS[tower.type].refund ?? SELL_REFUND));

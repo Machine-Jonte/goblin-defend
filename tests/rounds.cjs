@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 // Rounds: what they pay, how waves are queued and set out, and building while
 // creatures walk.
 const {Field} = require("../src/rules/field.js");
-const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
+const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 
 {
   const waves = [];
@@ -39,6 +39,23 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, TICK, buildAllowance, send
   const copy = new Field(1);
   copy.restore(JSON.parse(JSON.stringify(field.snapshot(true, true))));
   assert.deepEqual([copy.round, copy.sendGold, copy.outbox, copy.lastWave], [field.round, field.sendGold, field.outbox, field.lastWave]);
+}
+{
+  // The order bought is the order they come out, one after the other.
+  const waves = [], sender = new Field(1, {launch: units => waves.push(units)}), field = new Field(2);
+  sender.sendGold = field.lives = 1e6;
+  for (const key of ["orc", "ghoul", "ghoul", "slime", "orc", "runner"]) assert(sender.queueUnit(key));
+  assert.deepEqual(sender.outbox, [["orc", 1], ["ghoul", 2], ["slime", 1], ["orc", 1], ["runner", 1]]);
+  sender.unqueueUnit("orc", 0), sender.queueUnit("orc");
+  assert.deepEqual(sender.outbox, [["ghoul", 2], ["slime", 1], ["orc", 1], ["runner", 1], ["orc", 1]], "Taken back from the tapped group");
+  sender.unqueueUnit("runner");
+  assert.deepEqual(sender.outbox, [["ghoul", 2], ["slime", 1], ["orc", 2]], "Neighbours of a kind join up");
+  sender.queueUnit("ghoul");
+  sender.advance(1), field.advance(1);
+  field.receiveWave(waves[0], 1);
+  const order = ["ghoul", "ghoul", ...Array(UNITS.slime.n).fill("slime"), "orc", "orc", "ghoul"];
+  assert.deepEqual(field.queue.map(({spec}) => spec.unit), order);
+  field.queue.forEach(({at, spec}, i, queue) => i && assert(Math.abs((at - queue[i - 1].at) * queue[i - 1].spec.speed - WAVE_GAP) < 1e-9, "Room between creatures"));
 }
 {
   // Whole waves come through the gate before the next one is due, from several

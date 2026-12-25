@@ -197,7 +197,7 @@ const HUD_CSS = `
   #tray .row1 { flex-wrap:wrap; gap:8px; flex:none; }
   #tray .round { flex-basis:100%; }
   #tray .wave { height:auto; padding-bottom:8px; flex-direction:column; align-items:stretch; flex:none; }
-  #tray .wave .units { flex-wrap:wrap; overflow:visible; }
+  #tray .wave .units { flex-wrap:wrap; max-height:122px; overflow:hidden auto; touch-action:pan-y; }
   #tray .tabs { width:100%; }
   #tray .tab[data-tab] { flex:1; text-align:center; min-height:36px; }
   #tray .tower-groups { height:auto; flex-wrap:wrap; overflow:visible; flex:none; padding:2px 0 8px; }
@@ -586,9 +586,13 @@ export const Hud = class {
     if (key === this.waveKey) return;
     this.waveKey = key;
     const units = this.q(".wave .units");
-    if (!field.outbox.length) return void (units.innerHTML = "<p>Pick units: they set out together when the round ends. Send gold you do not use is lost.</p>");
-    units.innerHTML = field.outbox.map(([unit, count]) => `<button type="button" class="unit" data-queued="${unit}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * UNITS[unit].n} in the next wave. Take one back."><img src="${this.thumbs.units[unit]}" alt="">\xD7${count * UNITS[unit].n}<i aria-hidden="true">\u2212</i></button>`).join("");
-    for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued);
+    if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = "<p>Pick units: when the round ends they set out in the order you picked. Send gold you do not use is lost.</p>");
+    units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * UNITS[unit].n} in the next wave. Take one back."><img src="${this.thumbs.units[unit]}" alt="">\xD7${count * UNITS[unit].n}<i aria-hidden="true">\u2212</i></button>`).join("");
+    for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
+    // The newest is at the end; keep it in view.
+    const count = field.outboxCount;
+    if (count > (this.waveCount || 0)) units.scrollLeft = units.scrollWidth, units.scrollTop = units.scrollHeight;
+    this.waveCount = count;
   }
   seats(e, t) {
     let n = e.mySeat,

@@ -169,7 +169,9 @@ pays nothing.
 
 Units bought during a round wait in the sender's queue (`Field.outbox`), can
 be taken back until the round ends, and then walk out together to every living
-rival. "Same again" queues the last wave as far as the gold goes. A wave holds
+rival, in the order they were bought. A creature gets `WAVE_GAP` tiles ahead
+before the next one comes out; a big wave closes up to fit `WAVE_SPREAD`.
+"Same again" queues the last wave as far as the gold goes. A wave holds
 at most `WAVE_LIMIT` creatures and is through the gate within `WAVE_SPREAD`
 seconds, so waves do not run into each other at the gate.
 
