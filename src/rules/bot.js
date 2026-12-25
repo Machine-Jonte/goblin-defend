@@ -10,31 +10,32 @@
 import { START, UNITS, TOWERS, sellValue, buildAllowance, sendAllowance } from "./config.js";
 import { cellIndex } from "./path.js";
 import { RESEARCH, RESEARCH_KEYS, towerUnlocked } from "./research.js";
-import { SEND_KEYS, TRAINING_KEYS, trainingCost } from "./training.js";
+import { TRAINING_KEYS, trainingCost } from "./training.js";
 import { comboOf } from "./towers.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
 export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
 // sends: how much of a round's send gold it gets round to using. trains: how much
-// of it goes to the Training Ground. scouts: whether it answers rivals' towers. slip: the
-// chance a decision is a random affordable one rather than the best.
+// of it goes to the Training Ground. scouts: whether it answers rivals' towers. answers: how
+// far it suits its towers to the units sent at it, 0-1. slip: the
+// chance a decision is a random affordable one rather than the best. studies: the most
+// of all its build gold so far that goes into research. spread: how much less each
+// further tower of a kind is worth to it.
 const LEVELS = {
-  easy: {think: 2, sends: 0.6, trains: 0.1, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5,
+  easy: {think: 2, sends: 0.6, trains: 0.1, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85,
     roster: ["archer", "mage", "siege", "poison"]},
-  normal: {think: 1, sends: 0.9, trains: 0.3, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8,
+  normal: {think: 1, sends: 0.9, trains: 0.3, answers: 0.5, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum"]},
-  hard: {think: 0.6, sends: 1, trains: 0.45, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1,
+  hard: {think: 0.6, sends: 1, trains: 0.7, answers: 1, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
 // What to research, in order; a bot settles on one of these for the match and
-// takes the rest of its roster after it. RESEARCH_SHARE is the most of all its
-// build gold so far that goes into research.
+// takes the rest of its roster after it.
 const PLANS = [
   ["mage", "siege", "level3", "cannon", "poison", "level4", "sniper", "drum", "level5"],
   ["poison", "level3", "siege", "sniper", "flame", "level4", "drum", "mage", "level5"],
   ["mage", "level3", "chain", "siege", "drum", "level4", "poison", "totem", "level5"]
 ];
-const RESEARCH_SHARE = 0.35;
 export const botLevel = level => LEVELS[level] ? level : "normal";
 
 // What a bot likes to send, and the spell its shamans learn first. One per match.
@@ -44,6 +45,12 @@ const SEND_STYLES = [
   {weights: {goblin: 1, orc: 1, troll: 2}, spell: "ward"},
   {weights: {goblin: 1, orc: 1, troll: 1}, spell: "haste"}
 ];
+// How well towers that hit an area, and those that hit one at a time, do against a unit.
+const ANSWERS = {
+  area: {goblin: 1.5, orc: .4, troll: 1, shaman: 1},
+  single: {goblin: .7, orc: 1.5, troll: 1.1, shaman: 1}
+};
+const hitsArea = (type, level) => level.splash || level.pierce || type === "quake";
 // What rivals put their gold into: shares of splash, single-target and slowing towers.
 function scout(rivals) {
   const spent = {splash: 0, single: 0, slows: 0};
@@ -52,7 +59,7 @@ function scout(rivals) {
     const level = TOWERS[tower.type].lv[tower.lvl];
     if (!level.dmg) continue;
     all += tower.spent;
-    spent[level.splash || level.pierce || tower.type === "quake" ? "splash" : "single"] += tower.spent;
+    spent[hitsArea(tower.type, level) ? "splash" : "single"] += tower.spent;
     if (level.slow || level.poisonSlow) spent.slows += tower.spent;
   }
   for (const kind in spent) spent[kind] /= all || 1;
@@ -89,24 +96,32 @@ export const Bot = class {
     // Send gold it still means to spend on training.
     this.credit = 0;
     this.studied = 0;
+    // What has been sent at it, by gold; the last rounds count most.
+    this.faced = {goblin: 0, orc: 0, troll: 0, shaman: 0};
   }
+  // How it plays. The balance runs (tools/balance.cjs) put other plans in their place.
+  get skill() { return LEVELS[this.level]; }
+  get studies() { return PLANS[this.plan]; }
+  get liking() { return SEND_STYLES[this.style]; }
+  get walls() { return WALLS; }
   // What a checkpoint keeps, so a new host carries the same bot on.
   state() {
-    const {level, seed, nextThink, lastLives, sentRound, leakAt, skip, plan, studied, style, credit} = this;
-    return {level, seed, nextThink, lastLives, sentRound, leakAt, skip: [...skip], plan, studied, style, credit};
+    const {level, seed, nextThink, lastLives, sentRound, leakAt, skip, plan, studied, style, credit, faced} = this;
+    return {level, seed, nextThink, lastLives, sentRound, leakAt, skip: [...skip], plan, studied, style, credit, faced: {...faced}};
   }
   restore(saved) {
     for (const key of ["seed", "nextThink", "lastLives", "sentRound", "leakAt", "studied", "credit"]) if (typeof saved[key] === "number") this[key] = saved[key];
     if (saved.level) this.level = botLevel(saved.level);
     if (PLANS[saved.plan]) this.plan = saved.plan;
     if (SEND_STYLES[saved.style]) this.style = saved.style;
+    for (const unit in this.faced) if (saved.faced?.[unit] > 0) this.faced[unit] = saved.faced[unit];
     if (Array.isArray(saved.skip)) this.skip = saved.skip.filter(Number.isInteger);
   }
   rand() {
     return this.seed = this.seed * 16807 % 2147483647, this.seed / 2147483647;
   }
   think(send, rivals) {
-    const f = this.f, L = LEVELS[this.level];
+    const f = this.f, L = this.skill;
     if (f.dead || f.T < this.nextThink) return;
     this.nextThink = f.T + L.think * (0.8 + this.rand() * 0.4);
     if (f.lives < this.lastLives) this.leakAt = f.T;
@@ -123,10 +138,11 @@ export const Bot = class {
   // gold, with a shaman in the middle when there is one. `rivals` are the arenas
   // the wave goes to; only a bot that scouts looks at them.
   fillWave(send, rivals = []) {
-    const f = this.f, L = LEVELS[this.level];
+    const f = this.f, L = this.skill;
     if (f.dead || f.round === this.sentRound) return;
     this.sentRound = f.round;
-    const style = SEND_STYLES[this.style], seen = L.scouts ? scout(rivals) : null;
+    this.look();
+    const style = this.liking, seen = L.scouts ? scout(rivals) : null;
     const weights = seen ? {
       goblin: style.weights.goblin * Math.max(.2, 1.4 + 2 * (seen.single - seen.splash) - 2 * seen.slows),
       orc: style.weights.orc * Math.max(.2, 1 + 2 * (seen.splash - seen.single)),
@@ -144,20 +160,33 @@ export const Bot = class {
       const pick = options.find(key => (roll -= weights[key]) <= 0) || options[0];
       wave.push(pick), gold -= UNITS[pick].cost;
     }
+    // The slow ones first, so that the quick ones catch up with them among the towers.
+    wave.sort((a, b) => UNITS[a].speed - UNITS[b].speed);
     if (shaman) wave.splice(Math.ceil(wave.length / 2), 0, "shaman");
     for (const key of wave) send(key);
   }
+  // Takes in the wave that has just set out against it.
+  look() {
+    for (const unit in this.faced) this.faced[unit] *= .7;
+    for (const {spec} of this.f.queue) if (spec.unit in this.faced) this.faced[spec.unit] += UNITS[spec.unit].cost / UNITS[spec.unit].n;
+  }
+  // How much more or less a tower is worth against what comes.
+  answer(type, level) {
+    const all = Object.values(this.faced).reduce((sum, gold) => sum + gold, 0), fit = ANSWERS[hitsArea(type, level) ? "area" : "single"];
+    if (!all || !level.dmg) return 1;
+    return 1 + this.skill.answers * (Object.keys(fit).reduce((sum, unit) => sum + fit[unit] * this.faced[unit], 0) / all - 1);
+  }
   // Spends its share of send gold in the Training Ground: the spell first, then
-  // whatever is cheapest for its favourite unit, now and then for the others.
+  // whatever is cheapest for its favourite units, now and then for the shamans.
   drill(weights, spell) {
-    const f = this.f, L = LEVELS[this.level];
+    const f = this.f, L = this.skill;
     if (!f.building("training")) return;
     this.credit += sendAllowance(f.round) * L.trains;
+    const heaviest = Math.max(...Object.values(weights)), favourites = Object.keys(weights).filter(key => weights[key] === heaviest);
     for (let n = 0; n < 4; n++) {
-      const favourite = Object.keys(weights).reduce((best, key) => weights[key] > weights[best] ? key : best);
-      const unit = this.rand() < .7 ? favourite : SEND_KEYS[Math.floor(this.rand() * SEND_KEYS.length)];
+      const units = this.rand() < .85 || !f.trained.spell ? favourites : ["shaman"];
       const wish = f.round > 2 && (!f.trained.spell || spell === "ward" && f.trained.spell !== spell) ? `spell.${spell}` :
-        TRAINING_KEYS.filter(key => key.startsWith(unit + ".") && trainingCost(f.trained, key) !== null && (unit !== "shaman" || f.trained.spell))
+        TRAINING_KEYS.filter(key => units.includes(key.split(".")[0]) && trainingCost(f.trained, key) !== null)
           .sort((a, b) => trainingCost(f.trained, a) - trainingCost(f.trained, b))[0];
       if (!wish) continue;
       const cost = trainingCost(f.trained, wish);
@@ -168,7 +197,7 @@ export const Bot = class {
   // Also called on every host frame of the setup countdown, so it returns at
   // once when nothing it could act on has changed.
   defend(now = this.f.T) {
-    const f = this.f, L = LEVELS[this.level];
+    const f = this.f, L = this.skill;
     if (f.dead) return;
     const second = Math.floor(f.T);
     if (f.gold === this.seenGold && f.tv === this.seenTv && second === this.seenT) return;
@@ -184,11 +213,13 @@ export const Bot = class {
     if (f.researching) return false;
     const next = this.nextResearch();
     if (!next) return false;
+    // While creatures get through, towers come first.
+    if (f.T - this.leakAt < 45) return false;
     if (!f.building("hub")) return this.buildLarge("hub") && false;
     let earned = 0;
     for (let round = 1; round <= f.round; round++) earned += buildAllowance(round);
     const { cost } = RESEARCH[next];
-    if (this.studied + cost > earned * RESEARCH_SHARE) return false;
+    if (this.studied + cost > earned * this.skill.studies) return false;
     if (f.gold < cost) return true;
     if (f.research(next, now)) this.studied += cost;
     return false;
@@ -211,12 +242,12 @@ export const Bot = class {
     return false;
   }
   nextResearch() {
-    const { researched } = this.f, { roster } = LEVELS[this.level];
-    return [...PLANS[this.plan], ...RESEARCH_KEYS].find(key => !researched.has(key) &&
+    const { researched } = this.f, { roster } = this.skill;
+    return [...this.studies, ...RESEARCH_KEYS].find(key => !researched.has(key) &&
       (RESEARCH[key].level || roster.includes(key)) && (!RESEARCH[key].needs || researched.has(RESEARCH[key].needs)));
   }
   act(setup) {
-    const f = this.f, L = LEVELS[this.level], gold = f.gold;
+    const f = this.f, L = this.skill, gold = f.gold;
     const wall = this.buildWall(gold);
     if (wall !== null) return wall;
     if (setup) return false;
@@ -237,9 +268,9 @@ export const Bot = class {
   // Next wall cell; null when the maze is complete, false when it is waiting
   // for gold or for a creep to move.
   buildWall(gold) {
-    const f = this.f, L = LEVELS[this.level];
+    const f = this.f, L = this.skill;
     let tries = 0;
-    for (const cell of WALLS) {
+    for (const cell of this.walls) {
       if (f.blocked[cell] || this.skip.includes(cell)) continue;
       const c = cell % 11, r = (cell - c) / 11;
       const why = f.whyNot(c, r, null);
@@ -260,7 +291,7 @@ export const Bot = class {
   }
   // Everything worth spending on, best value per gold first.
   options(route) {
-    const f = this.f, L = LEVELS[this.level], out = [];
+    const f = this.f, L = this.skill, out = [];
     const towers = [...f.towers.values()];
     const counts = {};
     for (const t of towers) counts[t.type] = (counts[t.type] || 0) + 1;
@@ -277,7 +308,7 @@ export const Bot = class {
     for (const {t} of watches) for (const type of L.roster) {
       if (!towerUnlocked(f.researched, type)) continue;
       const cost = TOWERS[type].lv[0].cost - sellValue(t);
-      const gain = (this.worth(type, 0, t.c, t.r, route, towers) * Math.pow(0.85, counts[type] || 0) - this.worth(t.type, 0, t.c, t.r, route, towers)) * L.swaps;
+      const gain = (this.worth(type, 0, t.c, t.r, route, towers) * Math.pow(this.skill.spread, counts[type] || 0) - this.worth(t.type, 0, t.c, t.r, route, towers)) * L.swaps;
       if (gain > 0) out.push({cost, worth: gain / cost, run: () => {
         if (f.gold < TOWERS[type].lv[0].cost - sellValue(t)) return false;
         f.sell(t.c, t.r);
@@ -290,7 +321,7 @@ export const Bot = class {
     const calm = f.T - this.leakAt > 60;
     if (calm && L.barricades && f.rockRemoval && f.rockRemovals < 5 && f.T > 120) {
       let best = null, bestCover = 7;
-      for (const cell of WALLS) {
+      for (const cell of this.walls) {
         if (!f.obstacles[cell]) continue;
         const cover = this.cover(cell % 11, Math.floor(cell / 11), 3.4, route);
         if (cover > bestCover) best = cell, bestCover = cover;
@@ -346,6 +377,6 @@ export const Bot = class {
       }
       dps += near * help * 0.5;
     }
-    return dps * cover;
+    return dps * cover * this.answer(type, spec);
   }
 };

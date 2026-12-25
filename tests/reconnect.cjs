@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {createPeers} = require("./host-authority.cjs");
 const {seatIdentity, savedGame, rememberGame, forgetGame} = require("../src/net/reconnect.js");
+const {buildAllowance} = require("../src/rules/config.js");
 
 (async () => {
   const records = new Map();
@@ -29,7 +30,7 @@ const {seatIdentity, savedGame, rememberGame, forgetGame} = require("../src/net/
   host.tick();
   room.drain();
   room.settle();
-  assert.equal(host.authoritativeFields.get(2).gold,265);
+  assert.equal(host.authoritativeFields.get(2).gold,buildAllowance(1)+buildAllowance(2));
   const original = host.authoritativeFields.get(2);
   original.build(4, 7, "watch");
   original.gold = 456;

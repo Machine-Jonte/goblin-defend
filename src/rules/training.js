@@ -1,40 +1,42 @@
 // The Training Ground: what each unit of the send menu can be trained in, and
-// the spell of the shamans. Paid from the send gold. Every price is below
-// what even the first round pays, so nothing here ever has to be saved for.
+// the spell of the shamans. Paid from the send gold, which cannot be saved: the dear
+// last lessons wait for a round that pays that much. First lessons are a bargain, last
+// ones hardly pay, so that neither training everything nor nothing is best.
 import { UNITS, unitGrowth } from "./config.js";
 
 const percent = value => Math.round(value * 100) + "%";
 const step = (name, costs, text) => ({ name, costs, text });
-const health = step("Health", [20, 25, 30, 35, 40, 45, 50, 55, 60, 65], level => `+${percent(level * HEALTH_STEP)} health`);
-const HEALTH_STEP = .25;
-const ARMOR_STEP = .5;
-const SPEED_STEP = .1;
-const RESIST_STEP = .1;
-const REGROWTH_STEP = .01;
-const HASTE_CASTING = .15;
-const armor = step("Armour", [30, 40, 50, 60, 70], level => `+${percent(level * ARMOR_STEP)} armour`);
+const HEALTH_STEP = { goblin: .05, orc: .07, troll: .07, shaman: .1 };
+const health = unit => step("Health", [30, 65, 110, 165, 220, 285, 350, 420, 485, 550], level => `+${percent(level * HEALTH_STEP[unit])} health`);
+const ARMOR_STEP = .15;
+const SPEED_STEP = .04;
+const RESIST_STEP = .05;
+const REGROWTH_STEP = .005;
+const HASTE_CASTING = .1;
+const POWER_STEP = .15;
+const armor = step("Armour", [75, 165, 275, 400, 550], level => `+${percent(level * ARMOR_STEP)} armour`);
 
 // Each text says what the unit has at that level.
 export const TRAINING = {
   goblin: {
-    health,
-    count: step("Count", [60, 75], level => `${UNITS.goblin.n + level} for the price of ${UNITS.goblin.n}`),
-    speed: step("Speed", [35, 45, 55, 65], level => `+${percent(level * SPEED_STEP)} speed`)
+    health: health("goblin"),
+    count: step("Count", [180, 380], level => `${UNITS.goblin.n + level} for the price of ${UNITS.goblin.n}`),
+    speed: step("Speed", [75, 160, 270, 390], level => `+${percent(level * SPEED_STEP)} speed`)
   },
   orc: {
-    health,
+    health: health("orc"),
     armor,
-    splash: step("Splash resistance", [45, 60, 75], level => `takes ${percent(UNITS.orc.resist + level * RESIST_STEP)} less from splash`)
+    splash: step("Splash resistance", [110, 245, 395], level => `takes ${percent(UNITS.orc.resist + level * RESIST_STEP)} less from splash`)
   },
   troll: {
-    health,
+    health: health("troll"),
     armor,
-    regrowth: step("Regrowth", [45, 60, 75], level => `heals ${percent(UNITS.troll.regrowth + level * REGROWTH_STEP)} of its health a second when left alone`)
+    regrowth: step("Regrowth", [110, 245, 395], level => `heals ${(100 * (UNITS.troll.regrowth + level * REGROWTH_STEP)).toFixed(1)}% of its health a second when left alone`)
   },
   shaman: {
-    health,
-    power: step("Spell power", [40, 50, 60, 70], level => `spell +${percent(level * .25)} stronger`),
-    casting: step("Quick casting", [40, 55, 70], level => `casts every ${castEvery(level).toFixed(1)}s`)
+    health: health("shaman"),
+    power: step("Spell power", [75, 160, 270, 390], level => `spell +${percent(level * POWER_STEP)} stronger`),
+    casting: step("Quick casting", [80, 180, 320], level => `casts every ${castEvery(level).toFixed(1)}s`)
   }
 };
 const castEvery = level => 6 * (1 - level * HASTE_CASTING);
@@ -47,10 +49,10 @@ export const SPELL_COST = 40;
 export const SPELL_SWITCH_COST = 60;
 export const SPELL_RANGE = 2.6;
 export const SPELLS = {
-  haste: { name: "War Chant", amount: .3, lasts: 3, color: 0xff7a1f, blurb: amount => `Everyone near walks ${percent(amount)} faster for 3s.` },
-  shield: { name: "Bone Shield", amount: .2, lasts: 4, color: 0x9fb8ff, blurb: amount => `A shield on everyone near takes damage up to ${percent(amount)} of their health, for 4s.` },
-  heal: { name: "Mending", amount: .12, lasts: 0, shows: 1.5, color: 0x8dff6a, blurb: amount => `Gives everyone near ${percent(amount)} of their health back.` },
-  ward: { name: "Free Step", amount: 2.4, lasts: 0, color: 0xf3fbff, blurb: amount => `Frees everyone near from slows, and none can slow them for ${amount.toFixed(1)}s.` }
+  haste: { name: "War Chant", amount: .6, lasts: 5, color: 0xff7a1f, blurb: amount => `Everyone near walks ${percent(amount)} faster for 5s.` },
+  shield: { name: "Bone Shield", amount: .15, lasts: 4, color: 0x9fb8ff, blurb: amount => `A shield on everyone near takes damage up to ${percent(amount)} of their health, for 4s.` },
+  heal: { name: "Mending", amount: .1, lasts: 0, shows: 1.5, color: 0x8dff6a, blurb: amount => `Gives everyone near ${percent(amount)} of their health back.` },
+  ward: { name: "Free Step", amount: 4, lasts: 0, color: 0xf3fbff, blurb: amount => `Frees everyone near from slows, and none can slow them for ${amount.toFixed(1)}s.` }
 };
 export const SPELL_KEYS = Object.keys(SPELLS);
 
@@ -71,7 +73,7 @@ export function trainingCost(trained, key) {
   if (unit === "spell") return trained.spell === what ? null : trained.spell ? SPELL_SWITCH_COST : SPELL_COST;
   return TRAINING[unit][what].costs[trainedLevel(trained, key)] ?? null;
 }
-export const spellAmount = (trained, spell = trained.spell) => SPELLS[spell].amount * (1 + .25 * trainedLevel(trained, "shaman.power"));
+export const spellAmount = (trained, spell = trained.spell) => SPELLS[spell].amount * (1 + POWER_STEP * trainedLevel(trained, "shaman.power"));
 export const packSize = (key, trained = {}) => UNITS[key].n + trainedLevel(trained, key + ".count");
 
 // What can be seen of a creature's training, as one number that travels with it: the
@@ -90,7 +92,7 @@ export function readLook(key, look = 0) {
 export function unitStats(key, trained = {}, T = 0) {
   const unit = UNITS[key], level = what => trainedLevel(trained, `${key}.${what}`), grown = unitGrowth(T);
   const stats = {
-    hp: Math.round(unit.hp * grown * (1 + HEALTH_STEP * level("health"))),
+    hp: Math.round(unit.hp * grown * (1 + (HEALTH_STEP[key] || 0) * level("health"))),
     speed: unit.speed * (1 + SPEED_STEP * level("speed")),
     armor: Math.round(unit.armor * grown * (1 + ARMOR_STEP * level("armor"))),
     lives: unit.lives

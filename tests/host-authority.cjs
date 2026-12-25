@@ -103,7 +103,7 @@ function authorityChecks() {
   assert.equal(guest.field.build(4, 7, "watch"), null);
   assert.equal(guest.build(4, 7, "watch"), null);
   assert.equal(guest.field.towers.get(81).type, "watch", "Your own build shows before the host answers");
-  assert.equal(guest.field.gold, 200 - TOWERS.watch.lv[0].cost);
+  assert.equal(guest.field.gold, buildAllowance(1) - TOWERS.watch.lv[0].cost);
   assert.equal(host.authoritativeFields.get(2).towers.size, 0, "Only the host's answer makes it real");
   room.drain();
   assert.equal(guest.predictions.size, 0);
@@ -111,7 +111,7 @@ function authorityChecks() {
   const tower = authoritative.towers.get(81);
   assert(tower);
   assert.equal(guest.field.towers.get(81).type, "watch");
-  assert.equal(authoritative.gold, 200 - TOWERS.watch.lv[0].cost);
+  assert.equal(authoritative.gold, buildAllowance(1) - TOWERS.watch.lv[0].cost);
   assert.equal(guest.field.gold, authoritative.gold);
   assert.equal(room.results(2).at(-1).error, null);
   const tv = guest.field.tv, before = guest.field.gold;
@@ -447,7 +447,7 @@ function economyDeathChecks() {
   host.botFields.clear();
   room.advance(ROUND_SECONDS + .2);
   assert.equal(guest.field.round, 3);
-  assert.equal(guest.field.gold, 200 + buildAllowance(2) + buildAllowance(3));
+  assert.equal(guest.field.gold, buildAllowance(1) + buildAllowance(2) + buildAllowance(3));
   assert.equal(guest.field.sendGold, sendAllowance(3));
   assert(room.peers.get(2).events.some(([kind, event]) => kind === "event" && event[0] === "round"));
   const field = host.authoritativeFields.get(2);
