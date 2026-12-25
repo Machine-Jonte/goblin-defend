@@ -1,6 +1,6 @@
 // Everything that grows and stands round the board, from the same kit as the
 // creatures: the blighted ground the goblins come out of in the north, the
-// royal garden behind the exit in the south, and the meadow between them.
+// goblin fort's yard behind the exit in the south, and the meadow between them.
 import { BufferAttribute, BufferGeometry, Color, Euler, Group, Matrix4, Mesh, Quaternion, Vector3 } from "../vendor/three/three.module.js";
 import { Kit, unitMaterial, METAL, GLOSS, GLOW } from "./kit.js";
 import { round } from "./towers-stone.js";
@@ -205,12 +205,14 @@ function cauldron(k) {
   for (const [x, z, r] of [[.1, .08, .1], [-.14, .02, .07], [.02, -.16, .06]]) k.ball(0xb8ff6a, [x, .7, z], r, { detail: 0, mat: GLOW, jitter: 0 });
   k.tube(WOOD, [[.1, .66, 0], [.42, 1.2, -.14]], [.03, .035], { n: 4, tip: WOODTIP });
 }
+// A lantern on a crooked pole, under a cap of hide.
 function lamp(k) {
-  k.loft(MARBLE, [[-.1, .24], [.08, .22], [.14, .14]], { n: 8, tip: MARBLETIP });
-  k.tube(0x2f4e86, [[0, .1, 0], [0, 1.15, 0]], [.055, .045], { n: 6, tip: 0x5f8bd0 });
-  k.loft(GOLD, [[1.12, .06], [1.2, .16], [1.24, .16]], { n: 6, mat: METAL, tip: GOLDTIP });
-  k.loft(0xffd98a, [[1.22, .11], [1.42, .13]], { n: 6, mat: GLOW, jitter: 0 });
-  k.loft(0x2f6fd6, [[1.42, .2], [1.46, .2], [1.66, .02]], { n: 6, tip: 0x7db4ff }); k.ball(GOLD, [0, 1.69, 0], .045, { detail: 0, mat: METAL });
+  k.loft(WOOD, [[-.1, .2], [.06, .17], [.16, .1]], { n: 7, tip: MOSSTIP });
+  k.tube(WOOD, [[0, 0, 0], [.05, .5, 0], [-.02, 1.1, 0], [0, 1.24, 0]], [.075, .06, .055, .05], { n: 6, tip: WOODTIP });
+  for (const y of [.62, .69]) k.loft(ROPE, [[y, .08], [y + .05, .08]], { at: [.03, 0, 0], n: 7, tip: 0xe0c791 });
+  k.loft(WOOD, [[1.18, .06], [1.23, .17], [1.27, .17]], { n: 7, tip: WOODTIP });
+  k.loft(0xffd98a, [[1.25, .11], [1.45, .13]], { n: 6, mat: GLOW, jitter: 0 });
+  k.loft(0x8a5128, [[1.42, .25], [1.47, .23], [1.6, .12], [1.72, .02]], { n: 7, tip: 0xc99058, jitter: .1 }); k.spike(BONE, [0, 1.66, 0], [.03, 1.86, 0], .035, { n: 5, tip: 0xfff4d8 });
 }
 function fountain(k) {
   k.loft(0xb3aa9b, [[-.15, 1.04], [.16, 1], [.3, 1.05], [.36, 1.03]], { n: 14, tip: MARBLETIP, jitter: .06 }); k.loft(0x3aa9d8, [[.3, .84], [.375, .84]], { n: 14, mat: GLOSS, tip: 0x8fe3f5, jitter: .05 });
@@ -228,14 +230,22 @@ function swordstone(k) {
   k.placed(from, [.02, .5, 0], [-18, 24, 7]);
   round(7, .78, (x, z, a, i) => { k.ball(0x4f8f3e, [x, .1, z], [.17, .13, .17], { rough: .3, tip: 0x93cc5c, detail: 0 }); k.ball(i % 2 ? 0xfff3f0 : 0x9fb4ff, [x, .23, z], .06, { detail: 0 }); });
 }
-function topiary(k) {
-  k.loft(0xb9644a, [[-.1, .2], [.18, .27], [.24, .29], [.24, .22]], { n: 8, tip: 0xe79a78 });
-  k.ball(0x3a7d3c, [0, .5, 0], [.36, .33, .36], { rough: .12, tip: 0x8fce58 }); k.tube(WOOD, [[0, .7, 0], [0, .9, 0]], .05, { n: 5 }); k.ball(0x3a7d3c, [0, 1.02, 0], [.26, .24, .26], { rough: .12, tip: 0xa6e06a }); k.ball(GOLD, [0, 1.3, 0], .055, { detail: 0, mat: METAL });
+// A sawn stump with toadstools on it.
+function toadstump(k) {
+  k.loft(WOOD, [[-.12, .46], [.08, .34], [.42, .31]], { n: 10, tip: WOODTIP, jitter: .12 }); k.loft(0xe0bd84, [[.42, .28], [.44, .28]], { n: 10, tip: 0xf0d8a4 }); k.loft(0xb98a52, [[.44, .17], [.45, .17]], { n: 9 }); k.loft(0xe0bd84, [[.45, .11], [.46, .11]], { n: 8 });
+  for (const a of [.6, 2.6, 4.5]) k.tube(WOOD, [[Math.sin(a) * .26, .14, Math.cos(a) * .26], [Math.sin(a) * .58, -.06, Math.cos(a) * .58]], [.12, .04], { n: 5, tip: WOODTIP });
+  k.ball(MOSS, [-.2, .4, .16], [.18, .08, .16], { rough: .4, tip: MOSSTIP, detail: 0 }); k.ball(MOSS, [.3, .1, -.22], [.2, .12, .2], { rough: .4, tip: MOSSTIP, detail: 0 });
+  for (const [x, y, z, r] of [[.12, .44, -.06, .2], [.42, .02, .26, .16], [-.36, .02, .34, .12]]) {
+    k.tube(0xf1e4c6, [[x, y - .05, z], [x, y + r * 1.1, z]], r * .32, { n: 6 }); k.loft(0xb8392a, [[y + r * .9, r], [y + r * 1.2, r * .94], [y + r * 1.75, r * .5], [y + r * 1.9, .01]], { at: [x, 0, z], n: 9, tip: 0xe0684a });
+    for (const a of [.4, 2.5, 4.5]) k.ball(0xfff3dc, [x + Math.sin(a) * r * .58, y + r * 1.62, z + Math.cos(a) * r * .58], r * .16, { detail: 0 });
+  }
 }
-function hedge(k) {
-  for (let i = 0; i < 5; i++) k.box(i % 2 ? 0x3b7f3d : 0x347539, [-1 + i * .5, .14, 0], [.54, .5, .46], { chamfer: .11, tip: 0x8dcc57, jitter: .16 });
-  for (let i = 0; i < 12; i++) k.ball(i % 3 ? 0xffffff : 0xf58fb4, [-1.1 + k.random() * 2.2, .4, (k.random() - .5) * .34], [.06, .04, .06], { detail: 0, tip: 0xfff2f6 });
-  k.both(s => { k.box(MARBLE, [s * 1.36, .22, 0], [.4, .72, .52], { tip: MARBLETIP }); k.box(GOLD, [s * 1.36, .6, 0], [.46, .08, .58], { mat: METAL, tip: GOLDTIP }); k.ball(MARBLETIP, [s * 1.36, .76, 0], .16); });
+// A fence of pointed logs, with moss and flowers at its foot.
+function fence(k) {
+  for (let i = 0; i < 11; i++) { const x = -1.4 + i * .28, h = .62 + k.random() * .16, r = .125 + k.random() * .02, z = (k.random() - .5) * .05; k.loft(i % 2 ? WOOD : 0x7d5733, [[-.15, r], [h, r * .94]], { at: [x, 0, z], n: 7, tip: i % 3 ? WOODTIP : 0xb58a55, jitter: .1 }); k.loft(0xe0bd84, [[h, r * .94], [h + .24, .012]], { at: [x, 0, z], n: 7, tip: 0xf3dcae }); }
+  for (const z of [.15, -.15]) k.tube(WOOD, [[-1.5, .4, z], [1.5, .44, z]], .05, { n: 5, tip: WOODTIP });
+  for (const x of [-1.12, 0, 1.12]) k.box(ROPE, [x, .42, 0], [.1, .14, .44], { chamfer: .03, tip: 0xe0c791 });
+  for (const s of [1, -1]) for (let i = 0; i < 5; i++) { const x = -1.2 + i * .6 + (k.random() - .5) * .3; k.ball(MOSS, [x, .02, s * .26], [.2 + k.random() * .08, .1, .14], { rough: .35, tip: MOSSTIP, detail: 0 }); k.ball(i % 2 ? 0xffffff : 0xf58fb4, [x + .1, .14, s * .3], [.06, .04, .06], { detail: 0, tip: 0xfff2f6 }); }
 }
 // Standing stones with old runes in them.
 function circle(k) {
@@ -280,10 +290,10 @@ function stump(k) {
   k.tube(WOODTIP, [[.05, .46, 0], [.5, .85, .1]], .032, { n: 5 }); k.plate(0xb9c4d0, [[-.05, -.09], [.17, -.13], [.17, .15], [-.05, .09]], .05, { at: [.04, .5, 0], rot: [0, -12, -46], mat: METAL, tip: 0xffffff });
   for (let i = 0; i < 4; i++) k.tube(0x7a5332, [[-.62 + i % 2 * .1, .02 + (i >> 1) * .16, -.3 + i % 2 * .22], [-.6 + i % 2 * .1, .02 + (i >> 1) * .16, .3 + i % 2 * .1]], .085, { n: 6, tip: 0xd1a670 });
 }
-// Cobbles down the garden path, and fire in the cracks round the skull gate.
-function cobbles(k) {
-  for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) { const w = .4 + k.random() * .05; k.box([0xd8cfbf, 0xc3baa9, 0xe8e0d0][Math.floor(k.random() * 3)], [(c - 2) * .47 + (r % 2 - .5) * .16, -.02, r * .43], [w, .12, .37], { chamfer: .05, rot: [0, (k.random() - .5) * 10, 0], tip: 0xfff7ea, jitter: .1 }); }
-  k.both(s => { for (let i = 0; i < 7; i++) k.ball(0x9c968c, [s * 1.36, .02, i * .43], [.14, .13, .2], { rough: .3, tip: 0xe2dbce, detail: 0 }); });
+// Logs laid down the path to the fort, and fire in the cracks round the skull gate.
+function path(k) {
+  for (let r = 0; r < 7; r++) k.box(r % 2 ? WOOD : 0x7d5733, [(k.random() - .5) * .16, -.03, r * .43], [2.25 + k.random() * .2, .12, .33], { chamfer: .06, rot: [0, (k.random() - .5) * 5, 0], tip: r % 3 ? WOODTIP : 0xb58a55, jitter: .12 });
+  k.both(s => { for (let i = 0; i < 7; i++) { k.ball(i % 3 ? 0x8a8072 : MOSS, [s * 1.36, .02, i * .43], [.14, .13, .2], { rough: .3, tip: i % 3 ? 0xc4b99f : MOSSTIP, detail: 0 }); } });
 }
 function cracks(k) {
   k.both(s => {
@@ -299,7 +309,7 @@ const NORTH = -9.6, SOUTH = 9.6;
 const LANDMARKS = [
   [cracks, 0, -7.95], [palisade, -4.25, NORTH, 4], [palisade, 4.25, NORTH, -4], [brazier, -2.75, -8.75], [brazier, 2.75, -8.75], [stake, -3.6, -8.8, 14], [stake, 3.6, -8.8, -14],
   [ribs, 5.3, -8.9, -64, .8], [tent, -5.6, -10.1, 24, .72], [tent, 5.0, -10.7, -20, .62], [cauldron, -4.75, -8.8], [stake, -7.1, -8.0, 50], [stake, 7.2, -7.7, -50], [brazier, -7.0, -6.3, 0, .85],
-  [cobbles, 0, 9.45], [hedge, -3.15, 10.55, 0], [hedge, 3.15, 10.55, 0], [lamp, -1.75, 9.3], [lamp, 1.75, 9.3], [lamp, -1.75, 10.65], [lamp, 1.75, 10.65], [topiary, -2.75, 8.75], [topiary, 2.75, 8.75],
+  [path, 0, 9.45], [fence, -3.15, 10.55, 0], [fence, 3.15, 10.55, 0], [lamp, -1.75, 9.3], [lamp, 1.75, 9.3], [lamp, -1.75, 10.65], [lamp, 1.75, 10.65], [toadstump, -2.75, 8.75], [toadstump, 2.75, 8.75],
   [fountain, -4.35, 9.35, 0, .82], [swordstone, 4.35, 9.35, 0, .82], [lamp, -7.0, 7.3], [lamp, 7.0, 7.3],
   [circle, -7.25, -3.2], [pond, -7.15, 3.1], [log, -7.1, 5.4, 68], [patch, 7.15, -3.3, 0, .9], [stump, 7.1, 5.0, 30], [jetty, 7.95, 1.2]
 ];
@@ -335,28 +345,29 @@ function landmarks() {
     return [k.still(), x, FLOOR, z, turn, size];
   }));
 }
-// The kerb round the board: scorched in the north, sandstone, then marble.
+// The kerb round the board: scorched in the north, sandstone, then mossy field stone.
 
 function kerb() {
   const k = new Kit();
   k.seed = 57;
   const tone = (z, c) => { const t = (z + 7.7) / 15.4; return t < .42 ? mix(c[0], c[1], t / .42) : mix(c[1], c[2], Math.max(0, (t - .55) / .45)); };
-  const LOW = [0x453a50, 0xa08c70, 0xbcb3a4], HIGH = [0x84708c, 0xdcc6a0, 0xfff8ea];
+  const LOW = [0x453a50, 0xa08c70, 0x857a68], HIGH = [0x84708c, 0xdcc6a0, 0xcfc4a8];
   const block = (x, z, turn, L) => {
     const h = .38 + k.random() * .13, low = tone(z, LOW), high = tone(z, HIGH);
     k.box(k.random() < .3 ? mix(low, high, .25) : low, [x + (k.random() - .5) * .04, .06 + h * .1, z + (k.random() - .5) * .04], [L * (.94 + k.random() * .05), h, .38 + k.random() * .06], { rot: [0, turn + (k.random() - .5) * 6, (k.random() - .5) * 3], chamfer: .06, tip: high, jitter: .1 });
-    if (k.random() < .2 && z > -6) { const o = (k.random() - .5) * L * .5; k.ball(MOSS, [x + (turn ? 0 : o), .1 + h * .6, z + (turn ? o : 0)], [turn ? .15 : .24, .05, turn ? .24 : .15], { rough: .4, tip: MOSSTIP, detail: 0 }); }
+    if (k.random() < (z > 3 ? .4 : .2) && z > -6) { const o = (k.random() - .5) * L * .5; k.ball(MOSS, [x + (turn ? 0 : o), .1 + h * .6, z + (turn ? o : 0)], [turn ? .15 : .24, .05, turn ? .24 : .15], { rough: .4, tip: MOSSTIP, detail: 0 }); }
   };
   for (const s of [-1, 1]) {
     for (let i = 0; i < 17; i++) block(s * 5.72, -7.2 + i * .9, 90, .9);
     for (const z of [-7.72, 7.72]) for (let i = 0; i < 4; i++) block(s * (1.95 + (z < 0 ? .15 : .55) + i * (z < 0 ? .92 : .84)), z, 0, z < 0 ? .92 : .84);
-    // Corner posts: fire bowls towards the goblins, lanterns towards the keep.
+    // Corner posts: fire bowls towards the goblins, stones of light towards the fort.
     k.loft(0x3d3248, [[-.4, .5], [-.1, .44], [.55, .36], [.7, .42], [.78, .4]], { at: [s * 5.75, 0, -7.75], n: 7, tip: 0x8d7894, jitter: .12 });
     k.loft(IRON, [[.74, .2], [.9, .33], [.97, .33], [.97, .25]], { at: [s * 5.75, 0, -7.75], n: 8, mat: METAL, tip: 0x98a0ad });
     for (let i = 0; i < 6; i++) k.ball(i % 2 ? 0xff6a1c : 0xffb23c, [s * 5.75 + Math.sin(i * 2.4) * .14, 1, -7.75 + Math.cos(i * 2.4) * .14], .085, { detail: 0, mat: GLOW, jitter: 0 });
     for (const a of [.6, 2.2, 3.8, 5.4]) k.spike(BONE, [s * 5.75 + Math.sin(a) * .36, .6, -7.75 + Math.cos(a) * .36], [s * 5.75 + Math.sin(a) * .62, 1.05, -7.75 + Math.cos(a) * .62], .075, { n: 5, tip: 0xfff4d8 });
-    k.loft(MARBLE, [[-.4, .48], [-.1, .42], [.6, .36], [.68, .46], [.78, .46]], { at: [s * 5.75, 0, 7.75], n: 8, tip: MARBLETIP, jitter: .06 }); k.loft(GOLD, [[.78, .34], [.84, .34]], { at: [s * 5.75, 0, 7.75], n: 8, mat: METAL, tip: GOLDTIP });
-    k.gem(0x4aa8ff, [s * 5.75, 1.12, 7.75], .2, .66, { tip: 0xc6ecff, jitter: .08 }); for (const a of [.8, 2.4, 3.9, 5.5]) k.spike(GOLD, [s * 5.75 + Math.sin(a) * .28, .82, 7.75 + Math.cos(a) * .28], [s * 5.75 + Math.sin(a) * .3, 1.14, 7.75 + Math.cos(a) * .3], .05, { n: 4, mat: METAL, tip: GOLDTIP });
+    k.loft(WOOD, [[-.4, .5], [-.1, .43], [.7, .39]], { at: [s * 5.75, 0, 7.75], n: 10, tip: WOODTIP, jitter: .12 }); k.loft(0xe0bd84, [[.7, .35], [.73, .35]], { at: [s * 5.75, 0, 7.75], n: 10, tip: 0xf0d8a4 });
+    for (const y of [.2, .28, .5]) k.loft(ROPE, [[y, .44], [y + .06, .44]], { at: [s * 5.75, 0, 7.75], n: 10, tip: 0xe0c791 });
+    k.gem(0x4aa8ff, [s * 5.75, 1.12, 7.75], .2, .66, { tip: 0xc6ecff, jitter: .08 }); for (const a of [.8, 2.4, 3.9, 5.5]) k.spike(BONE, [s * 5.75 + Math.sin(a) * .28, .7, 7.75 + Math.cos(a) * .28], [s * 5.75 + Math.sin(a) * .36, 1.14, 7.75 + Math.cos(a) * .36], .07, { n: 5, tip: 0xfff4d8 });
   }
   return k.still(false);
 }
