@@ -1,5 +1,5 @@
-// The two gates: the horned skull the goblins come out of, and the winged
-// royal arch they must not reach. Both are built round the same opening, which
+// The two gates: the horned skull the goblins come out of, and the gate
+// of the Stronghold they must not reach. Both are built round the same opening, which
 // stays clear: .84 to each side, straight to 1.62 and a half circle above that.
 import { Group, Mesh, MeshStandardMaterial } from "../vendor/three/three.module.js";
 import { Kit, unitMaterial, METAL, GLOSS, GLOW } from "./kit.js";
@@ -7,7 +7,7 @@ import { group, skull } from "./scenery.js";
 
 const TAU = Math.PI * 2, DEG = 180 / Math.PI;
 const BONE = 0xe9dcbb, BONEDARK = 0x7a5a45, LAVA = 0xff5a1c, HOT = 0xffb84a, BASALT = 0x34283f, BASALTTIP = 0x6d5878;
-const MARBLE = 0xd9d3c6, MARBLETIP = 0xfffaf0, GOLD = 0xe8b13c, GOLDTIP = 0xffe08a, BLUE = 0x2f6fd6, BLUETIP = 0x7db4ff;
+const GOLD = 0xe8b13c, GOLDTIP = 0xffe08a;
 
 export function skullGate() {
   const k = new Kit();
@@ -58,64 +58,93 @@ export function skullGate() {
   return k;
 }
 
-// The royal arch. `glow` holds what shines in the colour of the keep's owner.
-export function royalGate() {
+// The Stronghold: the exit arch is its gate, and the castle stands behind it.
+// `glow` holds what shines in the colour of its owner.
+const WALL = 0xa79f97, WALLTIP = 0xd2cabd, TIMBER = 0x7a4c38, TIMBERTIP = 0xb07a52, SLATE = 0x2f6fc4, SLATETIP = 0x7db4ee, LAMP = 0xffc65c;
+export function stronghold() {
   const k = new Kit(), glow = new Kit();
   k.seed = 23;
+  // A round tower: a battered foot, courses of stone, a timber gallery and a shingled cone.
+  const tower = (x, z, r, h, { roof = 1.5, flag = false, lights = [0] } = {}) => {
+    k.loft(0x8f8881, [[-.2, r * 1.32], [.14, r * 1.22], [.42, r * 1.04]], { at: [x, 0, z], n: 10, tip: WALL });
+    k.loft(WALL, [[.36, r * 1.03], [h * .55, r * .95], [h, r]], { at: [x, 0, z], n: 10, tip: WALLTIP, jitter: .08 });
+    // Stones that stand proud of the wall.
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, y = .55 + (i * .37 % 1) * (h - .85); k.box(i % 2 ? 0xc3bab0 : 0x8d857f, [x + Math.sin(a) * r * .96, y, z + Math.cos(a) * r * .96], [.2, .12, .08], { rot: [0, a * DEG, 0], jitter: .1 }); }
+    for (let i = 0; i < 10; i++) { const a = (i + .5) / 10 * TAU; k.spike(TIMBER, [x + Math.sin(a) * r * .95, h - .26, z + Math.cos(a) * r * .95], [x + Math.sin(a) * r * 1.28, h + .06, z + Math.cos(a) * r * 1.28], .05, { n: 4, tip: TIMBERTIP }); }
+    k.loft(TIMBER, [[h, r * 1.26], [h + .06, r * 1.34], [h + .36, r * 1.3]], { at: [x, 0, z], n: 10, tip: TIMBERTIP, jitter: .12 });
+    for (const a of lights) { const X = x + Math.sin(a) * r * .99, Z = z + Math.cos(a) * r * .99; k.box(TIMBER, [X, h * .62 + .1, Z], [.24, .42, .06], { rot: [0, a * DEG, 0], tip: TIMBERTIP }); k.box(LAMP, [X + Math.sin(a) * .03, h * .62 + .1, Z + Math.cos(a) * .03], [.14, .3, .05], { rot: [0, a * DEG, 0], mat: GLOW, jitter: 0 }); }
+    if (!roof) {
+      // An open deck with a brazier on it.
+      k.loft(TIMBER, [[h + .3, r * 1.02], [h + .37, r * 1.02]], { at: [x, 0, z], n: 10, tip: TIMBERTIP });
+      for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; k.box(i % 2 ? WALLTIP : 0xc0b7ab, [x + Math.sin(a) * r * 1.2, h + .46, z + Math.cos(a) * r * 1.2], [.23, .3, .17], { rot: [0, a * DEG, 0], tip: 0xeae3d6, jitter: .08 }); }
+      k.loft(0x4a3a3c, [[h + .36, .1], [h + .5, .2], [h + .62, .24]], { at: [x, 0, z], n: 8, tip: 0x7d6a66 }); k.gem(0xffa02e, [x, h + .74, z], .16, .34);
+      return;
+    }
+    const top = h + .3, R = r * 1.55, rows = 5;
+    for (let i = 0; i < rows; i++) { const t = i / rows, at = n => R * (1 - n * .93); k.loft(i % 2 ? 0x3c82d8 : SLATE, [[top + t * roof, at(t) * .95], [top + .05 + t * roof, at(t) * 1.03], [top + (t + 1.12 / rows) * roof, at(t + 1 / rows) * .96]], { at: [x, 0, z], n: 10, turn: i * .5, tip: SLATETIP, jitter: .12 }); }
+    k.ball(GOLD, [x, top + roof + .05, z], .085, { mat: METAL, tip: GOLDTIP });
+    if (flag) {
+      k.tube(TIMBER, [[x, top + roof, z], [x, top + roof + .75, z]], [.035, .03], { n: 5 });
+      glow.plate(0xffffff, [[0, .19], [.62, .1], [.42, 0], [.62, -.12], [0, -.19]], .04, { at: [x + .02, top + roof + .54, z], rot: [-24, 0, 0], jitter: 0 });
+    }
+  };
+  const merlons = (n, from, to) => { for (let i = 0; i < n; i++) { const t = i / (n - 1), [x, y, z] = from.map((v, a) => v + (to[a] - v) * t); k.box(i % 2 ? WALLTIP : 0xc0b7ab, [x, y, z], [.24, .26, .26], { top: [.86, .86], jitter: .08, tip: 0xeae3d6 }); } };
+  const ivy = (x, y, z, n, spread = .3) => { for (let i = 0; i < n; i++) k.ball(i % 3 ? 0x5f8f3c : 0x7dac4a, [x + (k.random() - .5) * spread, y - i * .13, z + (k.random() - .5) * spread * .6], [.15 - i * .008, .12, .13], { detail: 0, rough: .3, tip: 0xa8d060, jitter: .12 }); for (let i = 0; i < 3; i++) k.ball(0xd8414f, [x + (k.random() - .5) * spread, y - .1 - k.random() * n * .1, z + .14], .05, { detail: 0, mat: GLOSS }); };
   k.both(s => {
-    // Legs with gold feet and heads.
-    k.box(0xb9b2a6, [s * 1.13, -.02, 0], [.58, .34, .72], { tip: MARBLE });
-    k.loft(MARBLE, [[.12, .24, .28], [.9, .215, .25], [1.5, .235, .27]], { at: [s * 1.13, 0, 0], n: 8, tip: MARBLETIP });
-    k.box(GOLD, [s * 1.13, .2, 0], [.54, .09, .66], { mat: METAL, tip: GOLDTIP }); k.box(GOLD, [s * 1.13, 1.52, 0], [.56, .13, .7], { mat: METAL, tip: GOLDTIP });
-    // Round towers with tiled roofs.
-    const x = s * 1.92;
-    k.loft(0xaea799, [[-.2, .56], [.12, .52], [.2, .46]], { at: [x, 0, 0], n: 10, tip: MARBLE });
-    k.loft(MARBLE, [[.16, .41], [1, .385], [1.78, .4]], { at: [x, 0, 0], n: 10, tip: MARBLETIP });
-    k.loft(GOLD, [[1.0, .4], [1.03, .425], [1.1, .425], [1.13, .4]], { at: [x, 0, 0], n: 10, mat: METAL, tip: GOLDTIP });
-    k.loft(MARBLE, [[1.7, .4], [1.84, .52], [1.98, .52]], { at: [x, 0, 0], n: 10, tip: MARBLETIP });
-    for (let i = 0; i < 4; i++) { const t = i / 4, r = .62 * (1 - t * .82); k.loft(i % 2 ? 0x3f86ea : BLUE, [[1.94 + t * 1.05, r * .96], [1.98 + t * 1.05, r], [1.98 + (t + .27) * 1.05, .62 * (1 - (t + .25) * .86)]], { at: [x, 0, 0], n: 10, turn: i * .5, tip: BLUETIP, jitter: .1 }); }
-    k.loft(GOLD, [[1.94, .63], [1.99, .655], [2.03, .62]], { at: [x, 0, 0], n: 10, mat: METAL, tip: GOLDTIP });
-    k.ball(GOLD, [x, 3.08, 0], .1, { mat: METAL, tip: GOLDTIP }); k.spike(GOLDTIP, [x, 3.1, 0], [x, 3.42, 0], .045, { mat: METAL });
-    // A shield on each, its stone lit from inside.
-    k.plate(GOLD, [[-.24, .26], [.24, .26], [.23, -.06], [0, -.34], [-.23, -.06]], .06, { at: [x, .66, .42], rot: [-12, 0, 0], puff: .03, mat: METAL, tip: GOLDTIP });
-    k.plate(BLUE, [[-.18, .2], [.18, .2], [.17, -.05], [0, -.26], [-.17, -.05]], .06, { at: [x, .66, .45], rot: [-12, 0, 0], puff: .03, mat: GLOSS, tip: BLUETIP });
-    glow.gem(0xffffff, [x, .68, .53], .06, .16, { jitter: 0 });
-    for (const a of [-1, 0, 1]) glow.plate(0xffffff, [[-.06, 0], [.06, 0], [.06, .2], [0, .29], [-.06, .2]], .05, { at: [x + Math.sin(a) * .4, 1.28, Math.cos(a) * .4], rot: [0, a * DEG, 0], jitter: 0 });
-    // Roses round the feet.
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI - .2, bx = x + Math.cos(a) * .56, z = Math.sin(a) * .56; k.ball(0x4f8f3e, [bx, .0, z], [.2, .18, .2], { rough: .3, tip: 0x93cc5c, jitter: .1 }); k.ball(i % 2 ? 0xffffff : 0xf58fb4, [bx + .03, .17, z + .04], .065, { detail: 0, tip: 0xffe9f0 }); }
+    // The legs of the arch, and the towers either side of it.
+    k.box(0x8f8881, [s * 1.13, -.02, 0], [.6, .36, .74], { tip: WALL });
+    k.loft(WALL, [[.12, .25, .3], [.9, .22, .27], [1.6, .245, .29]], { at: [s * 1.13, 0, 0], n: 8, tip: WALLTIP });
+    k.box(TIMBER, [s * 1.13, 1.54, 0], [.56, .13, .7], { tip: TIMBERTIP });
+    tower(s * 1.95, .02, .46, 1.75, { roof: 0, lights: [0, -s * .9] });
+    // A shield on each tower, its stone lit from inside.
+    k.plate(GOLD, [[-.22, .24], [.22, .24], [.21, -.06], [0, -.32], [-.21, -.06]], .06, { at: [s * 1.95, .62, .52], rot: [-10, 0, 0], puff: .03, mat: METAL, tip: GOLDTIP });
+    glow.plate(0xffffff, [[-.15, .17], [.15, .17], [.14, -.05], [0, -.23], [-.14, -.05]], .06, { at: [s * 1.95, .62, .56], rot: [-10, 0, 0], puff: .02, jitter: 0 });
+    ivy(s * 2.36, 1.1, .26, 7);
   });
-  // The arch: marble, with every other stone in blue and gold ribs between.
+  // The arch: rough stone, a timber wedge between every two.
   for (let i = 0; i < 9; i++) {
-    const a = (i + .5) / 9 * Math.PI, blue = i % 2;
-    k.box(blue ? BLUE : MARBLE, [Math.cos(a) * 1.13, 1.62 + Math.sin(a) * 1.13, 0], [.42, .5, blue ? .6 : .68], { rot: [0, 0, a * DEG - 90], top: [1.24, 1], chamfer: .05, tip: blue ? BLUETIP : MARBLETIP, mat: blue ? GLOSS : undefined, jitter: .05 });
+    const a = (i + .5) / 9 * Math.PI, wood = i % 2;
+    k.box(wood ? 0x8c857e : WALL, [Math.cos(a) * 1.13, 1.62 + Math.sin(a) * 1.13, 0], [.43, .5 + (i * 3 % 4) * .02, wood ? .62 : .72], { rot: [0, 0, a * DEG - 90], top: [1.24, 1], chamfer: .06, tip: wood ? WALL : WALLTIP, jitter: .1 });
   }
-  for (const [R, z, r] of [[.9, .33, .05], [1.37, .33, .045], [1.37, -.33, .045]]) k.ring(GOLD, [0, 1.62, z], R, r, { rot: [0, 0, 0], arc: Math.PI, n: 14, m: 5, mat: METAL, tip: GOLDTIP });
+  for (const z of [.36, -.36]) k.ring(GOLD, [0, 1.62, z], .9, .045, { arc: Math.PI, n: 14, m: 5, mat: METAL, tip: GOLDTIP });
+  // Curtain walls run back to the keep, with a courtyard between them.
+  k.both(s => {
+    k.box(WALL, [s * 1.86, .52, .98], [.34, 1.3, 1.35], { tip: WALLTIP, jitter: .06 });
+    k.box(0x8f8881, [s * 1.86, -.06, .98], [.5, .3, 1.45], { tip: WALL });
+    merlons(4, [s * 1.86, 1.28, .5], [s * 1.86, 1.28, 1.5]);
+  });
+  k.box(0xb9a98d, [0, -.12, 1.2], [3.5, .16, 1.9], { chamfer: .04, tip: 0xd8c8a4 });
   // The crest is a mesh of its own, so that the board need not lie in its shade.
   k.joint("gate", null, [0, 0, 0]).joint("crest", "gate", [0, 0, 0]).on("crest");
-  // The crown on the keystone, round one great stone.
-  k.loft(GOLD, [[2.84, .33, .3], [2.98, .36, .33], [3.05, .33, .3]], { n: 10, mat: METAL, tip: GOLDTIP, at: [0, 0, .06] });
-  for (let i = 0; i < 8; i++) { const a = i / 8 * TAU, x = Math.sin(a) * .33, z = .06 + Math.cos(a) * .3; k.spike(GOLD, [x, 3, z], [x * 1.32, 3.32 + (i % 2) * .08, .06 + (z - .06) * 1.32], .085, { n: 4, mat: METAL, tip: GOLDTIP }); k.ball(i % 2 ? 0xff5470 : 0xfff6df, [x * 1.33, 3.35 + (i % 2) * .08, .06 + (z - .06) * 1.33], .045, { detail: 0, mat: GLOSS }); }
-  glow.gem(0xffffff, [0, 3.16, .06], .21, .52, { jitter: .06 });
-  // Wings, tipped back to face the player, answer the horns at the other end.
-  k.both(s => {
-    for (let row = 0; row < 2; row++) for (let i = 0; i < 6 - row; i++) {
-      const a = (8 + i * 15 + row * 7) / DEG, L = (1.32 - i * .13) * (row ? .62 : 1), w = .12;
-      k.plate(row ? 0xfff7e6 : 0xf3f0ea, [[0, -w * .5], [L * .7, -w], [L, 0], [L * .72, w * .9], [0, w * .5]].map(([x, y]) => [s * x, y]), .04, { at: [s * .3, 2.86 + row * .05 + i * .035, .08 + row * .07 - i * .02], rot: [-52, 0, s * a * DEG], puff: .02, tip: row ? GOLDTIP : 0xa9d2ff, jitter: .05 });
-    }
-    k.ball(GOLD, [s * .34, 2.96, .14], [.13, .15, .12], { mat: METAL, tip: GOLDTIP });
-  });
+  // The gatehouse over the arch: a timber gallery under a shingled ridge.
+  k.box(WALL, [0, 2.78, .1], [2.5, .34, .74], { tip: WALLTIP, jitter: .06 });
+  merlons(7, [-1.14, 3.06, .36], [1.14, 3.06, .36]); merlons(7, [-1.14, 3.06, -.16], [1.14, 3.06, -.16]);
+  glow.plate(0xffffff, [[-.3, .42], [.3, .42], [.3, -.3], [0, -.52], [-.3, -.3]], .05, { at: [0, 2.56, .52], rot: [-8, 0, 0], jitter: 0 });
+  k.box(GOLD, [0, 2.98, .52], [.76, .09, .1], { mat: METAL, tip: GOLDTIP });
+  k.ball(GOLD, [0, 2.6, .57], [.13, .13, .05], { mat: METAL, tip: GOLDTIP });
+  // The great keep leans well back: the board is seen from above, and a
+  // castle that stood straight would be nothing but roofs.
+  const mine = k.parts.length, lit = glow.parts.length;
+  // The great keep and its turrets, and two towers at the back corners.
+  k.loft(0x8f8881, [[-.2, 1.02, .62], [.3, .92, .55]], { at: [0, 0, 1.55], n: 4, turn: .5, tip: WALL });
+  k.loft(WALL, [[.2, 1.0, .72], [1.7, .92, .66], [2.1, 1, .74]], { at: [0, 0, 1.5], n: 8, tip: WALLTIP, jitter: .08 });
+  merlons(6, [-.78, 2.2, 1.98], [.78, 2.2, 1.98]);
+  tower(0, 1.36, .58, 2.7, { roof: 1.1, flag: true, lights: [-.5, .5] });
+  k.both(s => { tower(s * 1.86, 1.86, .4, 1.55, { roof: 1.0, lights: [0] }); ivy(s * 1.44, 1.2, 2.06, 8, .34); });
+  // Its back door, a lamp on either side, and the study above where new things are found out.
+  k.plate(TIMBER, [[-.3, -.42], [.3, -.42], [.3, .2], [0, .46], [-.3, .2]], .08, { at: [0, .42, 2.2], tip: TIMBERTIP });
+  k.both(s => { k.box(LAMP, [s * .5, .62, 2.16], [.13, .19, .13], { mat: GLOW, jitter: 0 }); k.spike(TIMBER, [s * .5, .74, 2.16], [s * .5, .9, 2.16], .11, { n: 4 }); });
+  k.ring(TIMBER, [0, 1.42, 2.16], .24, .05, { n: 12, m: 5, tip: TIMBERTIP }); k.ball(0x7fe0c0, [0, 1.42, 2.13], [.2, .2, .07], { mat: GLOW, jitter: 0 });
+  for (const [kit, from] of [[k, mine], [glow, lit]]) kit.placed(from, [0, -.5, 1.95], [-46, 0, 0], .8);
   k.on("gate");
-  // Steps down to the garden, and the carpet over them.
-  k.box(0xc4bcae, [0, -.12, .74], [2.05, .16, .84], { chamfer: .04, tip: MARBLETIP }); k.box(0xb5ad9f, [0, -.18, 1.28], [2.4, .12, .5], { chamfer: .04, tip: MARBLE });
-  k.box(BLUE, [0, -.03, .76], [.98, .045, .86], { chamfer: .012, tip: 0x3a7ce2 }); k.box(BLUE, [0, -.11, 1.3], [.98, .05, .5], { chamfer: .012, tip: 0x3a7ce2 });
-  k.both(s => { k.box(GOLD, [s * .43, -.022, .76], [.07, .05, .87], { chamfer: .01, tip: GOLDTIP }); k.box(GOLD, [s * .43, -.102, 1.3], [.07, .055, .51], { chamfer: .01, tip: GOLDTIP }); });
+  k.box(0xc4bcae, [0, -.16, 2.42], [1.3, .1, .5], { chamfer: .04, tip: WALLTIP });
   return { k, glow };
 }
 
 export function portals() {
   const root = new Group();
   const entrance = group("gate-entrance", new Mesh(skullGate().still(), unitMaterial()));
-  const { k, glow } = royalGate();
+  const { k, glow } = stronghold();
   const shine = new Mesh(glow.still(), new MeshStandardMaterial({ color: 0x1a2030, emissive: 0x1f7dff, roughness: .35 }));
   shine.name = "gate-exit-glow";
   const [arch, crest] = [0, 1].map(bone => new Mesh(k.geometry(k.bake([bone])), unitMaterial()));

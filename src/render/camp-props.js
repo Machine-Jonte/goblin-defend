@@ -179,18 +179,32 @@ export function ruin() {
   for (let i = 0; i < 6; i++) k.ball(0xff6a1e, [(k.random() - .5) * 1.1, 1.62, (k.random() - .5) * 1.1], .09, { mat: GLOW, detail: 0 });
   return k;
 }
-// The stronghold on the ridge.
+// The Stronghold on the ridge: the castle at the end of the board (models/portals.js) seen
+// from far away at dusk, with its open gate towers, its great keep and its blue cones.
 export function keep() {
-  const k = new Kit(), S = 0x20264a, T = 0x343a68, ROOF = 0x2b2146;
-  const tower = (x, z, r, h, cap) => {
-    k.loft(S, [[0, r * 1.16], [h * .5, r], [h, r * .94]], { at: [x, 0, z], n: 9, tip: T, jitter: .1 }); k.loft(T, [[h - .1, r], [h + .12, r * 1.22], [h + .4, r * 1.2]], { at: [x, 0, z], n: 9, jitter: .1 });
-    if (cap) { k.loft(ROOF, [[h + .36, r * 1.3], [h + .5 + r * 1.3, r * .5], [h + .7 + r * 2.8, .02]], { at: [x, 0, z], n: 8, tip: 0x4a3156, jitter: .1 }); }
-    for (let i = 0; i < 3; i++) k.box(0xffb84e, [x + (i - 1) * r * .5, h * (.4 + i % 2 * .28), z + r * .97], [r * .13, r * .26, .1], { mat: GLOW, jitter: 0 });
+  const k = new Kit(), S = 0x20264a, T = 0x3d4478, ROOF = 0x254a86, WOOD = 0x3a2738;
+  const windows = (x, z, r, h) => { for (let i = 0; i < 3; i++) k.box(0xffb84e, [x + (i - 1) * r * .5, h * (.42 + i % 2 * .26), z + r * .97], [r * .15, r * .3, .1], { mat: GLOW, jitter: 0 }); };
+  const merlons = (n, x0, x1, y, z) => { for (let i = 0; i < n; i++) k.box(T, [x0 + (x1 - x0) * i / (n - 1), y, z], [.3, .34, .3], { jitter: .1 }); };
+  const tower = (x, z, r, h, roof) => {
+    k.loft(S, [[0, r * 1.25], [h * .3, r * 1.02], [h, r]], { at: [x, 0, z], n: 10, tip: T, jitter: .1 });
+    k.loft(WOOD, [[h - .1, r * 1.05], [h + .06, r * 1.34], [h + .4, r * 1.3]], { at: [x, 0, z], n: 10, tip: 0x5c3f4c, jitter: .1 });
+    windows(x, z, r, h);
+    if (!roof) {
+      round(9, r * 1.2, (X, Z, a) => k.box(T, [x + X, h + .52, z + Z], [.26, .34, .2], { rot: [0, a, 0], jitter: .1 }));
+      return k.gem(0xffa02e, [x, h + .72, z], .26, .6);
+    }
+    for (let i = 0; i < 4; i++) { const t = i / 4, w = n => r * 1.6 * (1 - n * .95); k.loft(i % 2 ? 0x2f5b9c : ROOF, [[h + .34 + t * roof, w(t)], [h + .34 + (t + .28) * roof, w(t + .25)]], { at: [x, 0, z], n: 10, turn: i * .5, tip: 0x4f7fc0, jitter: .1 }); }
   };
-  k.loft(S, [[0, 3.6, 1.6], [2.3, 3.4, 1.4]], { n: 4, tip: T, turn: .5, jitter: .08 });
-  for (let i = 0; i < 9; i++) k.box(T, [-2.2 + i * .55, 2.42, 1], [.32, .34, .3], { jitter: .1 });
-  tower(-2.7, .5, .75, 3.4, true); tower(2.7, .5, .75, 3, true); tower(0, -.6, 1.15, 5.2, true); tower(1.35, -.2, .55, 4.4, true);
-  k.plate(0xff7a34, [[-.26, 0], [.26, 0], [.26, .5], [0, .78], [-.26, .5]], .1, { at: [0, 0, 1.32], mat: GLOW, jitter: 0 });
+  k.loft(S, [[0, 3.4, 1.5], [2, 3.2, 1.3]], { n: 4, tip: T, turn: .5, jitter: .08 });
+  merlons(9, -2.2, 2.2, 2.12, 1);
+  tower(-1.45, 1, .62, 2.5, 0); tower(1.45, 1, .62, 2.5, 0);
+  tower(-2.75, -.1, .66, 3, 1.9); tower(2.75, -.1, .66, 3, 1.9);
+  k.loft(S, [[0, 1.7, 1.2], [3.6, 1.55, 1.1]], { at: [0, 0, -.5], n: 8, tip: T, jitter: .08 });
+  merlons(6, -1.15, 1.15, 3.74, .4);
+  tower(0, -.8, 1, 5, 2.6);
+  k.tube(WOOD, [[0, 7.8, -.8], [0, 9.2, -.8]], [.07, .05], { n: 5 });
+  k.plate(0xff7a34, [[0, .32], [1.15, .16], [.8, 0], [1.15, -.2], [0, -.32]], .06, { at: [.04, 8.8, -.8], mat: GLOW, jitter: 0 });
+  k.plate(0xff7a34, [[-.4, 0], [.4, 0], [.4, .7], [0, 1.1], [-.4, .7]], .1, { at: [0, 0, 1.36], mat: GLOW, jitter: 0 });
   return k;
 }
 export { mix };
