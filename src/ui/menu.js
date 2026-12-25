@@ -4,83 +4,75 @@ import { escapeHtml } from "./hud.js";
 import { checkpointsDefault, checkpointsMax, obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
 import { BOT_LEVEL_NAMES, botLevel } from "../rules/bot.js";
 import { homepageDemo } from "./demo.js";
+import { THEME_CSS } from "./theme.js";
 import { SOUND_CSS, soundSettings, bindSoundSettings } from "./sound-settings.js";
 import { MenuScene } from "../render/camp-thread.js";
 import { world } from "../../index.jsx";
 const MENU_CSS = `${SOUND_CSS}
-#menu { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding: calc(env(safe-area-inset-top,0px) + 16px) 14px calc(env(safe-area-inset-bottom,0px) + 16px);
-  background: radial-gradient(ellipse at 50% 30%, #2d6a2088, #0f2a0bdd); font-family: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", "Trebuchet MS", system-ui, sans-serif; color:#fff; z-index:5; }
+#menu { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding: calc(env(safe-area-inset-top,0px) + 34px) 14px calc(env(safe-area-inset-bottom,0px) + 14px);
+  background:#101913; font-family:var(--plain); color:var(--cream); z-index:5; isolation:isolate; contain:layout paint; transform:translateZ(0); }
 #menu.on { display:flex; }
-#menu { isolation:isolate; contain:layout paint; transform:translateZ(0); }
-/* The live scene is the title; its name is still there for screen readers. */
-#menu .home-title { position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
-#menu .box { width:100%; max-width:380px; max-height:100%; overflow:auto; border-radius:20px; padding:16px 14px; background: linear-gradient(#5a3b1f, #2c1a0b);
-  border:3px solid #120802; box-shadow: inset 0 0 0 2px #8a5a2a, 0 8px 30px #000a; }
-#menu .txt { font-weight:900; text-shadow: 0 2px 0 rgba(0,0,0,.55), 0 0 2px rgba(0,0,0,.7); }
-#menu h1 { margin: 0 0 2px; text-align:center; font-size:40px; letter-spacing:0; color:#ffd04d; text-shadow: 0 3px 0 #7a3d00, 0 5px 0 #0008; }
-#menu h2 { margin: 0 0 10px; text-align:center; font-size:22px; }
-#menu .sub { text-align:center; font-size:13px; color:#f3dfb8; margin-bottom:14px; }
-#menu .btn { display:block; width:100%; margin: 8px 0; padding: 12px; font: inherit; font-size:17px; font-weight:900; color:#fff; border-radius:14px; border:3px solid #000;
-  background: linear-gradient(#64d85a, #2a8f2a); box-shadow: inset 0 2px 0 #fff5, 0 4px 0 #0008; cursor:pointer; text-shadow: 0 2px 0 #0008; }
-#menu .btn.b { background: linear-gradient(#6fb4ff, #2f6fd1); }
-#menu .btn.g { background: linear-gradient(#8a6a4a, #5a3e22); font-size:15px; padding:9px; }
-#menu .btn[disabled] { filter: grayscale(1) brightness(.7); cursor:default; }
+#menu .txt { font-weight:900; text-shadow:0 2px 0 #0008, 0 0 2px #000a; }
+#menu .paper .txt, #menu .paper.txt { text-shadow:none; }
+/* The panel: a frame of planks, its title nailed over the top, vines round it. */
+#menu .box { position:relative; display:flex; flex-direction:column; width:100%; max-width:400px; max-height:100%; box-sizing:border-box; filter:drop-shadow(0 10px 14px #0007); }
+#menu .box-in { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:24px 14px 10px; scrollbar-width:thin; scrollbar-color:#8b5d52 transparent; }
+#menu .box-title { position:absolute; z-index:1; top:-38px; left:12px; right:12px; min-height:52px; box-sizing:border-box; display:flex; align-items:center; justify-content:center; font-size:27px; }
+#menu .box-title.painted { font-size:31px; }
+#menu .box > .cross { position:absolute; z-index:2; top:-32px; right:20px; }
+#menu .box > .vine.top { top:-38px; left:-24px; width:80px; height:59px; z-index:2; }
+#menu .box > .vine.side { right:-19px; bottom:-12px; }
+#menu .box > .vine.top.right { left:auto; right:-24px; transform:scaleX(-1); }
+#menu .box > .potion { left:-10px; top:104px; z-index:3; --drop:64px; animation:potion-sway 4.6s ease-in-out infinite alternate; transform-origin:50% -60px; }
+@keyframes potion-sway { from { transform:rotate(-3deg); } to { transform:rotate(3deg); } }
+#menu .sub { text-align:center; font-size:13px; line-height:1.45; color:#ecd5b4; margin-bottom:12px; overflow-wrap:anywhere; }
+#menu .btn { display:block; width:100%; margin:8px 0; min-height:54px; padding:4px 12px 6px; font-size:21px; line-height:1.1; }
+#menu .btn.g { min-height:48px; font-size:18px; }
 #menu .row { display:flex; gap:8px; align-items:center; }
 #menu .row .btn { flex:1; min-width:0; width:auto; }
-#menu input { flex:1; min-width:0; width:100%; font: inherit; font-size:20px; font-weight:900; text-transform:uppercase; letter-spacing:0; text-align:center; padding:10px; border-radius:12px; border:3px solid #000; background:#f6e7c8; color:#2b1a0c; }
-#menu .coverage { margin:18px 0 10px; }
+#menu .rules { margin:0 0 12px; padding:6px 8px 4px; }
 #menu .coverage-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:16px; }
 #menu .coverage-heading label { min-width:0; }
-#menu .coverage-heading output { flex:none; color:#ffd04d; font-size:22px; font-variant-numeric:tabular-nums; }
-#menu input[type="range"] { display:block; box-sizing:border-box; width:100%; height:44px; margin:4px 0; padding:0; border:0; border-radius:0; background:transparent; accent-color:#ffd04d; cursor:pointer; }
-#menu input[type="range"]:focus-visible { outline:2px solid #ffd04d; outline-offset:2px; }
-#menu .choice { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px; font-size:16px; }
-#menu .options { display:flex; gap:3px; }
-#menu .options button { min-width:40px; min-height:44px; padding:4px 8px; font:inherit; color:#f3dfb8; background:#3a2a1c; border:2px solid #6d4d2c; border-radius:8px; }
-#menu .options button[aria-pressed="true"] { color:#3a2408; background:#ffd04d; border-color:#fff0a8; }
-#menu .coverage-bounds { display:flex; justify-content:space-between; font-size:13px; color:#f3dfb8; }
-#menu .err { color:#ff8a7a; text-align:center; font-size:13px; min-height:16px; }
-#menu .code { text-align:center; font-size:36px; letter-spacing:0; color:#ffd04d; margin: 4px 0 2px; overflow-wrap:anywhere; }
-#menu .seat { display:flex; flex-direction:row; align-items:center; gap:8px; padding:6px 8px; margin:6px 0; border-radius:12px; background:#0005; border:2px solid #0008; }
-#menu .seat .pf { flex:none; width:40px; height:40px; border-radius:10px; border:3px solid #ffd04d; background:var(--c); }
+#menu .coverage-heading output { flex:none; font-family:var(--title); font-weight:400; font-size:23px; font-variant-numeric:tabular-nums; }
+#menu .coverage-bounds { display:flex; justify-content:space-between; font-size:12px; margin-bottom:8px; }
+#menu .choice { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; margin:0 0 4px; font-size:16px; }
+#menu .switch > button { min-height:36px; }
+#menu .switch.numbers > button { min-width:34px; font-size:17px; }
+#menu .err { color:#ff9c8c; text-align:center; font-size:13px; min-height:16px; overflow-wrap:anywhere; }
+#menu .err:empty { min-height:0; }
+#menu .seat { display:flex; flex-direction:row; align-items:center; gap:9px; padding:0 4px; margin:5px 0; }
+#menu .seat .pf { flex:none; width:40px; height:40px; box-sizing:border-box; border-radius:7px; border:3px solid var(--ink); background:var(--c); }
 #menu .seat .pf img { width:100%; height:100%; object-fit:cover; display:block; transform:none; }
 #menu .seat .n { flex:1; min-width:0; overflow-wrap:anywhere; font-size:16px; }
-#menu .seat .lvl { flex:0 0 auto; min-width:76px; min-height:36px; padding:6px 10px; font:inherit; font-size:13px; font-weight:900; color:#fff; border-radius:4px; border:2px solid #141c12; background:linear-gradient(#7a5a34,#4e3720); box-shadow:inset 0 0 0 1px #b08a58,0 3px 0 #10160e; cursor:pointer; }
-#menu .seat .k { flex:0 0 auto; max-width:90px; text-align:right; overflow-wrap:anywhere; font-size:12px; color:#f3dfb8; }
-#menu .seat:has(.place) { display:grid; grid-template-columns:20px 40px minmax(0,1fr); column-gap:8px; row-gap:2px; }
-#menu .seat:has(.place) .place, #menu .seat:has(.place) img { grid-row:1 / 3; }
+#menu .seat .lvl { flex:0 0 auto; min-width:88px; min-height:40px; padding:0 4px 2px; font-size:15px; }
+#menu .seat .k { flex:0 0 auto; max-width:90px; text-align:right; overflow-wrap:anywhere; font-size:12px; color:#6b3f38; }
+#menu .seat:has(.place) { display:grid; grid-template-columns:22px 40px minmax(0,1fr); column-gap:8px; row-gap:2px; }
+#menu .seat:has(.place) .place, #menu .seat:has(.place) .pf { grid-row:1 / 3; }
 #menu .seat:has(.place) .n, #menu .seat:has(.place) .k { grid-column:3; }
 #menu .seat:has(.place) .k { max-width:none; text-align:left; }
-#menu .sub, #menu .err { overflow-wrap:anywhere; }
-#menu .games-heading { margin:16px 0 8px; text-align:left; font-size:17px; color:#ffd04d; }
+#menu .place { flex:none; width:22px; font-family:var(--title); font-size:24px; text-align:center; color:#a72a36; }
+/* The games to join stand on a shelf of their own. */
+#menu .games-heading { display:flex; align-items:center; gap:10px; margin:14px 0 8px; font-family:var(--title); font-weight:400 !important; font-size:19px; line-height:20px; color:var(--cream); }
+#menu .games-heading::before, #menu .games-heading::after { content:""; flex:1; height:10px; background:var(--rope) left center / 24px 10px repeat-x; border-radius:5px; }
 #menu .games { display:grid; gap:6px; }
-#menu .game { display:flex; align-items:center; gap:10px; width:100%; box-sizing:border-box; padding:12px 10px; text-align:left; font:inherit; color:#fff; background:#0005; border:2px solid #0008; border-radius:12px; cursor:pointer; }
-#menu .game:focus-visible { outline:2px solid #ffd04d; outline-offset:2px; }
+#menu .game { display:flex; align-items:center; gap:10px; width:100%; min-height:52px; box-sizing:border-box; padding:2px 6px; text-align:left; font:inherit; background:none; cursor:pointer; transition:transform .08s, filter .08s; }
+#menu .game:active:not([disabled]) { transform:translateY(2px); }
+#menu .game:hover:not([disabled]) { filter:brightness(1.07); }
+#menu .game:focus-visible { outline:3px solid var(--gold); outline-offset:1px; }
 #menu .game[disabled] { cursor:default; opacity:.65; }
 #menu .game-name { flex:1; min-width:0; overflow-wrap:anywhere; font-size:15px; }
-#menu .game-status { flex:none; text-align:right; font-size:12px; line-height:1.5; color:#f3dfb8; }
-#menu .games-note { margin:4px 0; text-align:left; font-size:13px; line-height:1.5; color:#f3dfb8; }
-@media (min-width:768px) {
-  #menu .box:has(.games) { max-width:960px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:0 14px; padding:24px; }
-  #menu .box:has(.games) > h1, #menu .box:has(.games) > .btn, #menu .box:has(.games) > .sub, #menu .box:has(.games) > .games-heading, #menu .box:has(.games) > .games, #menu .box:has(.games) > .err, #menu .box:has(.games) > .row { grid-column:1 / -1; }
-  #menu .games { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  #menu .games-note { grid-column:1 / -1; }
-}
-#menu-sound { position:absolute; z-index:2; top:calc(env(safe-area-inset-top,0px) + 14px); right:max(14px,calc(var(--appfold-menu-inset-right,0px) + 8px)); }
-#menu-sound summary { display:grid; place-items:center; width:44px; height:44px; box-sizing:border-box; margin-left:auto; list-style:none; cursor:pointer; border:2px solid #c6a363; border-radius:6px; background:linear-gradient(#43504a,#202d28); box-shadow:inset 0 0 0 1px #101c16,0 3px 0 #0007; }
+#menu .game-status { flex:none; text-align:right; font-size:12px; line-height:1.4; color:#6b3f38; }
+#menu .games-note { display:flex; align-items:center; justify-content:center; min-height:48px; box-sizing:border-box; margin:0; padding:2px 8px; text-align:center; font-size:14px; line-height:1.4; }
+#menu-sound { position:absolute; z-index:4; top:calc(env(safe-area-inset-top,0px) + 14px); right:max(14px,calc(var(--appfold-menu-inset-right,0px) + 8px)); }
+#menu-sound summary { display:grid; place-items:center; width:52px; height:48px; box-sizing:border-box; margin-left:auto; padding:0; list-style:none; }
 #menu-sound summary::-webkit-details-marker { display:none; }
-#menu-sound summary:focus-visible { outline:3px solid #fff1ce; outline-offset:3px; }
-#menu-sound svg { width:26px; height:26px; fill:#f0ce82; stroke:#f0ce82; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+#menu-sound svg { width:28px; height:28px; fill:var(--cream); stroke:var(--cream); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
 #menu-sound svg .on, #menu-sound svg .off { fill:none; }
-#menu-sound:not(:has(.sound-mute input:checked)) .off, #menu-sound:has(.sound-mute input:checked) .on { display:none; }
-#menu-sound .sound-settings { position:absolute; top:48px; right:0; width:220px; box-sizing:border-box; margin:0; border:1px solid #c6a363; border-radius:6px; background:#202d28; box-shadow:0 4px 10px #0007; }
-#menu-sound legend { float:left; width:100%; box-sizing:border-box; }
-#menu-sound legend + * { clear:both; }
-#menu .place { flex:none; width:20px; font-size:20px; text-align:center; color:#ffd04d; }
-#menu { background:#101913; }
+#menu-sound:has(.sound-on input:checked) svg .off, #menu-sound:not(:has(.sound-on input:checked)) svg .on { display:none; }
+#menu-sound .sound-settings { position:absolute; top:52px; right:0; width:250px; box-sizing:border-box; margin:0; }
+#menu > .menu-scenery { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
 #menu.over-battle { background:none; transition:background .6s; }
 #menu.over-battle .scene-sky { opacity:.55; }
-#menu > .menu-scenery { position:absolute; inset:0; z-index:-1; overflow:hidden; pointer-events:none; }
 #menu .scene-paint { position:absolute; background-size:100% 100%; }
 /* The camp's colours, blurred: what shows in the second before it is drawn. */
 #menu .scene-sky { position:absolute; inset:0; background:radial-gradient(ellipse 60% 22% at 50% 42%,#e8803a,#8a4a3a66 55%,transparent),linear-gradient(#1b2a5e,#4a4470 22%,#5a3f3a 45%,#24332e 70%,#1a2a2a); }
@@ -104,41 +96,20 @@ const MENU_CSS = `${SOUND_CSS}
 @keyframes gear-turn { to { transform:rotate(360deg); } }
 #menu:not(.painted) .scene-shade { background:linear-gradient(0deg,#080d0bb0,transparent 40%); }
 @media (min-width:768px) { #menu:not(.painted) .scene-shade { background:linear-gradient(90deg,#080d0bb0,transparent 48%); } }
-#menu .box { box-sizing:border-box; border-radius:6px; border:8px solid #493522; background:repeating-linear-gradient(0deg,#221d16f5 0px,#221d16f5 35px,#2e261cf5 36px,#2e261cf5 38px); box-shadow:inset 0 0 0 2px #88704b,0 0 0 2px #141710,0 14px 32px #0008; position:relative; padding:20px; }
-#menu .box::before { content:""; position:absolute; inset:4px; pointer-events:none; background:radial-gradient(circle at 3px 3px,#b2ad99 0 2px,#31362c 3px,transparent 4px),radial-gradient(circle at calc(100% - 3px) 3px,#b2ad99 0 2px,#31362c 3px,transparent 4px); }
-#menu .btn, #menu .btn.b, #menu .btn.g { border-radius:4px; border:2px solid #141c12; background:linear-gradient(#547341,#344f2b); box-shadow:inset 0 0 0 1px #8c9d69,inset 0 3px 0 #c2d49730,0 4px 0 #10160e; position:relative; padding-left:18px; padding-right:18px; transition:transform .08s,filter .08s; }
-#menu .btn.g { background:linear-gradient(#55594c,#343b31); box-shadow:inset 0 0 0 1px #8a8c76,0 4px 0 #10160e; }
-#menu .btn::before, #menu .btn::after { content:""; position:absolute; top:50%; width:4px; height:4px; margin-top:-2px; border-radius:50%; background:#b2ad99; box-shadow:0 1px 1px #000; }
-#menu .btn::before { left:7px; } #menu .btn::after { right:7px; }
-#menu .btn:active:not([disabled]), #menu .game:active:not([disabled]) { transform:translateY(3px); filter:brightness(1.15); }
-#menu .btn:focus-visible { outline:3px solid #e7c779; outline-offset:4px; }
-#menu .seat, #menu .game { border-radius:4px; }
-#menu h1 { color:#f1d288; }
-/* Home: the main button, then the games to join on a shelf of their own. */
-#menu.demo-home .box { padding:14px 16px 16px; }
-#menu.demo-home .btn { margin:0 0 12px; padding-top:14px; padding-bottom:14px; font-size:18px; }
-#menu.demo-home .games-heading { display:flex; align-items:center; gap:10px; margin:18px 0 10px; font-size:15px; line-height:18px; color:#f1d288; }
-#menu.demo-home .games-heading::before, #menu.demo-home .games-heading::after { content:""; flex:1; height:1px; background:#88704b; }
-#menu.demo-home .games-note { display:flex; align-items:center; justify-content:center; min-height:48px; box-sizing:border-box; margin:0; padding:8px 12px; text-align:center; background:#0004; border:1px dashed #88704b99; border-radius:4px; }
-#menu.demo-home .err { margin-top:8px; }
-#menu.demo-home .err:empty { display:none; }
 @media (max-width:767px) {
   #menu { align-items:flex-end; }
-  #menu.demo-home .box { max-height:48vh; }
-  #menu:not(.demo-home) > .box { max-height:65vh; }
-  #menu[data-mode="lobby"] > .box { max-height:72vh; padding:12px; }
+  #menu.demo-home > .box { max-height:50vh; }
+  #menu:not(.demo-home) > .box { max-height:68vh; }
+  #menu[data-mode="lobby"] > .box { max-height:76vh; }
   #menu[data-mode="lobby"] .sub { margin-bottom:8px; font-size:12px; }
-  #menu[data-mode="lobby"] .seat { margin:4px 0; padding:4px 6px; }
+  #menu[data-mode="lobby"] .seat { margin:3px 0; }
   #menu[data-mode="lobby"] .seat .pf { width:36px; height:36px; }
-  #menu[data-mode="lobby"] .err:empty { display:none; }
 }
 @media (min-width:768px) {
   #menu { justify-content:flex-start; padding-left:5%; }
-  #menu.demo-home .box { display:block; max-width:420px; }
-  #menu.demo-home .games { grid-template-columns:minmax(0,1fr); }
 }
 @media (prefers-reduced-motion:reduce) {
-  #menu .firelight, #menu .ember, #menu .gear { animation:none; }
+  #menu .firelight, #menu .ember, #menu .gear, #menu .potion { animation:none; }
 }
 `;
 const hexColor = r => "#" + r.toString(16).padStart(6, "0");
@@ -152,7 +123,7 @@ export const Menu = class {
   }) {
     this.thumbs = e, this.sdk = t, this.h = n;
     let i = document.createElement("style");
-    i.textContent = MENU_CSS, document.head.appendChild(i), this.el = document.createElement("div"), this.el.id = "menu", document.body.appendChild(this.el), this.pollT = null;
+    i.textContent = THEME_CSS + MENU_CSS, document.head.appendChild(i), this.el = document.createElement("div"), this.el.id = "menu", document.body.appendChild(this.el), this.pollT = null;
     this.sceneryUrls = {};
     this.scenery = document.createElement("div");
     this.scenery.className = "menu-scenery";
@@ -161,7 +132,7 @@ export const Menu = class {
       length: 6
     }, (_, i) => `<i class="ember" style="--delay:-${i * .53}s;--drift:${(i - 3) * 9}px"></i>`).join("")}</div><div class="scene-3d"></div><div class="scene-shade"></div>`;
     // Before the scenery, so it stays, open or not, from one menu to the next.
-    this.el.insertAdjacentHTML("beforeend", `<details id="menu-sound"><summary aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="on" d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></summary>${soundSettings("menu-sound")}</details>`);
+    this.el.insertAdjacentHTML("beforeend", `<details id="menu-sound"><summary class="slab" aria-label="Sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z"/><path class="on" d="M15 9a4 4 0 0 1 0 6M17.5 6.5a8 8 0 0 1 0 11"/><path class="off" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></summary>${soundSettings("menu-sound")}</details>`);
     const soundMenu = this.el.lastChild;
     bindSoundSettings(soundMenu, sound);
     addEventListener("pointerdown", e => {
@@ -238,7 +209,8 @@ export const Menu = class {
     const url = this.sceneryUrls[camp ? "forest-campfire" : "workshop-interior"];
     if (url) paint.style.backgroundImage = `url("${url}")`;
   }
-  show(e, scene = {}) {
+  // close: the id of the wooden cross on the title, where a screen has a way back.
+  show(title, e, { close, painted, ...scene } = {}) {
     if (homepageDemo) homepageDemo.setActive(false);
     // The last sight of the battle stays, dimmed, until the next scene is drawn.
     const overBattle = this.mode === "end" && !this.scene.drawn && !this.scene.broken;
@@ -256,7 +228,7 @@ export const Menu = class {
       portraits.get(source).push(box);
     }
     while (this.el.lastChild !== this.scenery) this.el.lastChild.remove();
-    this.el.insertAdjacentHTML("beforeend", (this.mode === "title" ? '<h1 class="home-title">Goblin Defend</h1>' : "") + `<div class="box">${e}</div>`);
+    this.el.insertAdjacentHTML("beforeend", `<div class="box wood-frame"><h1 class="box-title sign${painted ? " painted" : ""}">${title}</h1>${close ? `<button class="cross" id="${close}" aria-label="Back"></button>` : '<i class="vine top right"></i>'}<i class="vine top"></i><i class="vine side"></i><i class="potion ${this.mode === "title" ? "lime" : this.mode === "lobby" ? "blue" : this.mode === "end" ? "amber" : "rosy"}"></i><div class="box-in">${e}</div></div>`);
     for (const box of this.el.querySelectorAll("[data-portrait]")) {
       const source = box.dataset.portrait,
         retained = portraits.get(source)?.shift();
@@ -292,12 +264,12 @@ export const Menu = class {
     this.mode = "title";
     let e = !!this.sdk,
       saved = e && this.h.savedGame?.(),
-      t = this.show(`
-      ${saved ? '<button class="btn b txt" id="bReconnect">Reconnect to your game</button>' : ""}
-      <button class="btn ${saved ? "g" : "b"} txt" id="bCr" ${e ? "" : "disabled"}>Host a game</button>
-      <h2 class="games-heading txt">Hosted games</h2>
-      <div class="games" aria-label="Hosted games"><p class="games-note txt" role="status">${e ? "Finding games..." : "Open in AppFold to play with friends."}</p></div>
-      <div class="err txt" role="status"></div>`);
+      t = this.show("Goblin Defend", `
+      ${saved ? '<button class="btn slab slimy" id="bReconnect">Reconnect to your game</button>' : ""}
+      <button class="btn slab ${saved ? "g" : "slimy"}" id="bCr" ${e ? "" : "disabled"}>Host a game</button>
+      <h2 class="games-heading">Hosted games</h2>
+      <div class="games" aria-label="Hosted games"><p class="games-note paper txt" role="status">${e ? "Finding games..." : "Open in AppFold to play with friends."}</p></div>
+      <div class="err txt" role="status"></div>`, { painted: true });
     t("bCr", () => this.create()), e && this.poll();
     if (this.el.querySelector("#bReconnect")) t("bReconnect", async () => {
       const button = this.el.querySelector("#bReconnect");
@@ -312,19 +284,17 @@ export const Menu = class {
   }
   create() {
     this.mode = "create";
-    const bind = this.show(`
-      <h2 class="txt">New game</h2>
-      <div class="coverage">
+    const bind = this.show("New game", `
+      <div class="rules paper"><div class="coverage">
         <div class="coverage-heading txt"><label for="obstacleCoverage">Obstacle coverage</label><output id="coverageValue" for="obstacleCoverage">${obstacleCoverageDefault}%</output></div>
-        <input id="obstacleCoverage" type="range" min="0" max="${obstacleCoverageMax}" step="1" value="${obstacleCoverageDefault}" aria-describedby="coverageBounds">
+        <input id="obstacleCoverage" class="rope" type="range" min="0" max="${obstacleCoverageMax}" step="1" value="${obstacleCoverageDefault}" aria-describedby="coverageBounds">
         <div class="coverage-bounds txt" id="coverageBounds"><span>0% · No rocks</span><span>${obstacleCoverageMax}% · More rocks</span></div>
       </div>
-      <div class="choice txt" role="group" aria-label="Checkpoints"><span>Checkpoints</span><div class="options" data-choice="checkpointCount">${Array.from({length: checkpointsMax + 1}, (_, n) => `<button type="button" value="${n}" aria-pressed="${n === checkpointsDefault}">${n}</button>`).join("")}</div></div>
-      <div class="choice txt" role="group" aria-label="Rock removal"><span>Rock removal</span><div class="options" data-choice="rockRemoval"><button type="button" value="0" aria-pressed="true">Off</button><button type="button" value="1" aria-pressed="false">On</button></div></div>
+      <div class="choice txt" role="group" aria-label="Checkpoints"><span>Checkpoints</span><div class="switch numbers" data-choice="checkpointCount">${Array.from({length: checkpointsMax + 1}, (_, n) => `<button type="button" value="${n}" class="${n === checkpointsDefault ? "lit" : ""}" aria-pressed="${n === checkpointsDefault}">${n}</button>`).join("")}</div></div>
+      <div class="choice txt" role="group" aria-label="Rock removal"><span>Rock removal</span><div class="switch" data-choice="rockRemoval"><button type="button" value="1" aria-pressed="false">On</button><button type="button" value="0" class="lit off" aria-pressed="true">Off</button></div></div></div>
       <div class="sub txt">Creatures visit every checkpoint, in order.<br>Every player gets the same map.</div>
-      <button class="btn b txt" id="bCreateGame">Host game</button>
-      <div class="err txt"></div>
-      <button class="btn g txt" id="bBack">Back</button>`);
+      <button class="btn slab slimy" id="bCreateGame">Host game</button>
+      <div class="err txt"></div>`, { close: "bBack" });
     const slider = this.el.querySelector("#obstacleCoverage");
     slider.oninput = () => {
       const coverage = safeObstacleCoverage(Number(slider.value));
@@ -337,7 +307,10 @@ export const Menu = class {
     slider.oninput();
     const rules = {checkpointCount: checkpointsDefault, rockRemoval: false};
     for (const group of this.el.querySelectorAll("[data-choice]")) for (const button of group.children) button.onclick = () => {
-      for (const other of group.children) other.setAttribute("aria-pressed", String(other === button));
+      for (const other of group.children) {
+        other.setAttribute("aria-pressed", String(other === button));
+        other.className = other !== button ? "" : other.textContent === "Off" ? "lit off" : "lit";
+      }
       rules[group.dataset.choice] = group.dataset.choice === "rockRemoval" ? button.value === "1" : Number(button.value);
     };
     bind("bCreateGame", async () => {
@@ -361,8 +334,8 @@ export const Menu = class {
           const host = typeof game.host === "string" ? game.host : game.host && (game.host.username || game.host.name);
           const name = host ? `${host}'s game` : `Hosted game ${index + 1}`;
           const full = game.players >= game.maxPlayers;
-          return `<button class="game txt" data-game-id="${escapeHtml(game.id)}" ${full ? "disabled" : ""}><span class="game-name">${escapeHtml(name)}</span><span class="game-status">${Number(game.players)}/${Number(game.maxPlayers)} players<br>${full ? "Full" : "Join"}</span></button>`;
-        }).join("") : '<p class="games-note txt" role="status">No games hosted right now.</p>';
+          return `<button class="game paper txt" data-game-id="${escapeHtml(game.id)}" ${full ? "disabled" : ""}><span class="game-name">${escapeHtml(name)}</span><span class="game-status">${Number(game.players)}/${Number(game.maxPlayers)} players<br>${full ? "Full" : "Join"}</span></button>`;
+        }).join("") : '<p class="games-note paper txt" role="status">No games hosted right now.</p>';
         if (container._gamesHtml !== html) {
           container.innerHTML = html;
           container._gamesHtml = html;
@@ -371,7 +344,7 @@ export const Menu = class {
       }
     } catch {
       if (this.mode === "title" && this.menuVersion === version && !this.joining) {
-        this.el.querySelector(".games").innerHTML = '<p class="games-note txt" role="status">Could not load games. Retrying...</p>';
+        this.el.querySelector(".games").innerHTML = '<p class="games-note paper txt" role="status">Could not load games. Retrying...</p>';
       }
     }
     if (this.mode === "title" && this.menuVersion === version) this.pollT = setTimeout(() => this.poll(), 4e3);
@@ -398,17 +371,16 @@ export const Menu = class {
   lobby(e) {
     this.mode = "lobby";
     let t = e.net.isHost,
-      n = e.seats.map(a => `<div class="seat" style="--c:${hexColor(a.color)}">${playerPortraitMarkup(this.thumbs.portraits[a.color])}<div class="n txt">${escapeHtml(a.name)}${a.pid === e.net.me && !a.bot ? " (you)" : ""}</div>${a.bot && t ? `<button class="lvl txt" data-bot="${a.seat}" aria-label="Bot difficulty: ${BOT_LEVEL_NAMES[botLevel(a.level)]}. Tap to change.">${BOT_LEVEL_NAMES[botLevel(a.level)]}</button>` : `<div class="k txt">${a.bot ? "bot " + BOT_LEVEL_NAMES[botLevel(a.level)].toLowerCase() : a.pid === e.net.hostId || t && a.pid === e.net.me ? "host" : ""}</div>`}</div>`).join(""),
+      n = e.seats.map(a => `<div class="seat paper" style="--c:${hexColor(a.color)}">${playerPortraitMarkup(this.thumbs.portraits[a.color])}<div class="n txt">${escapeHtml(a.name)}${a.pid === e.net.me && !a.bot ? " (you)" : ""}</div>${a.bot && t ? `<button class="lvl slab" data-bot="${a.seat}" aria-label="Bot difficulty: ${BOT_LEVEL_NAMES[botLevel(a.level)]}. Tap to change.">${BOT_LEVEL_NAMES[botLevel(a.level)]}</button>` : `<div class="k txt">${a.bot ? "bot " + BOT_LEVEL_NAMES[botLevel(a.level)].toLowerCase() : a.pid === e.net.hostId || t && a.pid === e.net.me ? "host" : ""}</div>`}</div>`).join(""),
       i = 4 - e.seats.length,
-      s = this.show(`
-      <h2 class="txt">Game lobby</h2>
+      s = this.show("Game lobby", `
       <div class="sub txt">Friends select this game from the main menu.<br>2 to 4 seats; bots fill in.</div>
       <div class="sub txt">Rocks ${e.obstacleCoverage}% · ${e.checkpointCount} checkpoint${e.checkpointCount === 1 ? "" : "s"} · Rock removal ${e.rockRemoval ? "on" : "off"}</div>
       ${n}${i > 0 ? `<div class="sub txt">${i} seat${i > 1 ? "s" : ""} free</div>` : ""}
-      ${t ? `<div class="row"><button class="btn g txt" id="bAdd" ${i > 0 ? "" : "disabled"}>+ Bot</button><button class="btn g txt" id="bRem" ${e.seats.some(a => a.bot) ? "" : "disabled"}>\u2212 Bot</button></div>
-      <button class="btn txt" id="bGo" ${e.seats.length >= 2 ? "" : "disabled"}>Start</button>` : '<div class="sub txt">Waiting for the host to start\u2026</div>'}
+      ${t ? `<div class="row"><button class="btn g slab" id="bAdd" ${i > 0 ? "" : "disabled"}>+ Bot</button><button class="btn g slab" id="bRem" ${e.seats.some(a => a.bot) ? "" : "disabled"}>\u2212 Bot</button></div>
+      <button class="btn slab slimy" id="bGo" ${e.seats.length >= 2 ? "" : "disabled"}>Start</button>` : '<div class="sub txt">Waiting for the host to start\u2026</div>'}
       <div class="err txt"></div>
-      <button class="btn g txt" id="bLeave">Leave</button>`, {
+      <button class="btn g slab" id="bLeave">Leave</button>`, {
         seats: e.seats.map(a => a.color)
       });
     s("bAdd", () => this.h.addBot()), s("bRem", () => this.h.removeBot()), s("bGo", () => this.h.start()), s("bLeave", () => this.h.leave());
@@ -419,15 +391,15 @@ export const Menu = class {
     this.mode = "end", this.endGen = e.gen, this.endClosed = e.closedReason;
     let t = e.mySeat,
       n = t && e.winner === t,
-      i = [...e.seats].sort((c, l) => (c.place || 9) - (l.place || 9)).map(c => `<div class="seat" style="--c:${hexColor(c.color)}"><div class="place txt">${c.place || "-"}</div>${playerPortraitMarkup(this.thumbs.portraits[c.color])}<div class="n txt">${escapeHtml(c.name)}</div><div class="k txt">${c.place === 1 ? "winner" : c.out !== null ? "out at " + clock(c.out) : ""}</div></div>`).join(""),
+      i = [...e.seats].sort((c, l) => (c.place || 9) - (l.place || 9)).map(c => `<div class="seat paper" style="--c:${hexColor(c.color)}"><div class="place txt">${c.place || "-"}</div>${playerPortraitMarkup(this.thumbs.portraits[c.color])}<div class="n txt">${escapeHtml(c.name)}</div><div class="k txt">${c.place === 1 ? "winner" : c.out !== null ? "out at " + clock(c.out) : ""}</div></div>`).join(""),
       s = e.net.local || e.net.isHost,
       a = Math.max(e.T, ...e.seats.map(c => c.out || 0)),
-      o = this.show(`
-      <h1 class="txt">${n ? "VICTORY" : t ? "DEFEAT" : "GAME OVER"}</h1>
+      o = this.show(n ? "Victory!" : t ? "Defeat" : "Game over", `
       <div class="sub txt">${clock(a)} played</div>
       ${i}
-      ${e.closedReason !== null ? `<div class="sub txt" role="status"><b>Game ended.</b> ${this.closureText(e.closedReason)}</div>` : s ? '<button class="btn txt" id="bAgain">Play again</button>' : '<div class="sub txt">The host can start another round.</div>'}
-      <button class="btn ${e.closedReason !== null ? "b" : "g"} txt" id="bLeave">${e.closedReason !== null ? "Return to main menu" : "Back to the title"}</button>`, {
+      ${e.closedReason !== null ? `<div class="sub txt" role="status"><b>Game ended.</b> ${this.closureText(e.closedReason)}</div>` : s ? '<button class="btn slab slimy" id="bAgain">Play again</button>' : '<div class="sub txt">The host can start another round.</div>'}
+      <button class="btn slab ${e.closedReason !== null ? "slimy" : "g"}" id="bLeave">${e.closedReason !== null ? "Return to main menu" : "Back to the title"}</button>`, {
+        painted: n,
         won: !!n || !t,
         winner: e.seats.find(c => c.seat === e.winner)?.color
       });
@@ -445,10 +417,9 @@ export const Menu = class {
     if (e.phase === "end") return this.end(e);
     this.mode = "closed";
     const disconnected = e.closedReason === "disconnected";
-    const bind = this.show(`
-      <h2 class="txt">${disconnected ? "Connection lost" : "Game ended"}</h2>
+    const bind = this.show(disconnected ? "Connection lost" : "Game ended", `
       <div class="sub txt" role="status">${disconnected ? "Return to the main menu to reconnect to your ongoing game." : this.closureText(e.closedReason)}</div>
-      <button class="btn b txt" id="bLeave">Return to main menu</button>`);
+      <button class="btn slab slimy" id="bLeave">Return to main menu</button>`);
     bind("bLeave", () => this.h.leave(disconnected));
   }
 };

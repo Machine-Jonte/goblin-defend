@@ -68,16 +68,19 @@ sides. The earlier third-party models and their credits are gone.
 ## Portals
 
 src/models/portals.js builds gate-entrance (a horned beast's skull in basalt,
-with fire in the cracks) and gate-exit (marble, gold, blue domes, a winged
-crown). makePortal in world.js clones one onto each portal and lays the magic
+with fire in the cracks) and gate-exit (the Stronghold: an arch between two
+towers with braziers, a courtyard, and a great keep under blue shingles). makePortal in world.js clones one onto each portal and lays the magic
 and its light on the ground. Both are built round the same opening:
 0.84 to each side, straight to 1.62, then a half circle. Keep it clear, as
-creatures walk through it and are cut off at the magic. The gem and windows
-of the exit take the colour of the watched player (setKeepColor). The magic
+creatures walk through it and are cut off at the magic. The banner, shields and
+flag of the exit take the colour of the watched player (setKeepColor). The magic
 is computed in its shader from low frequencies only: finer threads turned
-to grain at the size a gate has on a phone. The winged crown is a mesh of its
+to grain at the size a gate has on a phone. The upper Stronghold is a mesh of its
 own that casts no shadow: it stands south of the board, so its shade would lie
-over cells people build on.
+over cells people build on. The keep behind the gate is tilted well back, since
+the camera looks down and an upright castle would be nothing but roofs; it must
+not reach over the last row of the board. `keep()` in camp-props.js is the same
+castle seen from afar on the menu's ridge: change them together.
 
 ## Meadow and light
 
@@ -147,6 +150,15 @@ Passing the exit on an early leg does no harm.
 Nothing can be built on a checkpoint, and a build that cuts one off is
 refused. The map is undirected, so the exit reaching the start, every
 checkpoint and every creature is enough to know that each leg exists.
+
+## Look of the interface
+
+`src/ui/theme.js` holds the shared look: wood frames, hanging signs, rope,
+vines, paper cards with torn edges and tape, potions, switches and the red
+cross that closes a window. All of it is SVG written in code and handed out as
+CSS variables, so a new panel is a few class names (`wood-frame`, `sign`,
+`slab`, `paper`, `cross`, `vine`, `potion`, `switch`) and no image files. Titles use
+Lilita One, bundled unmodified; body text stays in the system font.
 
 ## Compact game bar
 

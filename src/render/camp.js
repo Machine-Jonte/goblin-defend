@@ -192,7 +192,7 @@ export class Camp {
     // Out past the fog, which would swallow the walls and leave the lit gate
     // hanging in the sky: so it is painted flat, a dark shape on the glow.
     const keep = props.still(props.keep()); keep.material = new MeshBasicMaterial({ vertexColors: true, fog: false }); keep.castShadow = false;
-    this.put(keep, 2.6, -34, -.12, .85, height(2.6, -34) + .7);
+    this.put(keep, 2.6, -34, -.12, .64, height(2.6, -34) + .7);
   }
   creature(name, x, z, turn, { clip = "Idle", size = 1, phase = random() * 3, pace = 1, y } = {}) {
     this.made ||= {};

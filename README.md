@@ -55,6 +55,10 @@ Third-party code, copied into `src/vendor/three/` and bundled into `index.js`:
 - **meshoptimizer** (`MeshoptDecoder`), MIT License, Copyright © 2016–2025
   Arseny Kapoulkine. https://github.com/zeux/meshoptimizer
 
+The title font, in `src/vendor/lilita-one/` with its license, is **Lilita One**,
+SIL Open Font License 1.1, Copyright © 2011 Juan Montoreano, with Reserved Font
+Name Lilita.
+
 Tools used, not redistributed: Blender (GPL; files made with Blender are not
 covered by its license) and gltfpack (part of meshoptimizer, MIT).
 

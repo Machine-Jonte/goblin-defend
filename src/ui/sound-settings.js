@@ -2,24 +2,25 @@
 const LEVELS = { volume: "Volume", effects: "Effects", music: "Music" };
 
 export const SOUND_CSS = `
-.sound-settings { margin:8px 0 4px; padding:8px; border:0; border-top:1px solid #c6a363; color:#fff1ce; font-size:13px; line-height:18px; }
-.sound-settings legend { padding:0 4px; font-weight:900; }
-.sound-settings .sound-mute { display:flex; align-items:center; gap:8px; min-height:44px; cursor:pointer; }
-.sound-settings .sound-mute input { width:20px !important; height:20px; margin:0; padding:0 !important; flex:none !important; accent-color:var(--gold); }
+.sound-settings { margin:0; padding:2px 6px; color:var(--paper-ink); font-size:14px; font-weight:800; line-height:18px; text-shadow:none; }
+.sound-settings legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.sound-settings .sound-on { position:relative; display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:44px; font-family:var(--title); font-weight:400; font-size:19px; cursor:pointer; }
+.sound-settings .sound-on input { position:absolute; inset:0; margin:0; opacity:0; cursor:pointer; }
+.sound-settings .sound-on input:checked ~ .switch .on, .sound-settings .sound-on input:not(:checked) ~ .switch .off { color:var(--cream); background:linear-gradient(#9cbd61,#6f9440 35%); text-shadow:0 1px 0 #0008; }
+.sound-settings .sound-on input:not(:checked) ~ .switch .off { background:linear-gradient(#db5b58,#b9333d 35%); }
+.sound-settings .sound-on input:focus-visible ~ .switch { outline:2px solid var(--paper-ink); outline-offset:2px; }
 .sound-settings .sound-volume-label { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .sound-settings output { min-width:4ch; text-align:right; font-variant-numeric:tabular-nums; }
-.sound-settings .sound-level { display:block; width:100%; height:44px; margin:0 !important; accent-color:var(--gold); cursor:pointer; touch-action:pan-y; }
-.sound-settings input:focus-visible { outline:2px solid #fff1ce; outline-offset:2px; }
 `;
 
 // id: what the ids of its inputs start with, as both copies are on the page.
-export const soundSettings = id => `<fieldset class="sound-settings"><legend>Sound</legend><label class="sound-mute"><input id="${id}-muted" type="checkbox">Mute sounds</label>${Object.entries(LEVELS).map(([part, name]) => `<div class="sound-volume-label"><label for="${id}-${part}">${name}</label><output id="${id}-${part}-value" for="${id}-${part}"></output></div><input id="${id}-${part}" data-part="${part}" class="sound-level" type="range" min="0" max="100" step="1">`).join("")}</fieldset>`;
+export const soundSettings = id => `<fieldset class="sound-settings paper"><legend>Sound</legend><label class="sound-on"><input id="${id}-on" type="checkbox">Sound<span class="switch" aria-hidden="true"><b class="on">On</b><b class="off">Off</b></span></label>${Object.entries(LEVELS).map(([part, name]) => `<div class="sound-volume-label"><label for="${id}-${part}">${name}</label><output id="${id}-${part}-value" for="${id}-${part}"></output></div><input id="${id}-${part}" data-part="${part}" class="sound-level rope" type="range" min="0" max="100" step="1">`).join("")}</fieldset>`;
 
 // details: the menu they are in. The other copy may have changed them since it was last open.
 export function bindSoundSettings(details, sound) {
-  const mute = details.querySelector(".sound-mute input"), levels = details.querySelectorAll(".sound-level");
+  const on = details.querySelector(".sound-on input"), levels = details.querySelectorAll(".sound-level");
   const refresh = () => {
-    mute.checked = sound.muted;
+    on.checked = !sound.muted;
     for (const input of levels) {
       const value = sound[input.dataset.part];
       input.value = String(value);
@@ -29,8 +30,8 @@ export function bindSoundSettings(details, sound) {
   };
   refresh();
   details.addEventListener("toggle", refresh);
-  mute.onchange = () => {
-    sound.setMuted(mute.checked);
+  on.onchange = () => {
+    sound.setMuted(!on.checked);
     refresh();
   };
   for (const input of levels) input.oninput = () => {

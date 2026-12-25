@@ -171,6 +171,7 @@ export const Game = class {
   hudHandlers() {
     return {
       layout: () => this.relayout(),
+      closePopup: () => this.closePopup(),
       clearBuild: () => {
         if (!this.buildType) return false;
         this.select(null);
