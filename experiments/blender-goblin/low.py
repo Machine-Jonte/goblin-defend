@@ -14,10 +14,10 @@ began = time.time()
 say = lambda *a: print("%.1fs" % (time.time() - began), *a, flush=True)
 
 # name: from which clay, triangles, how much of the atlas a surface gets
-LOW = {"face": ("skin", 1750, 1.7), "body": ("skin", 2000, .95), "cap": ("cap", 700, 1.35), "acorn": ("acorn", 80, .9), "scarf": ("scarf", 420, 1.0),
+LOW = {"face": ("skin", 1750, 1.7), "body": ("skin", 1950, .95), "cap": ("cap", 900, 1.35), "acorn": ("acorn", 80, .9), "scarf": ("scarf", 420, 1.0),
        "tails": ("tails", 300, .85), "hide": ("hide", 420, .95), "belt": ("belt", 460, .9), "strap": ("strap", 220, 1.0), "buckle": ("buckle", 60, 1.0),
        "pouch": ("pouch", 140, .8), "toggle": ("toggle", 24, .8), "limbs": ("limbs", 560, .95), "horn": ("horn", 600, .9), "eyes": ("eyes", 150, 2.4), "blade": ("blade", 170, 1.0), "grip": ("grip", 150, .9)}
-SPLIT = .805  # the face and the body part inside the scarf
+SPLIT = .785  # the face and the body part inside the scarf
 
 scene = bpy.context.scene
 high = {o.name: o for o in scene.objects if o.type == "MESH"}
@@ -40,7 +40,9 @@ for name, (src, tris, _) in LOW.items():
     gone = []
     for f in bm.faces:
         z = f.calc_center_median().z
-        if all(v[lay] for v in f.verts) or (LOW[name][0] == "cap" and f.normal.z < -.75 and f.calc_center_median().z > .98 and np.hypot(f.calc_center_median().x / .215, (f.calc_center_median().y + .036) / .225) < 1) or (name == "face" and z < SPLIT) or (name == "body" and z >= SPLIT):
+        c_ = f.calc_center_median()
+        neck = name in ("face", "body") and .69 < z < .90 and abs(c_.x) < .125 and c_.y > -.16      # the neck shows when the head lifts
+        if (all(v[lay] for v in f.verts) and not neck) or (LOW[name][0] == "cap" and f.normal.z < -.75 and f.calc_center_median().z > .98 and np.hypot(f.calc_center_median().x / .215, (f.calc_center_median().y + .036) / .225) < 1) or (name == "face" and z < SPLIT) or (name == "body" and z >= SPLIT):
             gone.append(f)
     bmesh.ops.delete(bm, geom=gone, context="FACES")
     # Crumbs left between two buried parts.

@@ -546,13 +546,13 @@ def close(p, c, r, soft=.5):
     return step(r, r * soft, length(sub(p, np.array(c, dtype=F))))
 
 
-GREEN, LIGHT, DEEP, BELLY = rgb(0x68a82c), rgb(0xa2d146), rgb(0x2c6328), rgb(0xc2d77a)
-BLUSH, PINK, DARK = rgb(0xc9713f), rgb(0xe08a58), rgb(0x241015)
+GREEN, LIGHT, DEEP, BELLY = rgb(0x78c02f), rgb(0xb8e450), rgb(0x3a7a2c), rgb(0xd4e68a)
+BLUSH, PINK, DARK = rgb(0xe07546), rgb(0xf39a6c), rgb(0x241015)
 
 
 def paint_skin(p, n, cav, ao):
     c = np.tile(GREEN, (p.shape[1], 1))
-    c = mixc(c, rgb(0x4f9030), step(-.1, .5, fbm(p, 7, 2, 3)) * .5)
+    c = mixc(c, rgb(0x5fa836), step(-.1, .5, fbm(p, 7, 2, 3)) * .5)
     c = mixc(c, LIGHT, step(-.05, .75, n[2]) * .42)                                    # lit from above
     ax = np.abs(p[0])
     chest = step(.115, .04, ax) * step(.0, -.7, n[1]) * step(.80, .72, p[2]) * step(.36, .46, p[2])
@@ -567,11 +567,11 @@ def paint_skin(p, n, cav, ao):
     ear_ = step(.20, .235, ax) * step(.86, .90, p[2])
     inner = ear_ * step(.0, .45, -n[1] * .72 + n[2] * .69)
     along = step(.2, .52, ax)
-    c = mixc(c, mixc(np.tile(BLUSH, (len(c), 1)), GREEN, along * .8), inner * .88)
+    c = mixc(c, mixc(np.tile(BLUSH, (len(c), 1)), LIGHT, step(.75, 1.0, along) * .7), inner * .88)
     c = mixc(c, PINK, inner * step(.36, .22, ax) * .5 * step(-.1, .1, -cav))
     veins = step(.055, .0, np.abs(noise(p * np.array([.55, 1, 1.4], dtype=F).reshape(3, 1), 26, 12)))
     c = mixc(c, rgb(0x8c3a2c), inner * veins * .45)
-    c = mixc(c, DEEP, ear_ * along * .35)
+    c = mixc(c, DEEP, ear_ * (1 - inner) * along * .25)
     # nose, cheeks, knuckles, knees, elbows, toes
     warm = np.maximum.reduce([close(p, P(0, .40, .915), .075) * .62, close(np.stack([ax, p[1], p[2]]), P(.135, .185, .935), .055) * .42,
                               close(np.stack([ax, p[1], p[2]]), P(KNEE[0], KNEE[1] + .04, KNEE[2]), .045) * .4, close(np.stack([ax, p[1], p[2]]), P(EL[0], EL[1] - .04, EL[2]), .045) * .4,
@@ -755,7 +755,7 @@ def save(name, clay, paint, clays):
     cav = clay.cavity(pts, .009)
     ao = occlusion(clays, pts, n)
     c, r, shade = paint(p, n, cav, ao)
-    c = c * mixc(np.tile(shade * 1.6 + .10, (len(pts), 1)), np.ones(3, F), step(.08, .82, ao))
+    c = c * mixc(np.tile(shade * 1.6 + .20, (len(pts), 1)), np.ones(3, F), step(.08, .82, ao))
     c = np.clip(c, 0, 1)
     me = bpy.data.meshes.new(name)
     me.from_pydata(pts.tolist(), [], quads.tolist())
