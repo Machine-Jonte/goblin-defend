@@ -119,7 +119,7 @@ const lost = creep => 1e6 - creep.hp;
 
 // Every tower explains itself with numbers from its own table.
 for (const key of TOWER_KEYS) for (let i = 0; i < TOWERS[key].lv.length; i++) {
-  if (!["barricade", "hub"].includes(key)) assert(towerFacts(key, i).length > 1, key);
+  if (!["barricade", "hub", "training"].includes(key)) assert(towerFacts(key, i).length > 1, key);
   for (const [label, value] of towerFacts(key, i)) assert(label && !/undefined|NaN/.test(value), `${key} ${label}`);
 }
 console.log("PASS: poison and frost slows, cannon line, lightning leaps and replay, every combo, status rows, tooltips.");

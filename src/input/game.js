@@ -92,6 +92,9 @@ export const Game = class {
           }
         }
         break;
+      case "cast":
+        this.view.cast(t);
+        break;
       case "combo":
         if (i && COMBOS[t.key]) {
           const a = s(t.x, t.y);
@@ -175,6 +178,11 @@ export const Game = class {
         if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
         else this.sound && this.sound.build();
       },
+      train: key => {
+        const error = this.match.train(key);
+        if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
+        else this.sound && this.sound.upgrade();
+      },
       unsend: (key, at) => this.waveChanged(this.match.unsend(key, at)),
       repeatWave: () => this.waveChanged(this.match.repeatWave()),
       tab: () => {
@@ -210,8 +218,8 @@ export const Game = class {
   }
   openPopup(e) {
     this.popupTower = e;
-    // The Hub is all about its research.
-    if (e.type === "hub") return this.popupTower = null, void this.hud.showResearch(true);
+    // A large building opens what is done in it.
+    if (TOWERS[e.type].single) return this.popupTower = null, void this.hud.showBuilding(e.type);
     let t = this.world.toScreen(new Vector3(colX(e.c), 1.2, rowZ(e.r)));
     this.hud.popup(t, e, this.match.field), this.view.showGhost({
       c: e.c,
@@ -277,7 +285,8 @@ export const Game = class {
   tap(e, t, spot = e) {
     let n = this.match;
     if (!n || !this.mineShown()) return;
-    if (this.hud.researchOpen) return void this.hud.showResearch(false);
+    // A tap beside an open panel closes it.
+    if (this.hud.panelOpen) return void this.hud.closePanels();
     let i = n.field,
       s = e && i.towerAt(e.c, e.r);
     if (s && !i.canReplace(s.i, this.buildType)) {

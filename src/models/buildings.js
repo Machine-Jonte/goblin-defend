@@ -85,3 +85,52 @@ export function hub() {
   k.tube(TIMBER, [[-.62, 1.0, -.34], [-.62, 1.62, -.34]], .02, { n: 5 }); k.plate(0xd8414f, [[0, .11], [.34, .06], [.24, 0], [.34, -.08], [0, -.11]], .025, { at: [-.61, 1.5, -.34], rot: [-24, 0, 0], tip: 0xff8a8a, mat: GLOSS });
   return k.tower("hub", { Fire: { seconds: .4 }, Idle: { seconds: 6, hub_gear: spin(6, 180), hub_pinion: spin(6, -300) } });
 }
+
+// The Training Ground: a barracks, and a ring of sand to spar in.
+export function training() {
+  const RED = 0xb23a35, REDTIP = 0xf08a62, STRAW = 0xdcb45c, STRAWTIP = 0xf8e09a, k = yard(RED, REDTIP);
+  hall(k, .22, -.4, .98, .5, .62, .4, RED, REDTIP);
+  k.box(TIMBER, [.22, .25, -.08], [.34, .38, .05], { chamfer: .015, tip: BEAM }); k.box(LAMP, [.22, .24, -.055], [.22, .28, .03], { mat: GLOW, jitter: 0 });
+  // Crossed swords on a shield over the door.
+  k.loft(RED, [[-.02, .15], [.03, .13]], { at: [.22, .6, -.06], rot: [72, 0, 0], n: 8, mat: GLOSS, tip: REDTIP });
+  for (const s of [-1, 1]) k.box(STEEL, [.22, .62, -.02], [.035, .4, .025], { rot: [-18, 0, s * 48], chamfer: .008, mat: METAL, tip: STEELTIP });
+  // The ring: sand inside a round of posts and rope.
+  k.loft(0xe6c983, [[.05, .42], [.095, .4]], { at: [-.3, 0, .36], n: 18, tip: 0xf7e2ad });
+  round(8, .42, (x, z) => { k.tube(TIMBER, [[x - .3, .06, z + .36], [x - .3, .25, z + .36]], .032, { n: 6, tip: BEAM }); k.ball(RED, [x - .3, .27, z + .36], .04, { detail: 0, tip: REDTIP }); });
+  k.ring(0xe9dcc0, [-.3, .2, .36], .42, .014, { n: 24, m: 4, rot: [90, 0, 0], tip: 0xffffff });
+  // A straw man to hit, turning on its post.
+  k.joint("training_dummy", "body", [-.3, .1, .34], true).on("training_dummy"); const from = k.parts.length;
+  k.tube(TIMBER, [[0, 0, 0], [0, .66, 0]], .032, { n: 6, tip: BEAM }); k.tube(TIMBER, [[-.27, .43, 0], [.27, .43, 0]], .03, { n: 6, tip: BEAM });
+  k.loft(STRAW, [[.2, .1], [.3, .145], [.48, .13], [.54, .06]], { n: 9, tip: STRAWTIP, jitter: .14 }); k.ball(STRAW, [0, .66, 0], .105, { tip: STRAWTIP, jitter: .12 });
+  k.ring(RED, [0, .36, 0], .14, .022, { n: 12, m: 4, rot: [90, 0, 0], tip: REDTIP }); k.loft(STEEL, [[.7, .115], [.76, .1], [.82, .03]], { n: 9, mat: METAL, tip: STEELTIP });
+  k.loft(RED, [[-.025, .12], [.03, .1]], { at: [-.25, .43, .05], rot: [70, 0, 0], n: 10, mat: GLOSS, tip: REDTIP }); k.box(TIMBER, [.27, .5, .05], [.035, .32, .03], { rot: [25, 0, 0], chamfer: .008, tip: BEAM });
+  k.placed(from, [-.3, .1, .34]).on("body");
+  // A target, leaning back with arrows in it, and a rack of spears.
+  for (const s of [-1, 1]) k.tube(TIMBER, [[.55 + s * .15, .06, .6], [.55 + s * .03, .56, .38]], .022, { n: 5, tip: BEAM });
+  for (const [r, y, color, tip] of [[.21, 0, 0xf2e6cf, 0xffffff], [.15, .02, RED, 0xe8604a], [.085, .04, 0xf2e6cf, 0xffffff], [.04, .06, GOLD, GOLDTIP]]) k.loft(color, [[y - .03, r], [y + .015, r * .97]], { at: [.55, .37, .54], rot: [52, 0, 0], n: 14, tip, jitter: 0 });
+  for (const [x, y] of [[.51, .42], [.62, .35]]) { k.tube(BEAM, [[x, y, .58], [x + .05, y + .19, .78]], .012, { n: 4 }); k.box(0xf5f0e4, [x + .05, y + .19, .78], [.05, .05, .02], { chamfer: .004 }); }
+
+  // The first stage: a drill bell in a frame of its own by the barracks.
+  k.joint("stage1", "body", [0, 0, 0]).on("stage1");
+  k.loft(DARK, [[.06, .25], [.28, .22], [.86, .2]], { at: [-.6, 0, -.56], n: 8, tip: LIGHT, jitter: .1 });
+  k.loft(TIMBER, [[.84, .26], [.92, .27], [.95, .24]], { at: [-.6, 0, -.56], n: 8, tip: BEAM });
+  round(4, .19, (x, z) => k.tube(TIMBER, [[x - .6, .92, z - .56], [x - .6, 1.26, z - .56]], .025, { n: 5, tip: BEAM }));
+  k.loft(GOLD, [[1.0, .13], [1.04, .11], [1.16, .07], [1.2, .02]], { at: [-.6, 0, -.56], n: 10, mat: METAL, tip: GOLDTIP });
+  for (let i = 0; i < 3; i++) k.loft(i % 2 ? REDTIP : RED, [[1.24 + i * .12, .31 - i * .09], [1.26 + i * .12, .32 - i * .09], [1.39 + i * .12, .22 - i * .09]], { at: [-.6, 0, -.56], n: 8, turn: i * .4, tip: REDTIP, jitter: .1 });
+  // The second: a rack of steel weapons, and war banners on the ridge.
+  k.joint("stage2", "body", [0, 0, 0]).on("stage2");
+  for (const x of [-.18, .62]) {
+    k.tube(TIMBER, [[x, .9, -.4], [x, 1.52, -.4]], .022, { n: 5, tip: BEAM }); k.ball(GOLD, [x, 1.54, -.4], .04, { mat: METAL, detail: 0, tip: GOLDTIP });
+    k.plate(x < 0 ? 0xf0b43c : 0xd8414f, [[0, .13], [.34, .08], [.24, 0], [.34, -.08], [0, -.13]], .025, { at: [x + .01, 1.38, -.4], rot: [-30, 0, 0], tip: 0xffd0a0, mat: GLOSS });
+  }
+  k.box(TIMBER, [.74, .3, .12], [.06, .06, .52], { chamfer: .015, tip: BEAM }); for (const z of [-.12, .36]) k.box(TIMBER, [.74, .18, z], [.06, .26, .06], { chamfer: .015, tip: BEAM });
+  for (const z of [-.04, .1, .24]) { k.box(STEEL, [.7, .4, z], [.035, .5, .06], { rot: [0, 0, 16], chamfer: .01, mat: METAL, tip: STEELTIP }); k.box(GOLD, [.77, .2, z], [.04, .035, .12], { rot: [0, 0, 16], chamfer: .008, mat: METAL, tip: GOLDTIP }); }
+  // The third: a champion's gilded helmet, crowning the roof.
+  k.joint("stage3", "body", [0, 0, 0]).on("stage3");
+  k.loft(STONE, [[.84, .2], [.98, .17]], { at: [.22, 0, -.36], n: 8, tip: LIGHT });
+  k.loft(GOLD, [[.96, .2], [1.02, .235], [1.2, .23], [1.34, .16], [1.4, .05]], { at: [.22, 0, -.36], n: 14, mat: METAL, tip: GOLDTIP });
+  k.box(0x3a2028, [.22, 1.12, -.135], [.26, .055, .05], { chamfer: .01 }); k.box(GOLD, [.22, 1.08, -.12], [.05, .2, .05], { chamfer: .012, mat: METAL, tip: GOLDTIP });
+  for (let i = 0; i < 6; i++) k.ball(RED, [.22, 1.42 + .07 * Math.sin(i * .62), -.2 - i * .075], [.05, .1, .07], { detail: 1, tip: REDTIP });
+  for (const s of [-1, 1]) k.tube(LIGHT, [[.22 + s * .2, 1.16, -.36], [.22 + s * .36, 1.2, -.36], [.22 + s * .42, 1.4, -.34]], [.055, .045, .01], { tip: 0xffffff });
+  return k.tower("training", { Fire: { seconds: .4 }, Idle: { seconds: 5, training_dummy: { r: [[0, 0, 0, 0], [1.2, 0, 50, 0], [1.6, 0, 42, 0], [3.2, 0, -40, 0], [3.6, 0, -32, 0], [5, 0, 0, 0]] } } });
+}

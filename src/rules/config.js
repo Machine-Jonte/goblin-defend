@@ -26,7 +26,7 @@ const allowance = (first, growth) => round => {
 };
 const laterBuild = allowance(60, 1.1);
 export const buildAllowance = round => round <= 1 ? 200 : laterBuild(round);
-export const sendAllowance = allowance(50, 1.23);
+export const sendAllowance = round => 80 + 8 * (round - 1);
 // The most creatures one player can have in a wave, and how long a wave may
 // take to come through the gate.
 export const WAVE_LIMIT = 40;
@@ -39,7 +39,9 @@ export const sellValue = tower => tower.type === "mine" ? 0 : Math.floor(tower.s
 // Filled in by catalog.js.
 export const UNITS = {};
 export const UNIT_KEYS = [];
-export const unitHpScale = r => 1 + r / 160;
+// Creatures come tougher every round, for everyone alike: health and armour.
+export const ROUND_GROWTH = 1.14;
+export const unitGrowth = T => ROUND_GROWTH ** Math.floor(Math.max(0, T) / ROUND_SECONDS);
 export function waveSpec(r) {
   let e = r % 10 === 0 ? "boss" : r % 4 === 0 ? "fast" : r % 3 === 0 ? "armored" : "plain",
     t = Math.round(45 * Math.pow(1.18, r - 1)),

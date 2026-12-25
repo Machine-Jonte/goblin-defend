@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBox
 import { TOWERS, UNITS } from "../rules/config.js";
 import { footprint } from "../rules/towers.js";
 import { STATUS } from "../rules/field.js";
+import { SPELLS, SPELL_RANGE } from "../rules/training.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
 import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel } from "./looks.js";
@@ -28,7 +29,8 @@ for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
 const FOOTPRINT_TEXTURE = new DataTexture(footprintPixels, 32, 32, RGBAFormat);
 FOOTPRINT_TEXTURE.magFilter = FOOTPRINT_TEXTURE.minFilter = LinearFilter;
 FOOTPRINT_TEXTURE.needsUpdate = true;
-const STATUS_LOOKS = [[STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff]];
+const STATUS_LOOKS = [[STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff],
+  [STATUS.haste, SPELLS.haste.color], [STATUS.shield, SPELLS.shield.color], [STATUS.ward, SPELLS.ward.color]];
 export const ArenaView = class {
   constructor(e) {
     this.world = e, this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
@@ -773,6 +775,13 @@ export const ArenaView = class {
         this.effect(rune, .65);
       }
     }
+  }
+  // A shaman's spell: a ring as wide as it reaches, and sparks over its head.
+  cast({spell, x, y}) {
+    const color = SPELLS[spell].color, at = [colEdge(x), rowEdge(y)];
+    this.ripple(...at, color, SPELL_RANGE, .7);
+    this.ripple(...at, color, SPELL_RANGE * .55, .5);
+    this.puff(new Vector3(at[0], 1.2, at[1]), color, 6);
   }
   quake(tower) {
     const radius = TOWERS.quake.lv[tower.lvl].range;

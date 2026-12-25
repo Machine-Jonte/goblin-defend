@@ -7,21 +7,23 @@
 // old bot walked a fixed list of cells and stopped at the first one it could
 // not build - an obstacle rock, mostly - so on rocky maps it never built or
 // upgraded again; this one skips what it cannot use and keeps choosing.
-import { START, UNIT_KEYS, UNITS, TOWERS, sellValue, buildAllowance } from "./config.js";
+import { START, UNITS, TOWERS, sellValue, buildAllowance, sendAllowance } from "./config.js";
 import { cellIndex } from "./path.js";
 import { RESEARCH, RESEARCH_KEYS, towerUnlocked } from "./research.js";
+import { SEND_KEYS, TRAINING_KEYS, trainingCost } from "./training.js";
 import { comboOf } from "./towers.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
 export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
-// sends: how much of a round's send gold it gets round to using. slip: the
+// sends: how much of a round's send gold it gets round to using. trains: how much
+// of it goes to the Training Ground. scouts: whether it answers rivals' towers. slip: the
 // chance a decision is a random affordable one rather than the best.
 const LEVELS = {
-  easy: {think: 2, sends: 0.5, actions: 1, slip: 0.35, barricades: false, swaps: 0.5,
+  easy: {think: 2, sends: 0.6, trains: 0.1, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5,
     roster: ["archer", "mage", "siege", "poison"]},
-  normal: {think: 1, sends: 0.8, actions: 1, slip: 0.08, barricades: true, swaps: 0.8,
+  normal: {think: 1, sends: 0.9, trains: 0.3, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum"]},
-  hard: {think: 0.6, sends: 1, actions: 2, slip: 0, barricades: true, swaps: 1,
+  hard: {think: 0.6, sends: 1, trains: 0.45, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
 // What to research, in order; a bot settles on one of these for the match and
@@ -34,6 +36,28 @@ const PLANS = [
 ];
 const RESEARCH_SHARE = 0.35;
 export const botLevel = level => LEVELS[level] ? level : "normal";
+
+// What a bot likes to send, and the spell its shaman learns. One per match.
+const SEND_STYLES = [
+  {weights: {slime: 3, orc: 1, runner: 1}, spell: "shield"},
+  {weights: {slime: 1, orc: 3, runner: 1}, spell: "heal"},
+  {weights: {slime: 1, orc: 1, runner: 3}, spell: "ward"},
+  {weights: {slime: 1, orc: 1, runner: 1}, spell: "haste"}
+];
+// What rivals put their gold into: shares of splash, single-target and slowing towers.
+function scout(rivals) {
+  const spent = {splash: 0, single: 0, slows: 0};
+  let all = 0;
+  for (const field of rivals) for (const tower of field.towers.values()) {
+    const level = TOWERS[tower.type].lv[tower.lvl];
+    if (!level.dmg) continue;
+    all += tower.spent;
+    spent[level.splash || level.pierce || tower.type === "quake" ? "splash" : "single"] += tower.spent;
+    if (level.slow || level.poisonSlow) spent.slows += tower.spent;
+  }
+  for (const kind in spent) spent[kind] /= all || 1;
+  return spent;
+}
 
 // The maze: walls across the board with the gap at alternating ends, so the
 // creatures zig-zag the full width between rows. Rocks in a wall already wall
@@ -61,47 +85,84 @@ export const Bot = class {
     this.leakAt = -1e9;
     this.skip = [];
     this.plan = seed % PLANS.length;
+    this.style = Math.floor(this.seed / 3) % SEND_STYLES.length;
+    // Send gold it still means to spend on training.
+    this.credit = 0;
     this.studied = 0;
   }
   // What a checkpoint keeps, so a new host carries the same bot on.
   state() {
-    const {level, seed, nextThink, lastLives, sentRound, leakAt, skip, plan, studied} = this;
-    return {level, seed, nextThink, lastLives, sentRound, leakAt, skip: [...skip], plan, studied};
+    const {level, seed, nextThink, lastLives, sentRound, leakAt, skip, plan, studied, style, credit} = this;
+    return {level, seed, nextThink, lastLives, sentRound, leakAt, skip: [...skip], plan, studied, style, credit};
   }
   restore(saved) {
-    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "leakAt", "studied"]) if (typeof saved[key] === "number") this[key] = saved[key];
+    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "leakAt", "studied", "credit"]) if (typeof saved[key] === "number") this[key] = saved[key];
     if (saved.level) this.level = botLevel(saved.level);
     if (PLANS[saved.plan]) this.plan = saved.plan;
+    if (SEND_STYLES[saved.style]) this.style = saved.style;
     if (Array.isArray(saved.skip)) this.skip = saved.skip.filter(Number.isInteger);
   }
   rand() {
     return this.seed = this.seed * 16807 % 2147483647, this.seed / 2147483647;
   }
-  think(send) {
+  think(send, rivals) {
     const f = this.f, L = LEVELS[this.level];
     if (f.dead || f.T < this.nextThink) return;
     this.nextThink = f.T + L.think * (0.8 + this.rand() * 0.4);
     if (f.lives < this.lastLives) this.leakAt = f.T;
     this.lastLives = f.lives;
-    this.fillWave(send);
+    this.fillWave(send, rivals);
     this.defend();
   }
   // The building time before the first round ends.
-  prepare(send, now) {
-    this.fillWave(send);
+  prepare(send, now, rivals) {
+    this.fillWave(send, rivals);
     this.defend(now);
   }
-  // Once a round: queue a wave out of the send gold. One of the dearest units it
-  // can pay for each time, so waves are neither all Ghouls nor all alike.
-  fillWave(send) {
+  // Once a round: train a little, then queue a wave out of the rest of the send
+  // gold, with a shaman in the middle when there is one. `rivals` are the arenas
+  // the wave goes to; only a bot that scouts looks at them.
+  fillWave(send, rivals = []) {
     const f = this.f, L = LEVELS[this.level];
     if (f.dead || f.round === this.sentRound) return;
     this.sentRound = f.round;
-    const keep = f.sendGold * (1 - L.sends);
-    for (let n = 0; n < 40; n++) {
-      const options = UNIT_KEYS.filter(key => !f.whyNotSend(key) && f.sendGold - UNITS[key].cost >= keep)
-        .sort((a, b) => UNITS[b].cost - UNITS[a].cost).slice(0, 3);
-      if (!options.length || !send(options[Math.floor(this.rand() * options.length)])) break;
+    const style = SEND_STYLES[this.style], seen = L.scouts ? scout(rivals) : null;
+    const weights = seen ? {
+      slime: style.weights.slime * Math.max(.2, 1 + 2 * (seen.single - seen.splash)),
+      orc: style.weights.orc * Math.max(.2, 1 + 2 * (seen.splash - seen.single)),
+      runner: style.weights.runner * Math.max(.2, 1.4 - 3 * seen.slows)
+    } : style.weights;
+    this.drill(weights, seen && seen.slows > .2 ? "ward" : style.spell);
+    const keep = sendAllowance(f.round) * (1 - L.sends), wave = [];
+    let gold = f.sendGold - keep;
+    const shaman = f.trained.spell && gold >= UNITS.shaman.cost * 3;
+    if (shaman) gold -= UNITS.shaman.cost;
+    for (;;) {
+      const options = Object.keys(weights).filter(key => UNITS[key].cost <= gold);
+      if (!options.length) break;
+      let roll = this.rand() * options.reduce((sum, key) => sum + weights[key], 0);
+      const pick = options.find(key => (roll -= weights[key]) <= 0) || options[0];
+      wave.push(pick), gold -= UNITS[pick].cost;
+    }
+    if (shaman) wave.splice(Math.ceil(wave.length / 2), 0, "shaman");
+    for (const key of wave) send(key);
+  }
+  // Spends its share of send gold in the Training Ground: the spell first, then
+  // whatever is cheapest for its favourite unit, now and then for the others.
+  drill(weights, spell) {
+    const f = this.f, L = LEVELS[this.level];
+    if (!f.building("training")) return;
+    this.credit += sendAllowance(f.round) * L.trains;
+    for (let n = 0; n < 4; n++) {
+      const favourite = Object.keys(weights).reduce((best, key) => weights[key] > weights[best] ? key : best);
+      const unit = this.rand() < .7 ? favourite : SEND_KEYS[Math.floor(this.rand() * SEND_KEYS.length)];
+      const wish = f.round > 2 && !f.trained.spell ? `spell.${spell}` :
+        TRAINING_KEYS.filter(key => key.startsWith(unit + ".") && trainingCost(f.trained, key) !== null && (unit !== "shaman" || f.trained.spell))
+          .sort((a, b) => trainingCost(f.trained, a) - trainingCost(f.trained, b))[0];
+      if (!wish) continue;
+      const cost = trainingCost(f.trained, wish);
+      if (cost > this.credit || !f.train(wish)) break;
+      this.credit -= cost;
     }
   }
   // Also called on every host frame of the setup countdown, so it returns at
@@ -112,6 +173,7 @@ export const Bot = class {
     const second = Math.floor(f.T);
     if (f.gold === this.seenGold && f.tv === this.seenTv && second === this.seenT) return;
     const setup = f.T === 0;
+    if (f.round > 1 && f.building("hub") && !f.building("training")) this.buildLarge("training");
     if (this.learn(now)) return;
     for (let n = 0; n < (setup ? 8 : L.actions); n++) if (!this.act(setup)) break;
     this.seenGold = f.gold, this.seenTv = f.tv, this.seenT = second;
@@ -122,7 +184,7 @@ export const Bot = class {
     if (f.researching) return false;
     const next = this.nextResearch();
     if (!next) return false;
-    if (!f.building("hub")) return this.buildHub() && false;
+    if (!f.building("hub")) return this.buildLarge("hub") && false;
     let earned = 0;
     for (let round = 1; round <= f.round; round++) earned += buildAllowance(round);
     const { cost } = RESEARCH[next];
@@ -131,21 +193,21 @@ export const Bot = class {
     if (f.research(next, now)) this.studied += cost;
     return false;
   }
-  // The Hub goes half into a wall, by a side of the board and away from the wall's
+  // A large building goes half into a wall, by a side of the board and away from the wall's
   // gap: the lane beside it is two wide, so the maze keeps its length.
-  buildHub() {
+  buildLarge(type) {
     const f = this.f;
-    if (f.gold < TOWERS.hub.lv[0].cost) return false;
+    if (f.gold < TOWERS[type].lv[0].cost) return false;
     for (const side of [0, 1, 2]) for (const n of [2, 1, 3, 0]) {
       const wall = WALL_ROWS[n], c = n % 2 ? 9 - side : side;
       // `lane` is what stays free of the lane it narrows; a rock there would shut it.
       for (const [r, lane] of [[wall, wall + 2], [wall - 1, wall - 2]]) {
         if ([c - 1, c, c + 1, c + 2].some(x => x >= 0 && x < 11 && f.obstacles[cellIndex(x, lane)])) continue;
-        if (f.build(c, r, "hub")) return true;
+        if (f.build(c, r, type)) return true;
       }
     }
     // No such place on this map: anywhere it fits.
-    for (let r = 12; r > 1; r--) for (const c of [0, 9]) if (f.build(c, r, "hub")) return true;
+    for (let r = 12; r > 1; r--) for (const c of [0, 9]) if (f.build(c, r, type)) return true;
     return false;
   }
   nextResearch() {

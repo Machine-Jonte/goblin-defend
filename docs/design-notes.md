@@ -9,11 +9,11 @@ Control: Frost Keep, Curse. Support: War Drum, Power Totem.
 Economy: Gold Mine. These are browsing categories, not changes to tower
 models, effects, upgrade levels or combat.
 
-Unit prices are fixed on every send, never exponential, and come out of
-send gold (see Rounds and gold): Ghoul 10; Runner 100; Slime Swarm 200;
-Orc 350; Skeleton 600; Imp 1000; Wraith 1600; Forest Troll 2500; Stone
-Golem 4000; Necromancer 6000; Death Knight 8000; Ghoul Lord 10000;
-Infernal Colossus 15000; Frost Revenant 22000; Abyss Sovereign 32000.
+The send menu holds four units (see Units and the Training Ground): Slime
+Swarm 40, Orc 40, Runner 20, Shaman 40, fixed on every send. The older units
+stay in `src/rules/catalog.js` with their models, out of the menu, in case they
+come back. What follows here describes those.
+
 The three new tiers increase HP/armor/speed/lives to
 130000/130/1.5/12, 155000/170/1.7/15 and 240000/220/1.9/20.
 Each has its own rigged Blender model with Walk/Idle/Death
@@ -28,9 +28,6 @@ them in sessionStorage; stored here as WebP to keep the bundle small).
 The Ghoul is gd2-ghoul-2.glb (1664 triangles, 50 KB). Its walk clip covers
 1.88 squares a second (`stride` in src/models/models.js), and arena.js sets
 the clip's rate from that, so its feet stay put on the ground.
-`node tests/late-units.cjs` reproduces a sixteen-building mixed maze at
-480 seconds: level-four buildings stop Ghoul Lord but leak all new tiers;
-one and two level-five upgrades stop Colossus and Revenant respectively.
 Abyss Sovereign is unstoppable: all damage and control effects are ignored,
 including after full snapshot restore. It follows the normal maze route
 and deducts 20 lives at the exit even against maximum-level defenses.
@@ -217,6 +214,28 @@ is ready, on the match clock, which runs below zero during the building time).
 The panel opens from the Hub, the sign on it, or a locked tower's card. Without a
 Hub its button picks the Hub's card, and the Base tab glows.
 Bots place a Hub first, then follow one of three research orders, picked by their seed.
+
+## Units and the Training Ground
+
+Each unit asks for its own answer: the Slime Swarm (4 small ones) outruns towers
+that shoot one creature at a time and dies to splash; the Orc takes half from
+splash (`resist`) and falls to strong single shots; the Runner is quick and
+frail, and slows hold it half again as long (`slowed`); the Shaman casts one
+spell on its own side.
+
+The Training Ground is a large building like the Hub: 30 build gold, one each,
+and a tap on it opens its panel. It grows with the lessons taught (stages at 4,
+12 and 24), and what was taught outlives a sale. Lessons are paid from the send
+gold (`src/rules/training.js`); none costs as much as the first round pays, since
+send gold cannot be saved. They count for every wave that sets out afterwards,
+the one in the queue included, and travel with it (`receiveWave(…, trained)`).
+
+A Shaman learns one of four spells (haste, shield, heal, freedom from slows) for
+the whole match and casts by itself every 6 s on creatures of the same sender
+within 2.6 tiles.
+
+Every round all creatures come 14% tougher (`ROUND_GROWTH`), for everyone alike.
+Together with training this outgrows any defence, so a match always ends.
 
 ## Compact game bar
 

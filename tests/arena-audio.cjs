@@ -132,7 +132,7 @@ async function run() {
 
   // Every tower that shoots and every creature has a sound, and a place in the mix.
   for (const [type, tower] of Object.entries(TOWERS)) {
-    if (!["drum","totem","mine","barricade","hub"].includes(type)) assert(CLIPS[cueFor("fire",{type})],`${tower.name} is heard`);
+    if (!["drum","totem","mine","barricade","hub","training"].includes(type)) assert(CLIPS[cueFor("fire",{type})],`${tower.name} is heard`);
   }
   for (const unit of Object.keys(UNITS)) {
     if (unit !== "sovereign") assert(CLIPS[cueFor("kill",{unit})],`${unit} is heard`);

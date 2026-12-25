@@ -1,9 +1,10 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
-import { START, GOAL, UNIT_KEYS, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue } from "../rules/config.js";
+import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue } from "../rules/config.js";
 import { playerPortrait } from "../render/portraits.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
+import { SEND_KEYS, SPELLS, SPELL_KEYS, SPELL_COST, TRAINING, packSize, spellAmount, trainedLevel, trainingCost, unitStats } from "../rules/training.js";
 import { RESEARCH, RESEARCH_BRANCHES, towerUnlocked } from "../rules/research.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
@@ -132,9 +133,9 @@ const HUD_CSS = `
 .card.txt { text-shadow:none; }
 .card::before { content:""; position:absolute; z-index:1; left:50%; top:-6px; width:38px; height:12px; margin-left:-19px; background:#f0e2b8d9; box-shadow:0 1px 1px #0005; transform:rotate(-3deg); clip-path:polygon(0 0,4% 25%,0 50%,4% 75%,0 100%,100% 100%,96% 75%,100% 50%,96% 25%,100% 0); }
 .card:nth-child(even)::before { transform:rotate(4deg); }
-.card.send { flex:0 0 104px; max-width:104px; height:104px; border-image-source:var(--sheet-red); }
+.card.send { flex:1 1 0; min-width:56px; max-width:104px; height:104px; border-image-source:var(--sheet-red); }
 .card img { position:absolute; left:2px; right:2px; top:0; bottom:16px; width:calc(100% - 4px); height:calc(100% - 16px); object-fit:contain; pointer-events:none; }
-.card .nm { position:absolute; left:0; right:0; bottom:16px; font-size:10px; text-align:center; white-space:normal; line-height:12px; min-height:24px; padding:0 2px; }
+.card .nm { position:absolute; left:0; right:0; bottom:16px; font-size:10px; text-align:center; white-space:normal; line-height:12px; min-height:24px; padding:0 5px; }
 .card.send .nm { overflow-wrap:normal; height:26px; display:flex; align-items:center; justify-content:center; }
 .card.send .cost { font-size:12px; white-space:nowrap; }
 .card img { bottom:40px; height:calc(100% - 40px); }
@@ -149,6 +150,8 @@ const HUD_CSS = `
 .hint:empty { display:none; }
 .hint span { display:inline-block; padding:3px 10px; border-radius:7px; color:var(--cream); background:#38222fe6; border:2px solid var(--ink); }
 
+/* The four units and the Training Ground fit side by side. */
+.card.send.train { border-image-source:var(--sheet); }
 .card.locked img { filter:grayscale(1) brightness(.62); opacity:.75; }
 .card.locked .cost { color:#e9d9c3; font-size:11px; padding:1px 8px; }
 .lock { display:inline-block; position:relative; width:11px; height:9px; margin:5px 2px 0 0; border-radius:2px; background:var(--gold); box-shadow:0 0 0 1px var(--ink); vertical-align:-1px; }
@@ -156,14 +159,18 @@ const HUD_CSS = `
 
 /* ---- research in the Engineering Hub ---- */
 #hub-sign { position:absolute; z-index:1; transform:translate(-50%,-50%); padding:0; border-width:2px; font-size:11px; text-align:center; line-height:1.15; pointer-events:none; }
-#hub-sign[hidden], #research[hidden] { display:none; }
+#hub-sign[hidden], .study[hidden] { display:none; }
 #hub-sign.ready { filter:drop-shadow(0 0 5px var(--gold)); }
 #hub-sign .bar, #research .bar { display:block; height:6px; margin-top:2px; border-radius:3px; overflow:hidden; background:#1c0f16; }
 #hub-sign .bar { width:40px; margin:1px 0 0; }
 #hub-sign .bar i, #research .bar i { display:block; height:100%; background:#9ac23f; }
-#research { position:absolute; z-index:4; display:flex; flex-direction:column; gap:7px; width:min(480px, calc(100% - 12px)); transform:translateX(-50%); padding:4px 4px 2px; color:var(--cream); }
-#research .sign { align-self:center; margin-top:-22px; font-size:21px; min-width:190px; }
-#research > .cross { position:absolute; z-index:2; top:-20px; right:-18px; }
+/* The two panels: research and the Training Ground. */
+.study { position:absolute; z-index:4; display:flex; flex-direction:column; gap:7px; width:min(480px, calc(100% - 12px)); transform:translateX(-50%); padding:4px 4px 2px; color:var(--cream); }
+.study .sign { align-self:center; margin-top:-22px; font-size:21px; min-width:190px; }
+.study > .cross { position:absolute; z-index:2; top:-20px; right:-18px; }
+/* Selling stands across from the way out. */
+.study > .sell { position:absolute; z-index:2; top:-20px; left:-6px; min-height:40px; min-width:64px; padding:0 2px 2px; font-size:12px; }
+.study > .sell[hidden] { display:none; }
 #research .tree { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px 6px; align-items:start; padding:3px; }
 #research .line { display:contents; }
 #research .levels { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding-bottom:7px; border-bottom:2px solid #6b4543; margin-bottom:3px; }
@@ -184,21 +191,37 @@ const HUD_CSS = `
 #research .node .bar { position:absolute; left:4px; right:4px; bottom:-4px; border:1px solid var(--ink); }
 #research .node span { max-width:100%; letter-spacing:-.2px; }
 @media (max-width:370px) { #research .branch .node { font-size:9px; } #research .levels .node { gap:4px; font-size:11px; } }
+#training .roster { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; display:grid; gap:6px; padding:3px 3px 5px; }
+#training .troop { display:grid; grid-template-columns:104px minmax(0,1fr); gap:6px; align-items:center; padding-bottom:6px; border-bottom:2px solid #6b4543; }
+#training .troop:last-child { border-bottom:0; padding-bottom:0; }
+#training .who { position:relative; height:58px; padding-left:48px; display:flex; flex-direction:column; justify-content:center; color:var(--cream); font:800 10px/1.25 var(--plain); }
+#training .who img { position:absolute; left:0; top:4px; width:46px; height:50px; object-fit:contain; }
+#training .who b { font:400 14px/1.05 var(--title); }
+#training .skills { display:flex; gap:6px; }
+#training .skill { position:relative; flex:1 1 0; min-width:0; height:58px; padding:2px 1px 3px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; font:800 11px/1.1 var(--plain); color:var(--paper-ink); cursor:pointer; background:#e8cfa0; border:2px solid var(--ink); border-radius:8px; box-shadow:inset 0 -3px 0 #0002; }
+#training .skill span { flex:1; display:flex; align-items:center; text-align:center; letter-spacing:-.2px; }
+#training .skill em { display:flex; align-items:center; gap:3px; font:400 13px/1 var(--title); }
+#training .skill .coin { transform:scale(.8); margin:-2px; }
+#training .skill.full { background:#a9c66d; }
+#training .skill.poor em { color:#a3271c; }
+#training .skill.on { outline:3px solid var(--gold); outline-offset:1px; }
+#training .skill:focus-visible { outline:3px solid #fff; outline-offset:1px; }
+#training .pips { display:flex; gap:1.5px; width:calc(100% - 8px); max-width:76px; height:5px; margin-bottom:3px; }
+#training .pips i { flex:1; border-radius:1.5px; background:#0003; }
+#training .pips i.has { background:#5d8a1e; }
+@media (max-width:370px) { #training .troop { grid-template-columns:90px minmax(0,1fr); gap:4px; } #training .who { padding-left:40px; } #training .who img { width:38px; } #training .who b { font-size:12.5px; } #training .skills { gap:4px; } #training .skill { font-size:10px; } }
 #research .node .mark { position:absolute; right:3px; top:3px; }
 #research .levels .node .mark { right:-5px; top:-5px; }
 #research .levels .node .mark.tick { right:-3px; top:-4px; }
 #research .node .mark.tick { width:12px; height:6px; margin-top:3px; border:solid #2f4d10; border-width:0 0 4px 4px; transform:rotate(-45deg); }
-#research .about { flex:none; padding:0 4px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 10px; align-items:center; min-height:62px; }
-#research .about h3 { margin:0; font:400 17px/1.15 var(--title); }
-#research .about p { margin:0; grid-column:1; font-size:12px; line-height:1.3; }
-#research .about .slab { grid-column:2; grid-row:1 / span 3; min-width:112px; min-height:46px; font-size:15px; }
-/* In the corner the two short branches leave free. */
-#research .sell { grid-column:4 / span 2; grid-row:2; align-self:end; justify-self:end; min-height:44px; margin-bottom:12px; font-size:13px; }
-#research .sell[hidden] { display:none; }
-/* The way to the Hub, until it stands. */
+.study .about { flex:none; padding:0 4px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 10px; align-items:center; min-height:62px; }
+.study .about h3 { margin:0; font:400 17px/1.15 var(--title); }
+.study .about p { margin:0; grid-column:1; font-size:12px; line-height:1.3; }
+.study .about .slab { grid-column:2; grid-row:1 / span 3; min-width:112px; min-height:46px; font-size:15px; }
+.study .about .price { display:flex; align-items:center; justify-content:center; gap:4px; }
+.study .about .slab small { display:block; font:800 11px/1.2 var(--plain); letter-spacing:0; }
+/* The way to the large buildings, until they stand. */
 [data-group].call { box-shadow:0 0 0 2px var(--gold), 0 0 9px var(--gold); }
-#research .about .price { display:flex; align-items:center; justify-content:center; gap:4px; }
-#research .about .slab small { display:block; font:800 11px/1.2 var(--plain); letter-spacing:0; }
 
 /* ---- tower popup ---- */
 #popup { position:absolute; transform: translate(-50%, -100%); display:none; flex-direction:column; align-items:stretch; gap:5px; padding:4px 6px 5px; width:230px; min-width:0; max-width:calc(100% - 12px); overflow-wrap:anywhere; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; filter:drop-shadow(0 4px 6px #0008); }
@@ -281,7 +304,8 @@ export const Hud = class {
       <div id="banner" class="txt"></div>
       <div id="watching" class="hx txt"></div>
       <div id="hub-sign" class="hx slab" hidden></div>
-      <section id="research" class="hx wood-frame" aria-label="Research" hidden><h2 class="sign">Engineering Hub</h2><button type="button" class="cross" aria-label="Close"></button><div class="tree"></div><div class="about"></div></section>
+      <section id="research" class="study hx wood-frame" aria-label="Research" hidden><h2 class="sign">Engineering Hub</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><div class="tree"></div><div class="about"></div></section>
+      <section id="training" class="study hx wood-frame" aria-label="Training Ground" hidden><h2 class="sign">Training Ground</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><div class="roster"></div><div class="about"></div></section>
       <div id="popup" class="hx paper"></div><div id="card-tip" class="paper" role="tooltip"></div>
       <div id="tray"><div class="frame wood-frame hx"><i class="vine top"></i>
         <div class="row1">
@@ -310,8 +334,10 @@ export const Hud = class {
     this.q(".wave .again").onclick = () => this.h.repeatWave();
     this.q("#watching").onclick = () => this.h.watch(null), this.makeCards(), this.seatEls = new Map();
     this.studySel = "mage";
+    this.trainSel = "slime.count";
     this.makeTree();
     this.q("#research > .cross").onclick = () => this.showResearch(false);
+    this.q("#training > .cross").onclick = () => this.showTraining(false);
     this.q("#maps-toggle").onclick = () => {
       this.q("#game-menu").open = false;
       this.showMaps(this.q("#player-maps").hidden);
@@ -348,8 +374,8 @@ export const Hud = class {
         if (gameMenu.open) {
           gameMenu.open = false;
           gameMenu.querySelector("summary").focus();
-        } else if (!this.q("#research").hidden) {
-          this.showResearch(false);
+        } else if (this.panelOpen) {
+          this.closePanels();
         } else if (this.h.clearBuild()) {
           event.preventDefault();
         } else if (!this.q("#player-maps").hidden) this.showMaps(false);
@@ -436,7 +462,7 @@ export const Hud = class {
         ctx.fillText(i + 1, x + 5, y + 8.2);
       });
       for (const tower of towers) {
-        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : tower.type === "hub" ? "#3fa7b8" : "#286bb5";
+        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : tower.type === "hub" ? "#3fa7b8" : tower.type === "training" ? "#d4573a" : "#286bb5";
         const side = (TOWERS[tower.type]?.size || 1) * 10 - 2;
         ctx.fillRect(tower.c * 10 + 1, tower.r * 10 + 1, side, side);
         ctx.strokeStyle = "#173954";
@@ -485,12 +511,14 @@ export const Hud = class {
     watching.style.left = left + 8 + "px";
     const top = Math.max(header.bottom, watching.classList.contains("on") ? watching.getBoundingClientRect().bottom : 0) + 6;
     const bottom = wide ? 8 : window.innerHeight - this.q("#tray").getBoundingClientRect().top;
-    const research = this.q("#research"), right = maps.hidden ? 0 : 104;
-    research.style.top = top + 18 + "px";
-    // On a short phone the tree needs the room of the build menu too.
+    const right = maps.hidden ? 0 : 104;
+    // On a short phone the panels need the room of the build menu too.
     const room = window.innerHeight - bottom - top - 26;
-    research.style.maxHeight = (room < 430 ? window.innerHeight - top - 34 : room) + "px";
-    research.style.left = (left + window.innerWidth - right) / 2 + "px";
+    for (const panel of this.root.querySelectorAll(".study")) {
+      panel.style.top = top + 18 + "px";
+      panel.style.maxHeight = (room < 430 ? window.innerHeight - top - 34 : room) + "px";
+      panel.style.left = (left + window.innerWidth - right) / 2 + "px";
+    }
     maps.style.top = top + "px";
     maps.style.bottom = bottom + 8 + "px";
     return {
@@ -505,7 +533,7 @@ export const Hud = class {
     if (!e) {
       this.q("#game-menu").open = false;
       this.q("#exit-confirm").close();
-      this.showResearch(false);
+      this.closePanels();
       this.showMaps(false);
     }
   }
@@ -528,7 +556,7 @@ export const Hud = class {
     this.q(".wave").hidden = this.tab !== "send";
     e.innerHTML = "", this.cards = new Map();
     e.scrollLeft = 0;
-    let t = this.tab === "build" ? TOWER_KEYS.filter(key => TOWERS[key].category === this.towerGroup) : UNIT_KEYS;
+    let t = this.tab === "build" ? TOWER_KEYS.filter(key => TOWERS[key].category === this.towerGroup) : [...SEND_KEYS, "training"];
     if (this.tab === "build" && this.towerGroup === "Base") t = [...t, "rockRemover"];
     for (let n of t) {
       let i = el("button", "card txt" + (this.tab === "send" ? " send" : ""));
@@ -538,19 +566,22 @@ export const Hud = class {
         let s = buildSpec(n);
         i.setAttribute("aria-label", `${s.name}, ${s.lv[0].cost} gold. ${s.blurb}`);
         i.innerHTML = `${n === "rockRemover" ? '<div class="uses">5 of 5 left</div><div class="remover-icon" aria-hidden="true">&#9935;</div>' : `<img src="${this.thumbs.towers[n]}">`}<div class="nm">${s.name}</div><div class="cost"></div>`;
+      } else if (n === "training") {
+        i.classList.add("train");
+        i.innerHTML = `<img src="${this.thumbs.towers.training}"><div class="nm">Training Ground</div><div class="cost"></div>`;
       } else {
         let s = UNITS[n];
-        const label = `${s.name}: ${s.cost} send gold. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.description ? " " + s.description : ""}`;
-        i.setAttribute("aria-label", label);
-        i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div>${s.n > 1 ? `<div class="n">\xD7${s.n}</div>` : ""}`;
+        i.setAttribute("aria-label", `${s.name}: ${s.cost} send gold. ${s.description}`);
+        i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div><div class="n"></div>`;
       }
-      this.bindTip(i, n);
+      if (n !== "training") this.bindTip(i, n);
       i.onclick = s => {
         s.stopPropagation();
         if (this.tipHeld) return void (this.tipHeld = false);
         this.showTip(null);
-        if (i.classList.contains("locked")) this.showResearch(true, n);
-        else if (i.dataset.built === "true") this.showResearch(true);
+        if (n === "training" && this.tab === "send") this.showTraining(!this.trainingOpen);
+        else if (i.classList.contains("locked")) this.tab === "send" ? this.showTraining(true, "spell.haste") : this.showResearch(true, n);
+        else if (i.dataset.built === "true") this.showBuilding(n);
         else this.h.card(this.tab, n);
       }, e.appendChild(i), this.cards.set(n, i);
     }
@@ -583,7 +614,7 @@ export const Hud = class {
     const tip = this.q("#card-tip");
     tip.classList.toggle("on", !!card);
     if (!card) return;
-    tip.innerHTML = this.tab === "build" ? buildTip(key) : unitTip(key);
+    tip.innerHTML = this.tab === "build" ? buildTip(key) : unitTip(key, this.army.trained, this.army.T);
     const box = card.getBoundingClientRect(), width = tip.offsetWidth, height = tip.offsetHeight;
     let left = box.left + box.width / 2 - width / 2, top = box.top - height - 10;
     // The tray stands at the side on wide screens: go beside it there.
@@ -618,7 +649,9 @@ export const Hud = class {
       round.querySelector(".lbl b").textContent = `Wave in ${Math.ceil(left)}s`;
       round.querySelector(".bar i").style.width = Math.min(100, 100 - left / length * 100) + "%";
       round.classList.toggle("soon", left <= 5);
+      this.army = t && { trained: t.trained, T: Math.max(0, e) };
       this.study(t, e);
+      this.train(t);
       for (let [d, f] of this.cards) if (this.tab === "build") {
         const locked = !towerUnlocked(t.researched, d), { name, blurb, single, lv: [{ cost }] } = buildSpec(d);
         if (f.dataset.locked !== String(locked)) {
@@ -632,7 +665,7 @@ export const Hud = class {
         if (single && f.dataset.built !== String(built)) {
           f.dataset.built = built;
           f.querySelector(".cost").innerHTML = built ? "Open" : `<span class="coin s"></span>${cost}`;
-          f.setAttribute("aria-label", built ? `${name}: open its research` : `${name}, ${cost} gold. ${blurb}`);
+          f.setAttribute("aria-label", built ? `${name}: open it` : `${name}, ${cost} gold. ${blurb}`);
         }
         f.classList.toggle("poor", !locked && !built && t.gold < cost);
         if (d === "rockRemover") {
@@ -643,10 +676,19 @@ export const Hud = class {
           f.setAttribute("aria-disabled", String(!left || t.gold < 50 || t.dead));
           f.classList.toggle("poor", !left || t.gold < 50);
         }
+      } else if (d === "training") {
+        const text = t.building(d) ? "Open" : "Build";
+        if (f.dataset.text !== text) f.dataset.text = f.querySelector(".cost").textContent = text;
       } else {
-        let g = UNITS[d];
-        f.classList.toggle("poor", t.sendGold < g.cost);
-        f.setAttribute("aria-disabled", String(!!t.whyNotSend(d)));
+        const locked = d === "shaman" && !t.trained.spell, count = packSize(d, t.trained);
+        f.classList.toggle("locked", locked);
+        f.classList.toggle("poor", !locked && t.sendGold < UNITS[d].cost);
+        const cost = locked ? '<i class="lock"></i>Teach' : `<span class="coin s"></span>${UNITS[d].cost}`;
+        if (f.dataset.cost !== cost) f.querySelector(".cost").innerHTML = f.dataset.cost = cost;
+        const pack = f.querySelector(".n");
+        pack.hidden = count < 2, pack.textContent = "\xD7" + count;
+        // A locked card still opens the Training Ground.
+        f.setAttribute("aria-disabled", String(!locked && !!t.whyNotSend(d)));
       }
       this.q("#clock .w").textContent = n === "count" ? "Setup" : `Round ${t.round}`;
       this.q("#clock").title = n === "count" ? "Building time: the first waves set out when it ends" : "Game time";
@@ -659,7 +701,7 @@ export const Hud = class {
       return `<button type="button" class="node${i ? " after" : ""}" data-study="${key}">${tower ? `<img src="${this.thumbs.towers[tower]}" alt="">` : `<b>${level}</b>`}<span>${name}</span></button>`;
     };
     this.q("#research .tree").innerHTML = `<div class="levels">${levels.map(node).join("")}</div>` +
-      branches.map((branch, i) => `<div class="branch" style="grid-column:${i + 1}">${branch.map(node).join("")}</div>`).join("") + '<button type="button" class="slab red sell"></button>';
+      branches.map((branch, i) => `<div class="branch" style="grid-column:${i + 1}">${branch.map(node).join("")}</div>`).join("");
     for (const button of this.root.querySelectorAll("[data-study]")) button.onclick = () => {
       this.studySel = button.dataset.study;
       this.studyKey = null;
@@ -670,17 +712,88 @@ export const Hud = class {
     const panel = this.q("#research");
     if (key) this.studySel = key;
     this.studyKey = null;
-    if (on) this.h.closePopup(), this.h.clearBuild();
+    if (on) this.closePanels(), this.h.closePopup(), this.h.clearBuild();
     panel.hidden = !on;
     if (on) this.bounds(), key && this.q(`[data-study="${key}"]`).scrollIntoView({ block: "nearest" });
   }
-  // Picks the Hub's card, ready to be placed.
-  showHubCard() {
-    this.showResearch(false);
-    this.towerGroup = TOWERS.hub.category;
+  // What a large building is for, opened by tapping it or its card.
+  showBuilding(type) {
+    type === "hub" ? this.showResearch(true) : this.showTraining(true);
+  }
+  // Picks the card of a large building, ready to be placed.
+  pickBuilding(type) {
+    this.closePanels();
+    this.towerGroup = TOWERS[type].category;
     this.setTab("build");
     this.showGroup();
-    this.h.card("build", "hub");
+    this.h.card("build", type);
+  }
+  // The button that leads to a building still missing, and the one that sells it.
+  placeButton(type, field) {
+    const { name, lv: [{ cost }] } = TOWERS[type], poor = field.gold < cost;
+    return `<p><b>Build ${/^[AEIOU]/.test(name) ? "an" : "a"} ${name} first.</b></p><button type="button" class="slab green place"${poor ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${poor ? "Not enough gold" : "Place it"}</small></button>`;
+  }
+  bindBuilding(panel, type, field) {
+    const place = this.q(panel + " .place"), sell = this.q(panel + " > .sell"), building = field.building(type);
+    if (place) place.onclick = () => this.pickBuilding(type);
+    sell.hidden = !building;
+    if (!building) return;
+    sell.innerHTML = `Sell +${sellValue(building)}`;
+    sell.setAttribute("aria-label", `Sell the ${TOWERS[type].name} for ${sellValue(building)} gold`);
+    sell.onclick = () => (this.closePanels(), this.h.sell(building));
+  }
+  // The Training Ground, opened from its card or that of a shaman without a spell.
+  showTraining(on, key) {
+    if (key) this.trainSel = key;
+    this.trainKey = null;
+    if (on) this.closePanels(), this.h.closePopup(), this.h.clearBuild();
+    this.q("#training").hidden = !on;
+    if (on) this.bounds();
+  }
+  get trainingOpen() { return !this.q("#training").hidden; }
+  get panelOpen() { return this.researchOpen || this.trainingOpen; }
+  closePanels() {
+    if (this.researchOpen) this.showResearch(false);
+    if (this.trainingOpen) this.showTraining(false);
+  }
+  train(field) {
+    if (!this.trainingOpen) return;
+    const { trained, sendGold } = field, T = this.army.T;
+    // The choice of a spell is over once one is known.
+    if (trained.spell && this.trainSel.startsWith("spell.")) this.trainSel = "shaman.power";
+    const key = JSON.stringify([trained, sendGold, field.dead, field.round, this.trainSel, !!field.building("training"), field.gold < TOWERS.training.lv[0].cost]);
+    if (key === this.trainKey) return;
+    this.trainKey = key;
+    const skill = (id, name, level, most) => {
+      const cost = trainingCost(trained, id), full = cost === null;
+      return `<button type="button" class="skill${full ? " full" : sendGold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? "fully trained" : cost + " send gold"}"><span>${name}</span>` +
+        (most ? `<div class="pips">${'<i class="has"></i>'.repeat(level)}${"<i></i>".repeat(most - level)}</div>` : "") +
+        `<em>${full ? "Full" : `<span class="coin s"></span>${cost}`}</em></button>`;
+    };
+    const roster = this.q("#training .roster"), focused = roster.contains(document.activeElement) && document.activeElement.dataset.train;
+    roster.innerHTML = SEND_KEYS.map(unit => {
+      const { hp } = unitStats(unit, trained, T), choosing = unit === "shaman" && !trained.spell;
+      const about = choosing ? "Teach one spell for good" : unit === "shaman" ? SPELLS[trained.spell].name : `${packSize(unit, trained) > 1 ? packSize(unit, trained) + " \xD7 " : ""}${shortNumber(hp)} health`;
+      return `<div class="troop"><div class="who"><img src="${this.thumbs.units[unit]}" alt=""><b>${UNITS[unit].name}</b>${about}</div><div class="skills">` +
+        (choosing ? SPELL_KEYS.map(spell => skill(`spell.${spell}`, SPELLS[spell].name)) :
+          Object.entries(TRAINING[unit]).map(([what, { name, costs }]) => skill(`${unit}.${what}`, name, trainedLevel(trained, `${unit}.${what}`), costs.length))).join("") + "</div></div>";
+    }).join("");
+    for (const button of roster.querySelectorAll("[data-train]")) button.onclick = () => {
+      this.trainSel = button.dataset.train;
+      this.trainKey = null;
+    };
+    if (focused) roster.querySelector(`[data-train="${focused}"]`)?.focus();
+    const [unit, what] = this.trainSel.split("."), spell = unit === "spell", level = trainedLevel(trained, this.trainSel);
+    const cost = trainingCost(trained, this.trainSel), why = field.whyNotTrain(this.trainSel);
+    const { name, text } = spell ? SPELLS[what] : TRAINING[unit][what];
+    const say = words => escapeHtml(words[0].toUpperCase() + words.slice(1));
+    this.q("#training .about").innerHTML = `<h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
+      (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))} The Shaman can never learn another.</p>` :
+        `${level ? `<p>Now: ${escapeHtml(text(level))}.</p>` : ""}${cost === null ? "" : `<p>${level ? "Next: " + escapeHtml(text(level + 1)) : say(text(1))}.</p>`}`) +
+      (cost === null ? "<p><b>Fully trained.</b></p>" : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? "Teach" : "Train"}</small></button>`);
+    this.bindBuilding("#training", "training", field);
+    const begin = this.q("#training .begin");
+    if (begin) begin.onclick = () => this.h.train(this.trainSel);
   }
   get researchOpen() { return !this.q("#research").hidden; }
   placeHubSign(point) {
@@ -695,8 +808,8 @@ export const Hud = class {
     const ready = !busy && RESEARCH_BRANCHES.flat().some(key => !field.whyNotResearch(key));
     const sign = this.q("#hub-sign");
     const hub = field.building("hub");
-    this.q(`[data-group="${TOWERS.hub.category}"]`).classList.toggle("call", !hub && !field.dead);
-    sign.hidden = !hub || !busy && !ready || field.dead || !this.ownArena || this.researchOpen;
+    this.q(`[data-group="${TOWERS.hub.category}"]`).classList.toggle("call", !field.dead && !(hub && field.building("training")));
+    sign.hidden = !hub || !busy && !ready || field.dead || !this.ownArena || this.panelOpen;
     const key = JSON.stringify([[...field.researched], busy, left, why, ready, !!hub, !hub && field.gold < TOWERS.hub.lv[0].cost, this.studySel]);
     if (key === this.studyKey) return this.studyBars(busy, now);
     this.studyKey = key;
@@ -712,16 +825,11 @@ export const Hud = class {
       button.querySelector(".mark, .bar")?.remove();
       if (state !== "open") button.append(state === "busy" ? el("span", "bar", "<i></i>") : el("i", state === "done" ? "mark tick" : "mark lock"));
     }
-    const place = TOWERS.hub.lv[0].cost, poor = field.gold < place;
     const done = field.researched.has(this.studySel), active = busy?.[0] === this.studySel;
     this.q("#research .about").innerHTML = `<h3>${name}</h3><p>${escapeHtml(tower ? TOWERS[tower].blurb : `Every tower can be raised to level ${level}. The Hub grows with it.`)}</p>` +
-      (done ? "<p><b>Researched.</b></p>" : !hub ? `<p><b>Research needs an Engineering Hub.</b></p><button type="button" class="slab green place"${poor ? " disabled" : ""}><span class="price"><span class="coin s"></span>${place}</span><small>${poor ? "Not enough gold" : "Place the Hub"}</small></button>` : active ? `<p><b>Ready in ${left}s.</b></p>` :
+      (done ? "<p><b>Researched.</b></p>" : !hub ? this.placeButton("hub", field) : active ? `<p><b>Ready in ${left}s.</b></p>` :
         `${why && why !== "not enough gold" ? `<p><b>${escapeHtml(why[0].toUpperCase() + why.slice(1))}.</b></p>` : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : `Research, ${time}s`}</small></button>`);
-    const placing = this.q("#research .place"), sell = this.q("#research .sell");
-    sell.hidden = !hub;
-    if (hub) sell.innerHTML = `Sell the Hub +${sellValue(hub)}`;
-    if (placing) placing.onclick = () => this.showHubCard();
-    sell.onclick = () => (this.showResearch(false), this.h.sell(hub));
+    this.bindBuilding("#research", "hub", field);
     const begin = this.q("#research .begin");
     if (begin) begin.onclick = () => this.h.research(this.studySel);
     this.studyBars(busy, now);
@@ -749,12 +857,12 @@ export const Hud = class {
     const again = this.q(".wave .again");
     again.hidden = !field.lastWave.length;
     again.disabled = field.dead || !field.lastWave.some(([key]) => !field.whyNotSend(key));
-    const key = JSON.stringify(field.outbox);
+    const key = JSON.stringify([field.outbox, field.trained]);
     if (key === this.waveKey) return;
     this.waveKey = key;
     const units = this.q(".wave .units");
     if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = "<p>Pick units: when the round ends they set out in the order you picked. Send gold you do not use is lost.</p>");
-    units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * UNITS[unit].n} in the next wave. Take one back."><img src="${this.thumbs.units[unit]}" alt="">\xD7${count * UNITS[unit].n}<i aria-hidden="true">\u2212</i></button>`).join("");
+    units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back."><img src="${this.thumbs.units[unit]}" alt="">\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join("");
     for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
     // The newest is at the end; keep it in view.
     const count = field.outboxCount;
@@ -908,11 +1016,16 @@ function buildTip(key) {
   const spec = buildSpec(key);
   return `<div class="h txt">${spec.name}</div><div class="st">${escapeHtml(spec.blurb)}</div>` + (key === "rockRemover" ? "" : factsHtml(key, 0) + combosHtml(key));
 }
-function unitTip(key) {
-  const unit = UNITS[key];
-  const facts = [["Cost", unit.cost], ["Health", unit.hp], ["Speed", unit.speed], ["Armour", unit.armor], ["Lives per escape", unit.lives]];
-  if (unit.n > 1) facts.unshift(["Count", unit.n]);
-  return `<div class="h txt">${unit.name}</div>${unit.description ? `<div class="st">${escapeHtml(unit.description)}</div>` : ""}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;
+// A unit as it would set out now, training and round included.
+function unitTip(key, trained, T) {
+  const unit = UNITS[key], { hp, speed, armor, lives, resist, slowed, spell } = unitStats(key, trained, T), count = packSize(key, trained);
+  const facts = [["Health", shortNumber(hp)], ["Speed", +speed.toFixed(2)], ["Armour", armor], ["Lives per escape", lives]];
+  if (count > 1) facts.unshift(["Count", count]);
+  if (resist) facts.push(["Splash damage", `\u2212${Math.round(resist * 100)}%`]);
+  if (slowed) facts.push(["Slows on it", `+${Math.round((slowed - 1) * 100)}%`]);
+  if (spell) facts.push(["Casts", `every ${spell.every.toFixed(1)}s`]);
+  const words = [unit.description, spell && `${SPELLS[spell.key].name}: ${SPELLS[spell.key].blurb(spell.amount)}`].filter(Boolean);
+  return `<div class="h txt">${unit.name}</div>${words.map(line => `<div class="st">${escapeHtml(line)}</div>`).join("")}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;
 }
 export function escapeHtml(r) {
   return String(r).replace(/[&<>"']/g, e => ({

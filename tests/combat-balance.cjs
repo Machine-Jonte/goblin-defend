@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const {Field} = require("../src/rules/field.js");
 const {RESEARCH_KEYS} = require("../src/rules/research.js");
 const {TOWERS:towers, UNITS:units} = require("../src/rules/config.js");
+const {SEND_KEYS} = require("../src/rules/training.js");
 const {matchObstacles:obstacles} = require("../src/rules/catalog.js");
 const candidates = [];
 for (let r = 1; r < 14; r++) for (let c = 0; c < 11; c++)
@@ -46,10 +47,10 @@ function scenario(unit, type, level, budget, time, seed = 19, support = []) {
 }
 
 function economyChecks() {
-  const expected = [10,100,200,350,600,1000,1600,2500,4000,6000,8000,10000,15000,22000,32000];
-  assert.deepEqual(Object.values(units).map(s => s.cost), expected);
-  for (const [key,unit] of Object.entries(units)) {
+  for (const key of SEND_KEYS) {
+    const unit = units[key];
     const field = new Field(1, {researched: RESEARCH_KEYS}), gold = field.gold;
+    field.trained = {spell:"haste"};
     field.sendGold = unit.cost-1;
     assert.equal(field.queueUnit(key),false);
     field.sendGold = unit.cost*2;
@@ -121,7 +122,7 @@ function progressionChecks() {
     }
     assert.equal(built,count);
   }
-  function fight(unit,level) {
+  function fight(round,level) {
     const field = new Field(1, {researched: RESEARCH_KEYS, obstacles:obstacles(19,.1)});
     field.gold=100000;
     for (const {c,r,type} of maze) {
@@ -136,21 +137,19 @@ function progressionChecks() {
       hurt(creep,amount,shot);
       damage+=hp-creep.hp;
     };
-    field.T=320; field.round=12;
-    field.receive(unit,2,320);
+    field.T=(round-1)*30; field.round=round;
+    field.receiveWave([["orc",4],["slime",4]],2);
     for (let i=0;i<6000 && (field.creeps.length || field.queue.length);i++) field.step();
     assert.equal(field.creeps.length+field.queue.length,0);
-    return {unit,level:level+1,spent,kills:field.kills,leaks:field.leaked,
-      damage:Math.round(damage),hp:units[unit].hp*3*units[unit].n};
+    return {round,level:level+1,spent,kills:field.kills,leaks:field.leaked,damage:Math.round(damage)};
   }
-  const rows=["ghoul","skeleton","wraith","golem","deathknight","brute"]
-    .flatMap(unit => [0,1,2,3].map(level => fight(unit,level)));
-  const row=(unit,level) => rows.find(r => r.unit===unit && r.level===level);
-  assert.equal(row("ghoul",1).leaks,0,"Early sends remain accessible");
-  for (const [unit,needed] of [["skeleton",2],["wraith",3],["golem",4],["deathknight",4],["brute",4]]) {
-    assert(row(unit,needed-1).leaks>0,`${unit} breaches stagnant defenses`);
-    assert.equal(row(unit,needed).leaks,0,`${unit} is stopped by upgrading the identical maze`);
-    assert(row(unit,needed).damage>row(unit,needed-1).damage);
+  const rows=[1,6,11,16,21,26].flatMap(round => [0,1,2,3].map(level => fight(round,level)));
+  const leaks=(round,level) => rows.find(r => r.round===round && r.level===level).leaks;
+  // A wave that costs the same grows with the rounds: a maze that stands still
+  // is overrun, the same maze upgraded holds.
+  for (const [round,level] of [[6,1],[16,2],[26,3]]) {
+    assert(leaks(round,level)>0,`Round ${round} breaches a level ${level} maze`);
+    assert.equal(leaks(round,level+1),0,`Round ${round} is stopped one level up`);
   }
   // Armor must resist ordinary shots but not accidentally defeat magic,
   // armor-piercing bolts, or the existing minimum physical damage.
@@ -160,7 +159,7 @@ function progressionChecks() {
     field.hurt(creep,amount,{kind});
     assert.equal(1000-creep.hp,expected);
   }
-  console.log("Identical 16-building maze, identical 320-second send time:");
+  console.log("Identical 16-building maze, the same wave rounds later:");
   console.table(rows);
 }
 
@@ -179,8 +178,8 @@ function run() {
     assert(mid.damage >= midBase.damage);
     rows.push(midBase,mid);
     const support = [["mage",0],["drum",0],["totem",0]];
-    const lateBase = scenario("brute","sniper",0,30000,480,seed,support);
-    const late = scenario("brute","sniper",4,30000,480,seed,support);
+    const lateBase = scenario("brute","sniper",0,30000,300,seed,support);
+    const late = scenario("brute","sniper",4,30000,300,seed,support);
     assert(lateBase.leaks > 0 && lateBase.damage < lateBase.hp*.5);
     assert.equal(late.leaks,0);
     assert(late.spent <= 30000 && late.spent >= 29000);
@@ -200,9 +199,9 @@ function run() {
   for (const [unit,type,level,budget,time,support] of [
     ["runner","watch",1,225,60,[]],
     ["orc","archer",2,525,100,[]],
-    ["wraith","sniper",2,3650,240,[["mage",0]]],
-    ["troll","sniper",3,5100,240,[["mage",0]]],
-    ["necromancer","sniper",3,18000,400,[["mage",0],["drum",0],["totem",0]]]
+    ["wraith","sniper",2,3650,120,[["mage",0]]],
+    ["troll","sniper",3,5100,180,[["mage",0]]],
+    ["necromancer","sniper",3,18000,240,[["mage",0],["drum",0],["totem",0]]]
   ]) {
     const result = scenario(unit,type,level,budget,time,19,support);
     assert.equal(result.leaks,0);

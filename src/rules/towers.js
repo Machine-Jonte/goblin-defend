@@ -17,6 +17,10 @@ export const TOWERS = {
   hub: tower("Engineering Hub", "Base", 0x4fa3c7, "Build it to research new towers and tower levels. You can have one.", {
     cost: [30, 0, 0, 0], dmg: 0, range: 0
   }, {kind: "none", role: "Research", levels: 4, size: 2, single: true, grows: true}),
+  // Where units are trained, for the send gold; as large as the Hub, and likewise.
+  training: tower("Training Ground", "Base", 0xd4573a, "Build it to upgrade the units you send. You can have one.", {
+    cost: [30, 0, 0, 0], dmg: 0, range: 0
+  }, {kind: "none", role: "Training", levels: 4, size: 2, single: true, grows: true}),
   watch: tower("Watchtower", "Damage", 0xd9593c, "Cheap arrows. Weak against armour.", {
     cost: [8, 30, 68, 450, 1350], dmg: [10, 47, 124, 540, 1400], cd: [.9, .85, .8, .65, .5], range: [2.4, 2.6, 2.8, 3, 3.2]
   }, {kind: "arrow"}),
