@@ -34,9 +34,9 @@ const MENU_CSS = `${SOUND_CSS}
 #menu .coverage-heading output { flex:none; color:#ffd04d; font-size:22px; font-variant-numeric:tabular-nums; }
 #menu input[type="range"] { display:block; box-sizing:border-box; width:100%; height:44px; margin:4px 0; padding:0; border:0; border-radius:0; background:transparent; accent-color:#ffd04d; cursor:pointer; }
 #menu input[type="range"]:focus-visible { outline:2px solid #ffd04d; outline-offset:2px; }
-#menu .choice { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 10px; font-size:16px; }
-#menu .options { display:flex; gap:4px; }
-#menu .options button { min-width:44px; min-height:44px; padding:4px 8px; font:inherit; color:#f3dfb8; background:#3a2a1c; border:2px solid #6d4d2c; border-radius:8px; }
+#menu .choice { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px; font-size:16px; }
+#menu .options { display:flex; gap:3px; }
+#menu .options button { min-width:40px; min-height:44px; padding:4px 8px; font:inherit; color:#f3dfb8; background:#3a2a1c; border:2px solid #6d4d2c; border-radius:8px; }
 #menu .options button[aria-pressed="true"] { color:#3a2408; background:#ffd04d; border-color:#fff0a8; }
 #menu .coverage-bounds { display:flex; justify-content:space-between; font-size:13px; color:#f3dfb8; }
 #menu .err { color:#ff8a7a; text-align:center; font-size:13px; min-height:16px; }
