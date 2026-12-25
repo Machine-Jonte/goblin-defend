@@ -1,5 +1,5 @@
-// Path finding over the 11x15 board: the distance field creatures follow and
-// the A* that rejects a build which would wall the exit off.
+// Path finding over the 11x15 board: the distance field to a cell (the
+// exit or a checkpoint) and the A* that gives the way creatures walk to it.
 import { START, GOAL } from "./config.js";
 export const FAR = 1e9;
 export const cellIndex = (r, e) => e * 11 + r;
@@ -12,12 +12,12 @@ export const EXIT_POINT = {
   x: GOAL.c + 0.5,
   y: 15 + 0.9
 };
-export function distanceField(r) {
+export function distanceField(r, goal = cellIndex(GOAL.c, GOAL.r)) {
   let e = new Float64Array(165).fill(FAR),
     t = new Int32Array(165),
     n = 0,
     i = 0;
-  for (e[cellIndex(GOAL.c, GOAL.r)] = 0, t[i++] = cellIndex(GOAL.c, GOAL.r); n < i;) {
+  for (e[goal] = 0, t[i++] = goal; n < i;) {
     let s = t[n++],
       a = s % 11,
       o = (s - a) / 11;
@@ -31,14 +31,14 @@ export function distanceField(r) {
   }
   return e;
 }
-export function mazeAStar(blocked, start) {
-  const goal = cellIndex(GOAL.c, GOAL.r);
+export function mazeAStar(blocked, start, goal = cellIndex(GOAL.c, GOAL.r)) {
+  const goalC = goal % 11, goalR = Math.floor(goal / 11);
   if (blocked[start] || blocked[goal]) return [];
   const distance = new Float64Array(165).fill(FAR);
   const parent = new Int32Array(165).fill(-1);
   const closed = new Uint8Array(165),
     open = [start];
-  const heuristic = cell => Math.abs(cell % 11 - GOAL.c) + Math.abs(Math.floor(cell / 11) - GOAL.r);
+  const heuristic = cell => Math.abs(cell % 11 - goalC) + Math.abs(Math.floor(cell / 11) - goalR);
   distance[start] = 0;
   while (open.length) {
     let best = 0;

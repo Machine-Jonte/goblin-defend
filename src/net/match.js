@@ -3,7 +3,7 @@ import { ArenaTrack } from "./snapshot.js";
 import { snapshotDelta, applyDelta } from "./delta.js";
 import { packArena, unpackArena, packText, unpackText } from "./compact.js";
 import { START_INCOME, UNITS, TOWERS } from "../rules/config.js";
-import { obstacleCoverageDefault, safeObstacleCoverage, matchObstacles, buildSpec, simulationCopy } from "../rules/catalog.js";
+import { obstacleCoverageDefault, safeObstacleCoverage, matchObstacles, checkpointsDefault, safeCheckpointCount, matchCheckpoints, buildSpec, simulationCopy } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
 import { Bot, BOT_LEVELS, botLevel } from "../rules/bot.js";
 import { tokenHash } from "./reconnect.js";
@@ -52,7 +52,7 @@ function chunks(text, envelope) {
 }
 
 export const Match = class {
-  constructor(net, ui, coverage = obstacleCoverageDefault) {
+  constructor(net, ui, coverage = obstacleCoverageDefault, {checkpointCount = checkpointsDefault, rockRemoval = false} = {}) {
     this.net = net;
     this.ui = ui;
     this.closedReason = null;
@@ -68,6 +68,9 @@ export const Match = class {
     this.autopilot = false;
     this.obstacles = [];
     this.obstacleCoverage = safeObstacleCoverage(coverage);
+    this.checkpoints = [];
+    this.checkpointCount = safeCheckpointCount(checkpointCount);
+    this.rockRemoval = !!rockRemoval;
     this.obstacleSeed = null;
     this.setupDeadline = null;
     this.clock = {off: null};
@@ -324,6 +327,7 @@ export const Match = class {
       t: "L", phase: this.phase, gen: this.gen, epoch: this.epoch, v: ++this.revision,
       setupDeadline: this.setupDeadline, obstacleCoverage: this.obstacleCoverage,
       obstacleSeed: this.obstacleSeed, obstacles: this.obstacles,
+      checkpointCount: this.checkpointCount, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval,
       seats: simulationCopy(this.seats), winner: this.winner,
       T: this.phase === "lobby" ? 0 : this.hostT()
     }, "all", "L");
@@ -435,7 +439,7 @@ export const Match = class {
     this.publishCheckpoint();
   }
   makeField(seat, readOnly = false) {
-    const field = new Field(seat, {obstacles: this.obstacles, readOnly, canSend: () => this.sendsOpen(),
+    const field = new Field(seat, {obstacles: this.obstacles, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval, readOnly, canSend: () => this.sendsOpen(),
       events: readOnly ? null : (event, payload) => {
         if (this.net.isHost && seat === this.mySeat) this.ui.on("event", [event, payload, seat, field.eventSequence, true, field.T]);
       }});
@@ -458,6 +462,7 @@ export const Match = class {
     this.setupDeadline = performance.timeOrigin + performance.now() + SETUP_SECONDS * 1000;
     this.obstacleSeed = 1 + Math.floor(Math.random() * 2147483646);
     this.obstacles = matchObstacles(this.obstacleSeed, this.obstacleCoverage / 100);
+    this.checkpoints = matchCheckpoints(this.obstacleSeed, this.obstacles, this.checkpointCount);
     this.clock.off = -SETUP_SECONDS - this.now();
     for (const seat of this.seats) {
       seat.out = seat.place = null;
@@ -499,7 +504,7 @@ export const Match = class {
     if (!["build", "upgrade", "sell"].includes(action.op)) return "unknown action";
     if (!this.validCell(action.c, action.r)) return "off the field";
     if (action.op === "build") {
-      if (!known(TOWERS, action.k) && action.k !== "rock" && action.k !== "rockRemover") return "unknown tower";
+      if (!known(TOWERS, action.k) && action.k !== "rockRemover") return "unknown tower";
       if (!buildSpec(action.k)) return "unknown tower";
       return field.whyNot(action.c, action.r, action.k);
     }
@@ -747,6 +752,7 @@ export const Match = class {
       phase: this.phase, winner: this.winner, seats: simulationCopy(this.seats),
       setupDeadline: this.setupDeadline, obstacleSeed: this.obstacleSeed,
       obstacleCoverage: this.obstacleCoverage, obstacles: this.obstacles,
+      checkpointCount: this.checkpointCount, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval,
       fields: [...this.authoritativeFields].map(([seat, field]) => [seat, field.snapshot(true, true)]),
       intents: [...this.lastIntent],
       bots: [...this.botFields].map(([seat, controller]) => [seat, this.controllerState(controller.bot)]),
@@ -853,6 +859,9 @@ export const Match = class {
       this.obstacles = checkpoint.obstacles || [];
       this.obstacleSeed = checkpoint.obstacleSeed;
       this.obstacleCoverage = safeObstacleCoverage(checkpoint.obstacleCoverage);
+      this.checkpointCount = safeCheckpointCount(checkpoint.checkpointCount);
+      this.checkpoints = checkpoint.checkpoints || [];
+      this.rockRemoval = !!checkpoint.rockRemoval;
       if (this.clock.off === null) this.setClock(checkpoint.T);
       this.lastIntent = new Map(checkpoint.intents || []);
       this.seatClaims = new Map(checkpoint.claims || []);
@@ -1046,6 +1055,9 @@ export const Match = class {
       this.epoch = message.epoch ?? 0;
       this.lastRevision = message.v ?? 0;
       this.obstacleCoverage = safeObstacleCoverage(message.obstacleCoverage);
+      this.checkpointCount = safeCheckpointCount(message.checkpointCount);
+      this.checkpoints = message.checkpoints || [];
+      this.rockRemoval = !!message.rockRemoval;
       this.setupDeadline = message.setupDeadline ?? null;
       this.obstacleSeed = message.obstacleSeed ?? null;
       this.obstacles = message.obstacles || [];

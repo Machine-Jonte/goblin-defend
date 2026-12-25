@@ -1,9 +1,9 @@
 // One player's arena: towers, creatures, gold, lives, sends and combat. It is
 // pure (no three.js, no DOM, no clock of its own), so the host runs every
 // arena, clients replay snapshots of it, and tests/ drive it directly.
-import { START_LIVES, START_GOLD, SETUP_GOLD, START_INCOME, TOWERS, START, GOAL, SELL_REFUND, UNITS, unitHpScale, BOUNTY_SHARE, SEND_SPACING, TICK, INCOME_PERIOD } from "./config.js";
+import { START_LIVES, START_GOLD, SETUP_GOLD, START_INCOME, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, BOUNTY_SHARE, SEND_SPACING, TICK, INCOME_PERIOD } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
-import { buildSpec, rockSpec, simulationCopy } from "./catalog.js";
+import { buildSpec, simulationCopy } from "./catalog.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
 // Whole towers and shots kept for ~24 s once made up over 90% of each snapshot
@@ -45,12 +45,24 @@ export const Field = class {
     this.id = e, this.lives = START_LIVES, this.gold = START_GOLD, this.income = START_INCOME, this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.queue = [], this.nextId = 1, this.ticks = 0, this.waves = 0, this.tv = 0, this.events = t.events || null;
     this.obstacles = new Uint8Array(165);
     this.initialObstacles = [...(t.obstacles || [])];
-    this.builtRocks = new Set();
+    // Cells every creature must reach, in this order, before the exit counts.
+    this.checkpoints = [...(t.checkpoints || [])];
+    this.rockRemoval = t.rockRemoval !== false;
     this.removedRocks = new Set();
     this.rockRemovals = 0;
     for (let cell of t.obstacles || []) this.obstacles[cell] = 1;
     this.blocked.set(this.obstacles);
+    this.reroute();
+  }
+  // Call after any change to what is blocked.
+  reroute() {
     this.dist = distanceField(this.blocked);
+    this.pathSteps.clear();
+    this.legDist = this.checkpoints.map(cell => distanceField(this.blocked, cell));
+    this.legDist.push(this.dist);
+    // What is left of the route once a leg's own checkpoint is reached.
+    this.legTail = new Array(this.legDist.length).fill(0);
+    for (let leg = this.checkpoints.length - 1; leg >= 0; leg--) this.legTail[leg] = this.legTail[leg + 1] + this.legDist[leg + 1][this.checkpoints[leg]];
   }
   emit(e, t) {
     if (["fire", "hit", "chain", "kill", "leak", "income", "dead", "incoming"].includes(e)) {
@@ -68,25 +80,35 @@ export const Field = class {
   }
   whyNot(e, t, n) {
     if (!Number.isInteger(e) || !Number.isInteger(t) || e < 0 || t < 0 || e >= 11 || t >= 15) return "off the field";
-    if (n && n !== "rock" && n !== "rockRemover" && !Object.prototype.hasOwnProperty.call(TOWERS, n)) return "unknown tower";
+    if (n && n !== "rockRemover" && !Object.prototype.hasOwnProperty.call(TOWERS, n)) return "unknown tower";
     if (TOWERS[n]?.buildable === false) return "that tower is no longer available";
     if (e === START.c && t === START.r || e === GOAL.c && t === GOAL.r) return "keep the gate clear";
     let i = cellIndex(e, t);
+    if (this.checkpoints.includes(i)) return "keep the checkpoint clear";
     if (n === "rockRemover") {
+      if (!this.rockRemoval) return "rocks stay in this game";
       if (this.rockRemovals >= 5) return "all five rock removers used";
       if (!this.obstacles[i]) return "build on an obstacle rock";
       if (this.gold < 50) return "not enough gold";
       return null;
     }
     if (this.obstacles[i]) return "a rock is there";
+    if (this.canReplace(i, n)) return this.gold + sellValue(this.towers.get(i)) < buildSpec(n).lv[0].cost ? "not enough gold" : null;
     if (this.blocked[i]) return "already built";
     if (n && this.gold < buildSpec(n).lv[0].cost) return "not enough gold";
     for (let a of this.creeps) if (!a.dying && (Math.floor(a.x) === e && Math.floor(a.y) === t || a.tc === e && a.tr === t)) return "a creep is there";
     this.blocked[i] = 1;
     let s = distanceField(this.blocked);
     if (this.blocked[i] = 0, s[cellIndex(START.c, START.r)] >= FAR) return "that would block the path";
+    // Walking works both ways, so whatever still reaches the exit can also be
+    // reached: one distance field covers every leg of the route.
+    if (this.checkpoints.some(cell => s[cell] >= FAR)) return "that would cut off a checkpoint";
     for (let a of this.creeps) if (!a.dying && a.tr >= 0 && a.tr < 15 && s[cellIndex(a.tc, a.tr)] >= FAR) return "that would trap a creep";
     return null;
+  }
+  // A tower may go straight onto a barricade: the maze stays as it is.
+  canReplace(cell, type) {
+    return !!type && type !== "rockRemover" && type !== "barricade" && this.towers.get(cell)?.type === "barricade";
   }
   build(e, t, n) {
     if (this.readOnly || this.dead || this.whyNot(e, t, n) || !buildSpec(n)) return null;
@@ -95,24 +117,8 @@ export const Field = class {
       this.gold -= 50;
       this.rockRemovals++;
       if (this.initialObstacles.includes(cell)) this.removedRocks.add(cell);
-      this.builtRocks.delete(cell);
       this.obstacles[cell] = this.blocked[cell] = 0;
-      this.dist = distanceField(this.blocked);
-      this.pathSteps.clear();
-      this.tv++;
-      return {
-        c: e,
-        r: t,
-        type: n
-      };
-    }
-    if (n === "rock") {
-      const cell = cellIndex(e, t);
-      this.gold -= rockSpec.lv[0].cost;
-      this.builtRocks.add(cell);
-      this.obstacles[cell] = this.blocked[cell] = 1;
-      this.dist = distanceField(this.blocked);
-      this.pathSteps.clear();
+      this.reroute();
       this.tv++;
       return {
         c: e,
@@ -134,7 +140,8 @@ export const Field = class {
         aim: 0,
         fired: -9
       };
-    return this.gold -= i, this.income += TOWERS[n].lv[0].income || 0, this.towers.set(s, a), this.blocked[s] = 1, this.dist = distanceField(this.blocked), this.pathSteps.clear(), this.tv++, this.emit("build", a), a;
+    if (this.canReplace(s, n)) this.gold += sellValue(this.towers.get(s));
+    return this.gold -= i, this.income += TOWERS[n].lv[0].income || 0, this.towers.set(s, a), this.blocked[s] = 1, this.reroute(), this.tv++, this.emit("build", a), a;
   }
   upgradeCost(e) {
     let t = TOWERS[e.type].lv;
@@ -156,31 +163,37 @@ export const Field = class {
     if (this.readOnly || !Number.isInteger(e) || !Number.isInteger(t) || e < 0 || e >= 11 || t < 0 || t >= 15) return false;
     let n = cellIndex(e, t),
       i = this.towers.get(n);
-    return !i || this.dead ? false : (this.gold += i.type === "mine" ? 0 : Math.floor(i.spent * SELL_REFUND), this.income -= TOWERS[i.type].lv[i.lvl].income || 0, this.towers.delete(n), this.blocked[n] = 0, this.dist = distanceField(this.blocked), this.pathSteps.clear(), this.tv++, this.emit("sell", i), true);
+    return !i || this.dead ? false : (this.gold += sellValue(i), this.income -= TOWERS[i.type].lv[i.lvl].income || 0, this.towers.delete(n), this.blocked[n] = 0, this.reroute(), this.tv++, this.emit("sell", i), true);
   }
+  // The whole way in, through every checkpoint, to the exit.
   route() {
-    let e = [],
+    let e = [[START.c, START.r]],
       t = START.c,
       n = START.r;
-    for (let a = 0; a < 165 && (e.push([t, n]), !(t === GOAL.c && n === GOAL.r)); a++) {
-      let o = this.next(t, n);
-      if (!o) break;
+    for (let leg = 0; leg <= this.checkpoints.length; leg++) for (let a = 0; a < 165 && cellIndex(t, n) !== this.legGoal(leg); a++) {
+      let o = this.next(t, n, leg);
+      if (!o) return e;
       t = o[0], n = o[1];
+      e.push([t, n]);
     }
     return e;
   }
-  next(e, t) {
+  // Leg n leads to checkpoint n; the last one to the exit.
+  legGoal(leg) {
+    return leg < this.checkpoints.length ? this.checkpoints[leg] : cellIndex(GOAL.c, GOAL.r);
+  }
+  next(e, t, leg = this.checkpoints.length) {
     if (e < 0 || e >= 11 || t < 0 || t >= 15) return null;
-    const start = cellIndex(e, t);
-    if (!this.pathSteps.has(start)) {
-      const path = mazeAStar(this.blocked, start);
+    const start = cellIndex(e, t), key = cell => leg * 165 + cell;
+    if (!this.pathSteps.has(key(start))) {
+      const path = mazeAStar(this.blocked, start, this.legGoal(leg));
       for (let i = 0; i < path.length; i++) {
-        const cell = cellIndex(...path[i]);
+        const cell = key(cellIndex(...path[i]));
         if (!this.pathSteps.has(cell)) this.pathSteps.set(cell, path[i + 1] || null);
       }
-      if (!path.length) this.pathSteps.set(start, null);
+      if (!path.length) this.pathSteps.set(key(start), null);
     }
-    return this.pathSteps.get(start);
+    return this.pathSteps.get(key(start));
   }
   whyNotSend(e) {
     if (!this.canSend()) return "build setup - sends unlock at 0:00";
@@ -251,6 +264,7 @@ export const Field = class {
       y: ENTRY_POINT.y,
       tc: START.c,
       tr: START.r,
+      leg: 0,
       dc: 0,
       dr: 1,
       slowUntil: 0,
@@ -260,7 +274,7 @@ export const Field = class {
       left: 0,
       born: this.T
     };
-    t.left = this.dist[cellIndex(START.c, START.r)] + 1, this.creeps.push(t);
+    t.left = this.remaining(t), this.creeps.push(t);
   }
   moveCreeps(e) {
     for (let t of this.creeps) {
@@ -286,11 +300,12 @@ export const Field = class {
           this.leak(t);
           break;
         }
-        if (t.tc === GOAL.c && t.tr === GOAL.r) {
+        for (; t.leg < this.checkpoints.length && cellIndex(t.tc, t.tr) === this.checkpoints[t.leg];) t.leg++;
+        if (t.leg === this.checkpoints.length && t.tc === GOAL.c && t.tr === GOAL.r) {
           t.dc = 0, t.dr = 1, t.tr = 15;
           continue;
         }
-        let h = this.next(t.tc, t.tr);
+        let h = this.next(t.tc, t.tr, t.leg);
         if (!h) {
           break;
         }
@@ -299,7 +314,7 @@ export const Field = class {
     }
   }
   remaining(e) {
-    return e.tr >= 15 ? 0 : this.dist[cellIndex(e.tc, e.tr)] + 1;
+    return e.tr >= 15 ? 0 : this.legDist[e.leg][cellIndex(e.tc, e.tr)] + this.legTail[e.leg] + 1;
   }
   leak(e) {
     e.gone = true, !this.dead && (this.lives -= e.lives, this.leaked += e.lives, this.emit("leak", e), this.lives <= 0 && !this.dead && (this.lives = 0, this.dead = true, this.diedAt = this.T, this.emit("dead", {id: this.id, lives: 0, T: this.T})));
@@ -312,7 +327,7 @@ export const Field = class {
         a = t.r + 0.5,
         o = null,
         c = FAR;
-      if (n.role === "Support" || n.role === "Economy") continue;
+      if (n.role === "Support" || n.role === "Economy" || n.role === "Wall") continue;
       const aura = this.aura(t);
       t.cd -= e * (1 + aura.speed);
       for (let h of this.creeps) {
@@ -547,11 +562,9 @@ export const Field = class {
     this.setupGoldAwarded = !!t.setupGoldAwarded;
     this.obstacles.fill(0);
     for (const cell of this.initialObstacles) this.obstacles[cell] = 1;
-    this.builtRocks = new Set(e.br || t.builtRocks || []);
     this.removedRocks = new Set(e.rm || t.removedRocks || []);
     this.rockRemovals = e.rc ?? t.rockRemovals ?? this.removedRocks.size;
     for (const cell of this.removedRocks) this.obstacles[cell] = 0;
-    for (const cell of this.builtRocks) this.obstacles[cell] = 1;
     this.T = e.T, this.lives = e.l, this.income = e.i, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.ticks = t.ticks, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
     this.blocked.set(this.obstacles);
     for (let n of t.towers) {
@@ -565,12 +578,13 @@ export const Field = class {
         i
       }), this.blocked[i] = 1;
     }
-    this.dist = distanceField(this.blocked), this.pathSteps.clear(), this.creeps = t.creeps.map(n => ({
+    this.reroute(), this.creeps = t.creeps.map(n => ({
       slowUntil: 0,
       slow: 0,
       dying: 0,
       gone: false,
       left: 0,
+      leg: 0,
       born: this.T,
       ...simulationCopy(n)
     }));
@@ -603,10 +617,8 @@ export const Field = class {
       this.layout = (this.layout || 0) + 1;
       this.obstacles.fill(0);
       this.removedRocks = new Set(s.rm || []);
-      this.builtRocks = new Set(s.br || []);
       this.rockRemovals = s.rc || 0;
       for (const cell of this.initialObstacles) if (!this.removedRocks.has(cell)) this.obstacles[cell] = 1;
-      for (const cell of this.builtRocks) this.obstacles[cell] = 1;
       if (towers) {
         this.mirrorTowers = towers;
         this.towers.clear();
@@ -619,8 +631,7 @@ export const Field = class {
       }
       this.blocked.set(this.obstacles);
       for (const i of this.towers.keys()) this.blocked[i] = 1;
-      this.dist = distanceField(this.blocked);
-      this.pathSteps.clear();
+      this.reroute();
     }
     this.creeps = (s.c || []).map(c => ({
       x: c[0], y: c[1], unit: c[2], hp: c[8] ?? c[3], maxHp: c[9] ?? 100,
@@ -653,15 +664,10 @@ Field.prototype.predict = function (action) {
     this.gold -= buildSpec(action.k).lv[0].cost;
     this.rockRemovals++;
     if (this.initialObstacles.includes(i)) this.removedRocks.add(i);
-    this.builtRocks.delete(i);
     this.obstacles[i] = this.blocked[i] = 0;
-  } else if (action.op === "build" && action.k === "rock") {
-    if (tower || this.blocked[i]) return false;
-    this.gold -= buildSpec(action.k).lv[0].cost;
-    this.builtRocks.add(i);
-    this.obstacles[i] = this.blocked[i] = 1;
   } else if (action.op === "build") {
-    if (tower || this.blocked[i]) return false;
+    if (this.canReplace(i, action.k)) this.gold += sellValue(tower);
+    else if (tower || this.blocked[i]) return false;
     const cost = buildSpec(action.k).lv[0].cost;
     this.gold -= cost;
     this.towers.set(i, {c: action.c, r: action.r, i, id: i, type: action.k, lvl: 0, aim: 0, fired: -9, spent: cost});
@@ -675,13 +681,12 @@ Field.prototype.predict = function (action) {
     tower.lvl++;
   } else if (action.op === "sell") {
     if (!tower || tower.type !== action.type) return false;
-    this.gold += tower.type === "mine" ? 0 : Math.floor(tower.spent * SELL_REFUND);
+    this.gold += sellValue(tower);
     this.towers.delete(i);
     this.blocked[i] = 0;
   } else return false;
   if (action.op !== "upgrade") {
-    this.dist = distanceField(this.blocked);
-    this.pathSteps.clear();
+    this.reroute();
   }
   this.predicted = true;
   this.layout = (this.layout || 0) + 1;
@@ -690,7 +695,7 @@ Field.prototype.predict = function (action) {
 // Equal for equal mazes and buildings, whatever produced them.
 Field.prototype.layoutKey = function () {
   return "own:" + [...this.towers.values()].map(tower => [tower.i, tower.type, tower.lvl].join()).sort().join(";") +
-    "/" + [...this.removedRocks].sort() + "/" + [...this.builtRocks].sort();
+    "/" + [...this.removedRocks].sort();
 };
 Field.prototype.shotRows = function () { return this.shots.map(shotRow); };
 Field.prototype.creepRows = function () {
@@ -702,7 +707,6 @@ Field.prototype.snapshot = function (towers, full = false) {
   const result = baseFieldSnapshot.call(this, towers, false);
   result.rm = [...this.removedRocks];
   result.rc = this.rockRemovals;
-  result.br = [...this.builtRocks];
   result.le = this.leaked;
   result.da = this.diedAt;
   result.sh = this.shotRows();
@@ -733,7 +737,6 @@ Field.prototype.snapshot = function (towers, full = false) {
     shots: this.shots,
     removedRocks: [...this.removedRocks],
     rockRemovals: this.rockRemovals,
-    builtRocks: [...this.builtRocks],
     eventSequence: this.eventSequence,
     visualSequence: this.visualSequence || 0,
     visualEvents: this.visualEvents || []

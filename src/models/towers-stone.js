@@ -43,6 +43,20 @@ function bow(k, y, z, L, w, wood, iron, o = {}) {
 }
 const recoil = (z, seconds, y = 0) => ({ t: [[0, 0, 0, 0], [seconds * .16, 0, y, -z], [seconds * .4, 0, 0, z * .18], [seconds, 0, 0, 0]] });
 
+// Sharpened logs lashed to a rail, braced on both sides: low, and as wide as
+// its cell, so a row of them reads as one wall from above.
+export function barricade() {
+  const k = new Kit(), wood = 0x7a4a28, light = 0xa9703d, cut = 0xe0b27a, rope = 0xd8c08e;
+  k.joint("body", null, [0, 0, 0]).on("body");
+  for (let i = 0; i < 6; i++) { const x = -.375 + i * .15, h = .5 + i % 2 * .08 + (i % 3) * .03, z = i % 2 ? .03 : -.03; k.tube(i % 2 ? wood : 0x8a5632, [[x, 0, z], [x, h, z]], .078, { n: 6, tip: light, jitter: .12 }); k.spike(cut, [x, h - .01, z], [x, h + .19, z], .078, { n: 6, jitter: .08 }); }
+  for (const s of [-1, 1]) {
+    k.tube(light, [[-.47, .3, s * .13], [.47, .33, s * .13]], .045, { n: 5, jitter: .1 });
+    for (const x of [-.27, .27]) { plank(k, wood, [x, .42, s * .1], [x * 1.1, .03, s * .4], .045, { tip: light }); k.spike(cut, [x * 1.1, .1, s * .36], [x * 1.3, .3, s * .5], .05, { n: 5 }); }
+    for (const x of [-.38, 0, .38]) k.ring(rope, [x, .31, s * .02], .115, .018, { n: 8, m: 4, rot: [0, 90, 0] });
+    for (const [x, r] of [[-.02, .12], [.17, .1]]) k.ball(0xb39a68, [x, .07, s * .33], [r, .07, .09], { tip: 0xdcc796, jitter: .1 });
+  }
+  return k.tower("barricade", { Fire: { seconds: .4 } });
+}
 export function watch() {
   const k = base(0xb8402c), wood = 0x7a4a28, light = 0xa9703d, W = .235;
   for (const x of [-1, 1]) for (const z of [-1, 1]) plank(k, wood, [x * W * 1.18, .08, z * W * 1.18], [x * W, 1.42, z * W], .036, { tip: light });

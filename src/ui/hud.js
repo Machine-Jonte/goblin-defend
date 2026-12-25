@@ -1,6 +1,6 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
-import { START, GOAL, START_INCOME, UNIT_KEYS, UNITS, TOWER_KEYS, TOWERS, INCOME_PERIOD } from "../rules/config.js";
+import { START, GOAL, START_INCOME, UNIT_KEYS, UNITS, TOWER_KEYS, TOWERS, INCOME_PERIOD, sellValue } from "../rules/config.js";
 import { playerPortrait } from "../render/portraits.js";
 import { arenaRockCells, buildSpec, towerLevelLabel } from "../rules/catalog.js";
 import { interpolateCreeps } from "../net/snapshot.js";
@@ -232,7 +232,7 @@ export const Hud = class {
           <button type="button" class="tab txt" data-group="Splash" aria-pressed="false">Splash</button>
           <button type="button" class="tab txt" data-group="Control" aria-pressed="false">Control</button>
           <button type="button" class="tab txt" data-group="Support" aria-pressed="false">Support</button>
-          <button type="button" class="tab txt" data-group="Rocks" aria-pressed="false">Rocks</button>
+          <button type="button" class="tab txt" data-group="Walls" aria-pressed="false">Walls</button>
         </div>
         <div class="cards"></div>
       </div><div class="hint txt"></div></div>`, document.body.appendChild(i), this.q = a => i.querySelector(a), this.tab = "build", this.sel = null;
@@ -364,8 +364,17 @@ export const Hud = class {
       ctx.fillStyle = "#687268";
       const removed = new Set(snap?.cur.rm || []);
       for (const cell of arenaRockCells(match.obstacles, snap?.cur)) ctx.fillRect(cell % 11 * 10 + 1, Math.floor(cell / 11) * 10 + 1, 8, 8);
+      ctx.font = "bold 9px sans-serif";
+      ctx.textAlign = "center";
+      match.checkpoints.forEach((cell, i) => {
+        const x = cell % 11 * 10, y = Math.floor(cell / 11) * 10;
+        ctx.fillStyle = "#12776e";
+        ctx.fillRect(x, y, 10, 10);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(i + 1, x + 5, y + 8.2);
+      });
       for (const tower of towers) {
-        ctx.fillStyle = tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : "#286bb5";
+        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : "#286bb5";
         ctx.fillRect(tower.c * 10 + 1, tower.r * 10 + 1, 8, 8);
         ctx.strokeStyle = "#173954";
         ctx.lineWidth = 1;
@@ -455,7 +464,7 @@ export const Hud = class {
     e.innerHTML = "", this.cards = new Map();
     e.scrollLeft = 0;
     let t = this.tab === "build" ? TOWER_KEYS.filter(key => TOWERS[key].category === this.towerGroup) : UNIT_KEYS;
-    if (this.tab === "build" && this.towerGroup === "Rocks") t = ["rock", "rockRemover"];
+    if (this.tab === "build" && this.towerGroup === "Walls") t = [...t, "rockRemover"];
     for (let n of t) {
       let i = el("button", "card txt" + (this.tab === "send" ? " send" : ""));
       i.type = "button";
@@ -464,7 +473,7 @@ export const Hud = class {
         let s = buildSpec(n);
         i.title = `${s.name}: ${s.blurb}`;
         i.setAttribute("aria-label", `${s.name}, ${s.lv[0].cost} gold. ${s.blurb}`);
-        i.innerHTML = `${n === "rockRemover" ? '<div class="uses">5 of 5 left</div><div class="remover-icon" aria-hidden="true">&#9935;</div>' : n === "rock" ? '<div class="remover-icon" aria-hidden="true">&#129704;</div>' : `<img src="${this.thumbs.towers[n]}">`}<div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.lv[0].cost}</div>`;
+        i.innerHTML = `${n === "rockRemover" ? '<div class="uses">5 of 5 left</div><div class="remover-icon" aria-hidden="true">&#9935;</div>' : `<img src="${this.thumbs.towers[n]}">`}<div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.lv[0].cost}</div>`;
       } else {
         let s = UNITS[n];
         i.title = `${s.name}: ${s.cost} gold, +${s.inc} income. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.description ? " " + s.description : ""}${s.inc < s.cost / 10 ? " Exceptional power; reduced income return." : ""}`;
@@ -500,6 +509,7 @@ export const Hud = class {
       for (let [d, f] of this.cards) if (this.tab === "build") {
         f.classList.toggle("poor", t.gold < buildSpec(d).lv[0].cost);
         if (d === "rockRemover") {
+          f.hidden = !t.rockRemoval;
           const left = Math.max(0, 5 - t.rockRemovals);
           f.querySelector(".uses").textContent = `${left} of 5 left`;
           f.setAttribute("aria-label", `Rock Remover, 50 gold, ${left} of 5 uses left. Removes only the rock you build on.`);
@@ -613,8 +623,8 @@ export const Hud = class {
     let s = TOWERS[t.type],
       a = s.lv[t.lvl],
       o = s.lv[t.lvl + 1],
-      c = t.type === "mine" ? 0 : Math.floor(t.spent * 0.7);
-    i.innerHTML = `<div class="h txt">${s.name} \xB7 Lv ${t.lvl + 1}</div><div class="st txt">${escapeHtml(towerLevelLabel(a))}</div>` + (o ? `<div class="st txt">Next: ${escapeHtml(towerLevelLabel(o))}</div><button class="up"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : '') + `<button class="sell">${t.type === "mine" ? `Remove mine (-${a.income} income)` : `Sell +${c}`}</button>`;
+      c = sellValue(t);
+    i.innerHTML = `<div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div><div class="st txt">${escapeHtml(towerLevelLabel(a))}</div>` + (o ? `<div class="st txt">Next: ${escapeHtml(towerLevelLabel(o))}</div><button class="up"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : '') + `<button class="sell">${t.type === "mine" ? `Remove mine (-${a.income} income)` : `Sell +${c}`}</button>`;
     let l = i.querySelector(".up");
     l && (l.onclick = f => {
       f.stopPropagation(), this.h.upgrade(t);

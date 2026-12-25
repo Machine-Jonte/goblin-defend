@@ -19,7 +19,23 @@ const WAVE_BASE_TIME = 20;
 const WAVE_STEP_TIME = 20;
 export const SEND_SPACING = .45;
 export const SELL_REFUND = .7;
+export const sellValue = tower => tower.type === "mine" ? 0 : Math.floor(tower.spent * (TOWERS[tower.type].refund ?? SELL_REFUND));
 export const TOWERS = {
+  // Only blocks: no attack, no upgrades. It replaced the rock players could build.
+  barricade: {
+    name: "Barricade",
+    asset: null,
+    kind: "none",
+    role: "Wall",
+    category: "Walls",
+    refund: .5,
+    blurb: "Only blocks. Build a tower on it later.",
+    lv: [{
+      cost: 4,
+      dmg: 0,
+      range: 0
+    }]
+  },
   watch: {
     name: "Watchtower",
     asset: null,
