@@ -59,13 +59,14 @@ export function skullGate() {
 }
 
 // The Stronghold: the exit arch is its gate, and the castle stands behind it.
-// `glow` holds what shines in the colour of its owner.
+// `glow` holds what shines in the colour of its owner; `stages` is what each
+// level of its own research adds.
 const WALL = 0xa79f97, WALLTIP = 0xd2cabd, TIMBER = 0x7a4c38, TIMBERTIP = 0xb07a52, SLATE = 0x2f6fc4, SLATETIP = 0x7db4ee, LAMP = 0xffc65c;
 export function stronghold() {
-  const k = new Kit(), glow = new Kit();
+  let k = new Kit(), glow = new Kit();
   k.seed = 23;
   // A round tower: a battered foot, courses of stone, a timber gallery and a shingled cone.
-  const tower = (x, z, r, h, { roof = 1.5, flag = false, lights = [0] } = {}) => {
+  const tower = (x, z, r, h, { roof = 1.5, flag = false, lights = [0], gold = false } = {}) => {
     k.loft(0x8f8881, [[-.2, r * 1.32], [.14, r * 1.22], [.42, r * 1.04]], { at: [x, 0, z], n: 10, tip: WALL });
     k.loft(WALL, [[.36, r * 1.03], [h * .55, r * .95], [h, r]], { at: [x, 0, z], n: 10, tip: WALLTIP, jitter: .08 });
     // Stones that stand proud of the wall.
@@ -81,7 +82,7 @@ export function stronghold() {
       return;
     }
     const top = h + .3, R = r * 1.55, rows = 5;
-    for (let i = 0; i < rows; i++) { const t = i / rows, at = n => R * (1 - n * .93); k.loft(i % 2 ? 0x3c82d8 : SLATE, [[top + t * roof, at(t) * .95], [top + .05 + t * roof, at(t) * 1.03], [top + (t + 1.12 / rows) * roof, at(t + 1 / rows) * .96]], { at: [x, 0, z], n: 10, turn: i * .5, tip: SLATETIP, jitter: .12 }); }
+    for (let i = 0; i < rows; i++) { const t = i / rows, at = n => R * (1 - n * .93); k.loft(gold ? i % 2 ? 0xf0b93c : GOLD : i % 2 ? 0x3c82d8 : SLATE, [[top + t * roof, at(t) * .95], [top + .05 + t * roof, at(t) * 1.03], [top + (t + 1.12 / rows) * roof, at(t + 1 / rows) * .96]], { at: [x, 0, z], n: 10, turn: i * .5, tip: gold ? GOLDTIP : SLATETIP, jitter: .12 }); }
     k.ball(GOLD, [x, top + roof + .05, z], .085, { mat: METAL, tip: GOLDTIP });
     if (flag) {
       k.tube(TIMBER, [[x, top + roof, z], [x, top + roof + .75, z]], [.035, .03], { n: 5 });
@@ -135,20 +136,44 @@ export function stronghold() {
   k.plate(TIMBER, [[-.3, -.42], [.3, -.42], [.3, .2], [0, .46], [-.3, .2]], .08, { at: [0, .42, 2.2], tip: TIMBERTIP });
   k.both(s => { k.box(LAMP, [s * .5, .62, 2.16], [.13, .19, .13], { mat: GLOW, jitter: 0 }); k.spike(TIMBER, [s * .5, .74, 2.16], [s * .5, .9, 2.16], .11, { n: 4 }); });
   k.ring(TIMBER, [0, 1.42, 2.16], .24, .05, { n: 12, m: 5, tip: TIMBERTIP }); k.ball(0x7fe0c0, [0, 1.42, 2.13], [.2, .2, .07], { mat: GLOW, jitter: 0 });
-  for (const [kit, from] of [[k, mine], [glow, lit]]) kit.placed(from, [0, -.5, 1.95], [-46, 0, 0], .8);
+  const lean = (kit, from) => kit.placed(from, [0, -.5, 1.95], [-46, 0, 0], .8);
+  lean(k, mine), lean(glow, lit);
   k.on("gate");
   k.box(0xc4bcae, [0, -.16, 2.42], [1.3, .1, .5], { chamfer: .04, tip: WALLTIP });
-  return { k, glow };
+  const base = { k, glow }, stage = (seed, build) => {
+    k = new Kit(), glow = new Kit(), k.seed = seed;
+    build(), lean(k, 0), lean(glow, 0);
+    return { k, glow };
+  };
+  const wing = (s, from, to, z, h) => {
+    k.box(WALL, [s * (from + to) / 2, h / 2, z], [to - from, h, .4], { tip: WALLTIP, jitter: .06 });
+    merlons(4, [s * (from + .12), h + .12, z + .1], [s * (to - .12), h + .12, z + .1]);
+  };
+  const stages = [
+    // Stone Keep: a wing with a tower of its own on either side.
+    stage(31, () => k.both(s => { wing(s, 2.1, 2.9, 1.7, 1.1); tower(s * 3.1, 1.75, .44, 1.75, { roof: 1.05, flag: true }); })),
+    // Royal Keep: the walls reach further, and end in towers with braziers.
+    stage(37, () => k.both(s => { wing(s, 3.5, 4.3, 1.85, .95); tower(s * 4.5, 1.9, .5, 1.35, { roof: 0 }); })),
+    // Grand Citadel: a golden spire round the old keep.
+    stage(41, () => { tower(0, 1.3, .74, 3.3, { roof: 1.7, flag: true, gold: true, lights: [-.5, .5] }); k.both(s => tower(s * 1.02, 1.62, .3, 2.7, { roof: .9, gold: true })); })
+  ];
+  return { ...base, stages };
 }
 
 export function portals() {
   const root = new Group();
   const entrance = group("gate-entrance", new Mesh(skullGate().still(), unitMaterial()));
-  const { k, glow } = stronghold();
-  const shine = new Mesh(glow.still(), new MeshStandardMaterial({ color: 0x1a2030, emissive: 0x1f7dff, roughness: .35 }));
+  const { k, glow, stages } = stronghold();
+  const lamp = new MeshStandardMaterial({ color: 0x1a2030, emissive: 0x1f7dff, roughness: .35 });
+  const shine = new Mesh(glow.still(), lamp);
   shine.name = "gate-exit-glow";
   const [arch, crest] = [0, 1].map(bone => new Mesh(k.geometry(k.bake([bone])), unitMaterial()));
   crest.name = "gate-exit-crest";
-  root.add(entrance, group("gate-exit", arch, crest, shine));
+  root.add(entrance, group("gate-exit", arch, crest, shine, ...stages.map(stage => {
+    const added = group("keep-stage", new Mesh(stage.k.still(false), unitMaterial()));
+    if (stage.glow.parts.length) added.add(new Mesh(stage.glow.still(false), lamp));
+    added.visible = false;
+    return added;
+  })));
   return { root, clips: [], skinned: false };
 }

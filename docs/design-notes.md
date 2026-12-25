@@ -187,6 +187,26 @@ and a new host carries on with them.
 First allowances were set with bots playing each other: matches last about 10
 to 15 minutes, and Hard beats Easy.
 
+## Research in the Stronghold
+
+A match starts with the barricade, the watchtower, the crossbow and tower levels
+1 and 2. Everything else is opened in the Stronghold, from the build pot
+(`src/rules/research.js` holds costs, times and what needs what):
+
+- Levels: Stone Keep (3), Royal Keep (4), Grand Citadel (5), one after the other.
+  The castle itself grows a stage with each.
+- Towers, each needing the one before: Frost Keep, Chain Lightning, Prism; Poison
+  Tower, Flame, Curse; Siege Tower, Cannon, Earthquake; Sniper, Executioner;
+  War Drum, Power Totem.
+
+One thing is researched at a time, at any moment of the match, the building time
+included. It cannot be cancelled. The host decides, as it does for building; the
+snapshot carries `rs` (what is researched) and `rn` (what is under way and when it
+is ready, on the match clock, which runs below zero during the building time).
+
+The panel opens from the castle, the sign beside it, or a locked tower's card.
+Bots follow one of three research orders, picked by their seed.
+
 ## Compact game bar
 
 Menu, the four portraits and the setup/live timer share one fixed row.

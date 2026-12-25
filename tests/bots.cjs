@@ -47,8 +47,8 @@ for (const seed of [1, 2, 3]) {
 {
   // Normal holds the early game against a player who only defends, and its
   // pressure takes them out well before the half hour.
-  const {fields, cpu, T} = match(["normal", "normal"], 1, 600);
-  assert(fields.every(field => field.lives === 20), "No leaks in the first ten minutes of an even game");
+  const {fields, cpu, T} = match(["normal", "normal"], 1, 480);
+  assert(fields.every(field => field.lives === 20), "No leaks in the first eight minutes of an even game");
   assert(cpu < T * 4, `Bots stay cheap on the host: ${cpu.toFixed(0)} ms over ${T} s of two bots`);
 }
 

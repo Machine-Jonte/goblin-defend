@@ -12,7 +12,7 @@ function presentation(match) {
   const played = [];
   sound.play = (key, arena = false) => played.push({seat:sound.arenaSeat, key, arena});
   game.sound = sound;
-  game.world = {camera:{},setKeepColor() {},toScreen:() => ({x:0,y:0})};
+  game.world = {camera:{},setKeepColor() {},setKeepLevel() {},toScreen:() => ({x:0,y:0})};
   game.view = Object.fromEntries(["clear","setColor","setRoute","frame","setObstacles","setCheckpoints",
     "syncTowers","syncCreeps","syncShots","showGhost","fired","towerEffect","impact",
     "lightning"].map(key => [key, () => {}]));
