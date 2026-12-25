@@ -37,12 +37,12 @@ const PLANS = [
 const RESEARCH_SHARE = 0.35;
 export const botLevel = level => LEVELS[level] ? level : "normal";
 
-// What a bot likes to send, and the spell its shaman learns. One per match.
+// What a bot likes to send, and the spell its shamans learn first. One per match.
 const SEND_STYLES = [
-  {weights: {slime: 3, orc: 1, runner: 1}, spell: "shield"},
-  {weights: {slime: 1, orc: 3, runner: 1}, spell: "heal"},
-  {weights: {slime: 1, orc: 1, runner: 3}, spell: "ward"},
-  {weights: {slime: 1, orc: 1, runner: 1}, spell: "haste"}
+  {weights: {goblin: 3, orc: 1, troll: .5}, spell: "shield"},
+  {weights: {goblin: 1, orc: 3, troll: .5}, spell: "heal"},
+  {weights: {goblin: 1, orc: 1, troll: 2}, spell: "ward"},
+  {weights: {goblin: 1, orc: 1, troll: 1}, spell: "haste"}
 ];
 // What rivals put their gold into: shares of splash, single-target and slowing towers.
 function scout(rivals) {
@@ -128,9 +128,9 @@ export const Bot = class {
     this.sentRound = f.round;
     const style = SEND_STYLES[this.style], seen = L.scouts ? scout(rivals) : null;
     const weights = seen ? {
-      slime: style.weights.slime * Math.max(.2, 1 + 2 * (seen.single - seen.splash)),
+      goblin: style.weights.goblin * Math.max(.2, 1.4 + 2 * (seen.single - seen.splash) - 2 * seen.slows),
       orc: style.weights.orc * Math.max(.2, 1 + 2 * (seen.splash - seen.single)),
-      runner: style.weights.runner * Math.max(.2, 1.4 - 3 * seen.slows)
+      troll: style.weights.troll
     } : style.weights;
     this.drill(weights, seen && seen.slows > .2 ? "ward" : style.spell);
     const keep = sendAllowance(f.round) * (1 - L.sends), wave = [];
@@ -156,7 +156,7 @@ export const Bot = class {
     for (let n = 0; n < 4; n++) {
       const favourite = Object.keys(weights).reduce((best, key) => weights[key] > weights[best] ? key : best);
       const unit = this.rand() < .7 ? favourite : SEND_KEYS[Math.floor(this.rand() * SEND_KEYS.length)];
-      const wish = f.round > 2 && !f.trained.spell ? `spell.${spell}` :
+      const wish = f.round > 2 && (!f.trained.spell || spell === "ward" && f.trained.spell !== spell) ? `spell.${spell}` :
         TRAINING_KEYS.filter(key => key.startsWith(unit + ".") && trainingCost(f.trained, key) !== null && (unit !== "shaman" || f.trained.spell))
           .sort((a, b) => trainingCost(f.trained, a) - trainingCost(f.trained, b))[0];
       if (!wish) continue;

@@ -40,7 +40,7 @@ class Reader {
 }
 const GONE = 128;
 const whole = (value, scale) => Math.round(value * scale);
-// A creature row is [x, y, unit, hp%, dying, id, tileC, tileR, hp, maxHp, status].
+// A creature row is [x, y, unit, hp%, dying, id, tileC, tileR, hp, maxHp, status, look].
 
 function packCreeps(before, rows) {
   const now = new Map(rows.map(row => [row[5], row])), out = new Writer();
@@ -55,10 +55,10 @@ function packCreeps(before, rows) {
     if (dy) out.int(dy);
     if (hp) out.int(hp);
     if (tile) { out.int(row[6] - old[6]); out.int(row[7] - old[7]); }
-    if (row[10] !== old[10]) out.byte(row[10] || 0);
+    if (row[10] !== old[10]) out.int(row[10] || 0);
   }
   // The percentage follows from the last two.
-  return [out.done(), [...now.values()].map(([x, y, unit, , dying, id, c, r, hp, maxHp, status = 0]) => [x, y, unit, dying, id, c, r, hp, maxHp, status])];
+  return [out.done(), [...now.values()].map(([x, y, unit, , dying, id, c, r, hp, maxHp, status = 0, look = 0]) => [x, y, unit, dying, id, c, r, hp, maxHp, status, look])];
 }
 function unpackCreeps(before, [text, added]) {
   const input = new Reader(text), rows = [];
@@ -71,10 +71,10 @@ function unpackCreeps(before, [text, added]) {
     if (flags & 4) { row[8] = (whole(old[8], 10) + input.int()) / 10; row[3] = hpPercent(row[8], row[9]); }
     if (flags & 8) { row[6] += input.int(); row[7] += input.int(); }
     row[4] = flags & 16 ? 1 : 0;
-    if (flags & 32) row[10] = input.byte();
+    if (flags & 32) row[10] = input.int();
     rows.push(row);
   }
-  for (const [x, y, unit, dying, id, c, r, hp, maxHp, status = 0] of added) rows.push([x, y, unit, hpPercent(hp, maxHp), dying, id, c, r, hp, maxHp, status]);
+  for (const [x, y, unit, dying, id, c, r, hp, maxHp, status = 0, look = 0] of added) rows.push([x, y, unit, hpPercent(hp, maxHp), dying, id, c, r, hp, maxHp, status, look]);
   return rows;
 }
 const cut = value => typeof value === "number" ? Math.round(value * 100) / 100 : value ?? null;
