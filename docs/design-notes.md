@@ -46,6 +46,10 @@ or the cached shadow map would be redrawn every frame.
   faster or slower so the feet match the unit's real speed.
 - A weapon with an edge or a striking face takes its turn from `held()` in
   src/models/parts.js, so the edge faces the way the arm swings.
+- `kit.fine = true` gives a model smooth shading and finer shapes: segments by
+  size, curved lofts and tubes (`edgy` keeps the corners), `paint` per point.
+  Its points are shared between triangles, so a finer model costs the GPU about
+  what a faceted one does. Goblin, orc, troll, shaman and the castle use it.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in
@@ -59,12 +63,13 @@ sides. The earlier third-party models and their credits are gone.
 ## Portals
 
 src/models/portals.js builds gate-entrance (a horned beast's skull in basalt,
-with fire in the cracks) and gate-exit (the castle: an arch between two
-towers with braziers, a courtyard, and a great keep under blue shingles). makePortal in world.js clones one onto each portal and lays the magic
+with fire in the cracks) and gate-exit (the castle, as goblins build one: an arch
+of bent boughs between two towers of stakes with fire bowls, a yard, and a log
+hall under thatch, all in the units' wood, hide, rope, bone and moss). makePortal in world.js clones one onto each portal and lays the magic
 and its light on the ground. Both are built round the same opening:
 0.84 to each side, straight to 1.62, then a half circle. Keep it clear, as
-creatures walk through it and are cut off at the magic. The banner, shields and
-flag of the exit take the colour of the watched player (setKeepColor). The magic
+creatures walk through it and are cut off at the magic. The banner, shields, flag
+and the strips on the thatch take the colour of the watched player (setKeepColor). The magic
 is computed in its shader from low frequencies only: finer threads turned
 to grain at the size a gate has on a phone. The upper castle is a mesh of its
 own that casts no shadow: it stands south of the board, so its shade would lie
@@ -76,7 +81,7 @@ castle seen from afar on the menu's ridge: change them together.
 ## Meadow and light
 
 The island tells the match from end to end: burnt ground with a goblin camp by
-the skull's gate, a meadow down the sides, a royal garden by the exit. The
+the skull's gate, a meadow down the sides, the fort's yard by the exit (log path, stake fences, toadstools). The
 shapes are in src/models/scenery.js, the layout in src/render/surroundings.js
 (seeded, so every player sees the same). What grows comes in numbers, one
 InstancedMesh per kind; everything that stands there once (tents, fountain,
