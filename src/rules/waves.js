@@ -12,7 +12,7 @@ const THEMES = [
   { name: "Goblins and orcs", tip: "The quick ones come first.", units: ["goblin", "goblin", "orc"], trains: ["goblin", "orc"] },
   { name: "Trolls", tip: "Never let go of one, or it heals.", units: ["troll"], trains: ["troll"] },
   { name: "Goblins around a shaman", tip: "Bring down the shaman.", units: ["goblin"], shaman: true, trains: ["spell", "goblin"] },
-  { name: "The whole camp", tip: "All its gold went into creatures.", units: ["goblin", "orc", "troll"], shaman: true, trains: [] },
+  { name: "The whole camp", tip: "A bit of everything stops it.", units: ["goblin", "orc", "troll"], trains: ["shaman"] },
   { name: "Orcs with a shaman", tip: "Bring down the shaman.", units: ["orc"], shaman: true, trains: ["orc"] },
   { name: "Trolls with a shaman", tip: "Bring down the shaman.", units: ["troll", "goblin"], shaman: true, trains: ["shaman", "troll"] }
 ];

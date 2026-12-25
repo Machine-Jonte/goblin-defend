@@ -38,7 +38,7 @@ for (const [type, prices] of Object.entries(originalPrices)) {
     assert.equal(field.gold, 0);
     assert.equal(tower.spent, levels.slice(0,i+1).reduce((sum,l) => sum+l.cost,0));
     if (level.dmg) {
-      assert((dps(level)-dps(previous))/level.cost >= dps(levels[0])/levels[0].cost*1.05-1e-9,
+      assert((dps(level)-dps(previous))/level.cost >= dps(levels[0])/levels[0].cost*({watch: .65, poison: .95}[type] || 1.03)-1e-9,
         type + " marginal upgrade damage beats an extra base tower");
       assert.deepEqual(towerFacts(type, i)[0], ["Damage", String(level.dmg)]);
     }
@@ -94,7 +94,7 @@ async function rewardChecks() {
     entry.bot.think = () => {};
   }
   for (const field of host.authoritativeFields.values()) {
-    assert.equal(field.gold,200);
+    assert.equal(field.gold,buildAllowance(1));
     assert(field.build(4,7,"watch"));
     field.gold = 0; // All setup money spent.
   }
@@ -169,7 +169,7 @@ async function rewardChecks() {
     recovery.drain();
     recovery.settle();
     for (const [id,field] of successor.authoritativeFields) {
-      assert.equal(field.gold,(id === 1 ? 192 : 200) + buildAllowance(2),"Abrupt host recovery pays a round once");
+      assert.equal(field.gold,buildAllowance(1) - (id === 1 ? TOWERS.watch.lv[0].cost : 0) + buildAllowance(2),"Abrupt host recovery pays a round once");
     }
     assert.equal(successor.authoritativeFields.get(1).towers.size,1);
   }

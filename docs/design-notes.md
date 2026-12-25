@@ -194,8 +194,9 @@ hands the waves over once all fields have reached the same moment. Queue,
 round and both purses travel in the snapshots, so a guest sees them at once
 and a new host carries on with them.
 
-First allowances were set with bots playing each other: matches last about 10
-to 15 minutes, and Hard beats Easy.
+Both sums, and all other numbers, were set by playing whole matches without a
+screen; see "How it is balanced".
+
 
 ## Large buildings
 
@@ -230,7 +231,7 @@ Bots place a Hub first, then follow one of three research orders, picked by thei
 
 ## Units and the Training Ground
 
-Each unit asks for its own answer: Goblins come three at a time, quick and frail,
+Each unit asks for its own answer: Goblins come four at a time, quick and frail,
 too many for towers that shoot one at a time; splash stops them, and slows bite
 them half again as hard (`slowed`). The Orc takes half from splash (`resist`) and
 falls to strong single shots. The Troll is huge, slow and dear, and heals when
@@ -240,8 +241,9 @@ Shaman casts one spell on its own side.
 The Training Ground is a large building like the Hub: 30 build gold, one each,
 and a tap on it opens its panel. It grows with the lessons taught (stages at 4,
 12 and 24), and what was taught outlives a sale. Lessons are paid from the send
-gold (`src/rules/training.js`); none costs as much as the first round pays, since
-send gold cannot be saved. They count for every wave that sets out afterwards,
+gold (`src/rules/training.js`). Send gold cannot be saved, so a lesson dearer than a
+round pays has to wait for a later one, and its button says which (`roundThatPays`).
+They count for every wave that sets out afterwards,
 the one in the queue included, and travel with it (`receiveWave(…, trained)`).
 
 A Shaman knows one of four spells at a time (haste, shield, heal, freedom from
@@ -261,7 +263,7 @@ Whoever a spell works on shows it for as long as it lasts (`render/buffs.js`), e
 in its own shape and colour: orange streaks behind the hasted, a blue bubble round
 the shielded, green crosses rising from the healed, a white band round the freed.
 
-Every round all creatures come 14% tougher (`ROUND_GROWTH`), for everyone alike.
+Every round all creatures come 15% tougher (`ROUND_GROWTH`), for everyone alike.
 Together with training this outgrows any defence, so a match always ends.
 
 ## The solo game
@@ -301,7 +303,7 @@ fighting, bots and the tooltips read the same table. Damage is about a third
 lower than before at the same prices, so where creatures walk decides more.
 
 - Poison takes one creature at a time (those without poison first): damage
-  over time and a 60-75% slow. Frost slows a whole group by 25-40%. The
+  over time and a 55-70% slow. Frost slows a whole group by 25-40%. The
   stronger slow counts; they do not add up.
 - Chain Lightning fires every 4 s and hits hard. After each hit it jumps on
   with a 70-80% chance to a random creature within reach, which may be one it
@@ -321,6 +323,37 @@ lower than before at the same prices, so where creatures walk decides more.
 
 A hit comes from one tower, so it never collects two of these. Dots over a
 creature show what is on it: frost, poison, burn, curse, stun.
+
+## How it is balanced
+
+`npm run balance` (`tools/balance.cjs`) plays whole matches on the game's own rules,
+without a screen: strategies built on the bot (`tools/strategies.cjs`), each with a set
+of towers, a maze, units to send, a spell and a share of its send gold for training.
+Every pairing plays the same maps from both sides. Add part names and a number of games
+to run less (`npm run balance mazes 24`). `tests/ends.cjs` plays a few such matches in
+the normal test run.
+
+The last full run, 24 games a pairing, 7128 matches:
+
+- Every match ended. The longest took 30 minutes; half took 9.5 to 13.5, the
+  median 11. Between even, careful players it is 13 to 14.
+- With the same gold and towers, a tight maze won 96% against an open path, and
+  a wide one did too. Tight against wide was 63%. An open path lost 19.6 lives a
+  game and leaked first in round 18, a maze 7 to 9 lives and round 22.
+- The six tower mixes won 38 to 63% against each other. One kind of tower alone won 3 to
+  24% against them.
+- Sending only goblins, orcs or trolls won 51, 53 and 52%; goblins and orcs 64%. All
+  three won 30%: training spread that thin does not keep up.
+- Spells: Bone Shield 63%, Mending 60%, Free Step 40%, War Chant 32%.
+- Share of send gold put into training: none 57%, a fifth 61%, two fifths 32%, three
+  fifths 40%, four fifths 58%. All in on either beats the middle.
+- Bots: Easy 3%, Normal 38%, Hard 65%, about level with the mixes. Hard beat
+  Normal in 75% of their games.
+- Solo games ended between rounds 17 and 42, in the middle around 23 to 28, after 11 to
+  13 minutes. The first leak came around round 23, or 19 without a maze.
+
+A pairing's 24 games leave some 10 points to chance either way; a row's total about 5.
+The strategies place towers without slips, so people leak earlier than they do.
 
 ## Defensive balance
 Earlier rounds of tuning; the current numbers are in `src/rules/towers.js`.

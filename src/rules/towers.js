@@ -22,24 +22,24 @@ export const TOWERS = {
     cost: [30, 0, 0, 0], dmg: 0, range: 0
   }, {kind: "none", role: "Training", levels: 4, size: 2, single: true, grows: true}),
   watch: tower("Watchtower", "Damage", 0xd9593c, "Cheap arrows. Weak against armour.", {
-    cost: [8, 30, 68, 450, 1350], dmg: [10, 47, 124, 540, 1400], cd: [.9, .85, .8, .65, .5], range: [2.4, 2.6, 2.8, 3, 3.2]
+    cost: [8, 30, 68, 450, 1350], dmg: [10, 38, 87, 380, 980], cd: [.9, .85, .8, .65, .5], range: [2.4, 2.6, 2.8, 3, 3.2]
   }, {kind: "arrow"}),
   archer: tower("Crossbow", "Damage", 0xc98a4b, "Heavy bolts go straight through armour.", {
-    cost: [30, 75, 165, 975, 2550], dmg: [31, 105, 270, 1010, 2850], cd: [1.5, 1.4, 1.3, 1.1, .9], range: [3.4, 3.6, 3.9, 4.2, 4.5]
+    cost: [30, 75, 165, 975, 2550], dmg: [27, 92, 240, 890, 2500], cd: [1.5, 1.4, 1.3, 1.1, .9], range: [3.4, 3.6, 3.9, 4.2, 4.5]
   }),
   poison: tower("Poison Tower", "Damage", 0x71da57, "Poisons one creature at a time: steady damage and a very heavy slow.", {
-    cost: [45, 105, 270, 975, 2400], dmg: [5, 21, 60, 215, 580], cd: 1.5, range: [3, 3.2, 3.4, 3.6, 4],
-    poisonDps: [10, 33, 92, 295, 820], poisonT: 3, poisonSlow: [.6, .64, .68, .72, .75]
+    cost: [45, 105, 270, 975, 2400], dmg: [3, 13, 36, 130, 350], cd: 1.5, range: [3, 3.2, 3.4, 3.6, 4],
+    poisonDps: [6, 19, 50, 160, 440], poisonT: 3, poisonSlow: [.55, .58, .62, .66, .7]
   }, {role: "Attack", spreads: "poison"}),
   sniper: tower("Sniper", "Damage", 0xa6d6a9, "One hard shot across half the board.", {
     cost: [90, 180, 450, 1200, 2850], dmg: [95, 300, 900, 2350, 5700], cd: [2.5, 2.5, 2.3, 2, 1.8], range: 6
   }, {role: "Attack", kind: "arrow"}),
   executioner: tower("Executioner", "Damage", 0xee6565, "Hits far harder when a creature is nearly dead.", {
-    cost: [80, 165, 390, 1125, 2700], dmg: [32, 106, 345, 1030, 3050], cd: 1.2, range: [3, 3, 3, 3.5, 4],
+    cost: [80, 165, 390, 1125, 2700], dmg: [40, 135, 430, 1300, 3800], cd: 1.2, range: [3, 3, 3, 3.5, 4],
     bonus: [2.5, 2.5, 2.75, 2.75, 3], threshold: .3
   }, {role: "Attack", kind: "arrow"}),
   prism: tower("Prism", "Damage", 0x7ef5eb, "A beam that grows stronger the longer it holds one creature.", {
-    cost: [100, 210, 480, 1275, 3150], dmg: [8, 27, 74, 185, 460], cd: .25, range: [3.5, 3.5, 3.5, 4, 4.5],
+    cost: [100, 210, 480, 1275, 3150], dmg: [9, 31, 85, 215, 530], cd: .25, range: [3.5, 3.5, 3.5, 4, 4.5],
     ramp: [.25, .25, .3, .35, .4], rampCap: [3, 3, 3.5, 4, 4.5]
   }, {role: "Attack"}),
   siege: tower("Siege Tower", "Splash", 0xb08a52, "Boulders hit a whole group.", {
@@ -51,15 +51,15 @@ export const TOWERS = {
     jump: [.7, .72, .75, .77, .8], jumpRange: [1.8, 1.9, 2, 2.2, 2.5]
   }, {role: "Attack"}),
   cannon: tower("Cannon", "Splash", 0x9ba1a8, "The ball rolls through every creature in its line. Aim it down a corridor.", {
-    cost: [85, 180, 420, 1200, 3150], dmg: [60, 194, 510, 1450, 4000], cd: [3, 3, 3, 2.8, 2.5], range: [3.5, 3.5, 4, 4.5, 5],
+    cost: [85, 180, 420, 1200, 3150], dmg: [75, 240, 640, 1800, 5000], cd: [3, 3, 3, 2.8, 2.5], range: [3.5, 3.5, 4, 4.5, 5],
     pierce: .42
   }, {role: "Attack", kind: "rock"}),
   flame: tower("Flame", "Splash", 0xff7845, "Burns everything close by.", {
-    cost: [60, 135, 300, 975, 2550], dmg: [2, 8, 27, 95, 270], cd: .6, range: [1.8, 1.8, 2, 2.2, 2.5], splash: 1.5,
-    burnDps: [4, 13, 38, 130, 370], burnT: 2
+    cost: [60, 135, 300, 975, 2550], dmg: [2, 7, 24, 85, 240], cd: .6, range: [1.8, 1.8, 2, 2.2, 2.5], splash: 1.5,
+    burnDps: [4, 13, 35, 118, 330], burnT: 2
   }, {role: "Attack"}),
   quake: tower("Earthquake", "Splash", 0xbca36c, "Shakes and briefly stuns every creature around it.", {
-    cost: [95, 195, 450, 1200, 3000], dmg: [18, 58, 165, 480, 1400], cd: [3, 3, 3, 3, 2.5], range: [2.5, 2.5, 2.8, 3, 3.5],
+    cost: [95, 195, 450, 1200, 3000], dmg: [22, 72, 200, 590, 1700], cd: [3, 3, 3, 3, 2.5], range: [2.5, 2.5, 2.8, 3, 3.5],
     stunT: [.45, .5, .55, .6, .65]
   }, {role: "Attack"}),
   mage: tower("Frost Keep", "Control", 0x8fd0ff, "Chills a whole group: a light slow for everyone it touches.", {
@@ -100,7 +100,7 @@ export const COMBOS = {
     text: "+50% damage to chilled creatures"},
   conduction: {name: "Conduction", tower: "chain", from: "mage", on: "frost", damage: 1.25, jump: .15, color: "#8adfff",
     text: "+25% damage to chilled creatures, and it jumps on more often"},
-  combustion: {name: "Combustion", tower: "flame", from: "poison", on: "poison", radius: 1.2, color: "#c8ff5e",
+  combustion: {name: "Combustion", tower: "flame", from: "poison", on: "poison", radius: 1, color: "#c8ff5e",
     text: "sets off the poison left in its target, hurting everyone around"},
   steady: {name: "Steady Aim", tower: "sniper", from: "poison", on: "poison", damage: 1.6, color: "#a6f0a9",
     text: "+60% damage to poisoned creatures"},

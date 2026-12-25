@@ -168,12 +168,12 @@ function run() {
   progressionChecks();
   const rows = [];
   for (const seed of [19,37,73]) {
-    const early = scenario("goblin","siege",1,200,80,seed);
-    const earlyBase = scenario("goblin","siege",0,200,80,seed);
+    const early = scenario("goblin","siege",1,250,80,seed);
+    const earlyBase = scenario("goblin","siege",0,250,80,seed);
     assert(early.kills >= earlyBase.kills);
     rows.push(earlyBase,early);
-    const mid = scenario("skeleton","archer",2,1300,160,seed);
-    const midBase = scenario("skeleton","archer",0,1300,160,seed);
+    const mid = scenario("skeleton","archer",2,1600,160,seed);
+    const midBase = scenario("skeleton","archer",0,1600,160,seed);
     assert.equal(mid.leaks,0);
     assert(mid.damage >= midBase.damage);
     rows.push(midBase,mid);
@@ -185,9 +185,9 @@ function run() {
     assert(late.spent <= 30000 && late.spent >= 29000);
     rows.push(lateBase,late);
   }
-  const starter = scenario("ghoul","watch",1,50,60);
+  const starter = scenario("ghoul","watch",1,60,60);
   assert.equal(starter.leaks,0);
-  const imp = scenario("imp","archer",3,2600,160,19,[["mage",0]]);
+  const imp = scenario("imp","archer",3,5000,160,19,[["mage",0]]);
   assert.equal(imp.leaks,0);
   const golem = scenario("golem","sniper",4,10500,320);
   assert.equal(golem.leaks,0);

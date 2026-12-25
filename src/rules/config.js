@@ -25,8 +25,10 @@ const allowance = (first, growth) => round => {
   return gold < 200 ? Math.round(gold / 5) * 5 : gold < 2000 ? Math.round(gold / 10) * 10 : Math.round(gold / 100) * 100;
 };
 const laterBuild = allowance(60, 1.1);
-export const buildAllowance = round => round <= 1 ? 200 : laterBuild(round);
-export const sendAllowance = round => 80 + 8 * (round - 1);
+export const buildAllowance = round => round <= 1 ? 240 : laterBuild(round);
+export const sendAllowance = round => 70 + 20 * (round - 1);
+// The first round whose send gold covers a price.
+export const roundThatPays = cost => Math.max(1, Math.ceil((cost - 70) / 20) + 1);
 // The most creatures one player can have in a wave, and how long a wave may
 // take to come through the gate.
 export const WAVE_LIMIT = 40;
@@ -40,7 +42,7 @@ export const sellValue = tower => tower.type === "mine" ? 0 : Math.floor(tower.s
 export const UNITS = {};
 export const UNIT_KEYS = [];
 // Creatures come tougher every round, for everyone alike: health and armour.
-export const ROUND_GROWTH = 1.14;
+export const ROUND_GROWTH = 1.15;
 export const unitGrowth = T => ROUND_GROWTH ** Math.floor(Math.max(0, T) / ROUND_SECONDS);
 export function waveSpec(r) {
   let e = r % 10 === 0 ? "boss" : r % 4 === 0 ? "fast" : r % 3 === 0 ? "armored" : "plain",

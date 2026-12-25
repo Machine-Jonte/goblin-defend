@@ -62,7 +62,7 @@ match.authoritativeFields.get(1).endRound();
 match.deliverWaves();
 assert.deepEqual(routed.map(({k,to})=>[k,to]),
   [2,3].flatMap(seat=>sent.map(key=>[key,seat])));
-assert.deepEqual(match.seats[0].sentByType,{goblin:3,orc:1,shaman:1});
+assert.deepEqual(match.seats[0].sentByType,{goblin:units.goblin.n,orc:1,shaman:1});
 
 // Maximum-level damage, splash, DOT, vulnerability, slows, stuns and auras.
 const defended=new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});

@@ -5,6 +5,7 @@
   "scripts": {
     "build": "esbuild index.jsx --bundle --format=iife --target=es2020 --jsx=automatic --minify --define:process.env.NODE_ENV=\\\"production\\\" --outfile=index.js",
     "dev": "node dev/serve.mjs",
+    "balance": "node tools/balance.cjs",
     "test": "for t in tests/*.cjs; do node \"$t\" || exit 1; done"
   },
   "devDependencies": {

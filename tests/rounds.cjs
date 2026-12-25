@@ -3,18 +3,23 @@ const assert = require("node:assert/strict");
 // Rounds: what they pay, how waves are queued and set out, and building while
 // creatures walk.
 const {Field} = require("../src/rules/field.js");
-const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
+const {roundThatPays, UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 
 {
   const waves = [];
   const field = new Field(1, {launch: units => waves.push([field.T, units])});
   assert.deepEqual([field.round, field.gold, field.sendGold], [1, buildAllowance(1), sendAllowance(1)]);
   for (let r = 1; r < 40; r++) assert(buildAllowance(r + 1) > (r > 1 ? buildAllowance(r) : 0) && sendAllowance(r + 1) > sendAllowance(r), "Rounds pay more and more");
+  for (const cost of [40, 70, 71, 90, 500]) {
+    const round = roundThatPays(cost);
+    assert(sendAllowance(round) >= cost && (round === 1 || sendAllowance(round - 1) < cost));
+  }
   // The building time's queue sets out as the clock starts.
+  field.sendGold += UNITS.goblin.cost;
   assert(field.queueUnit("goblin") && field.queueUnit("goblin"));
   assert(field.unqueueUnit("goblin"));
   assert.equal(field.unqueueUnit("orc"), false);
-  assert.equal(field.sendGold, sendAllowance(1) - UNITS.goblin.cost, "Taking a unit back returns its gold");
+  assert.equal(field.sendGold, sendAllowance(1), "Taking a unit back returns its gold");
   const saved = field.gold;
   field.advance(1);
   assert.deepEqual(waves.map(([, units]) => units), [[["goblin", 1]]]);
@@ -66,7 +71,7 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllow
   field.advance(1);
   const start = field.T;
   for (const from of [2, 3, 4]) field.receiveWave([["goblin", 10], ["orc", 10]], from);
-  assert.equal(field.queue.length, 120);
+  assert.equal(field.queue.length, 3 * 10 * (UNITS.goblin.n + UNITS.orc.n));
   field.advance(start + WAVE_SPREAD + 1);
   assert.equal(field.queue.length, 0);
   assert(WAVE_SPREAD + 1 < ROUND_SECONDS);
@@ -92,7 +97,7 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllow
       else field.build(c, r, "barricade"), built++;
     }
   }
-  assert.equal(field.leaked, 30);
+  assert.equal(field.leaked, 7 * UNITS.goblin.n + 9);
   assert(built > 40 && sold > 10 && refused > 40);
 }
 console.log("PASS: round allowances, queue/undo/repeat, wave limit and spacing, restored queue, building and selling while a wave walks.");
