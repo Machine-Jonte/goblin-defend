@@ -66,10 +66,11 @@ export function held(rot) {
 export function sword(k, at, rot, L, w, o = {}) {
   const place = { at, rot };
   k.tube(o.grip ?? 0x4a2c1c, [[0, -.09 * L * 1.6, 0], [0, .05, 0]], w * .3, { n: 5, ...place });
-  k.gem(o.guard ?? 0xc99a3c, add(at, turned([0, -.17 * L, 0], rot)), w * .42, w * .7, { mat: METAL, rot });
-  k.box(o.guard ?? 0xc99a3c, add(at, turned([0, .06, 0], rot)), [w * 2.7, w * .55, w * .75], { mat: METAL, rot });
+  const mat = o.mat ?? METAL;
+  k.gem(o.guard ?? 0xc99a3c, add(at, turned([0, -.17 * L, 0], rot)), w * .42, w * .7, { mat, rot });
+  k.box(o.guard ?? 0xc99a3c, add(at, turned([0, .06, 0], rot)), [w * 2.7, w * .55, w * .75], { mat, rot });
   const y = .08;
-  k.plate(o.blade ?? 0xc9d4de, o.shape ? o.shape(L, w, y) : [[-w * .5, y], [w * .5, y], [w * .56, y + L * .72], [0, y + L], [-w * .56, y + L * .72]], .012, { puff: w * .24, mat: METAL, jitter: .02, ...place, ...o.look, centre: [0, y + L * .5] });
+  k.plate(o.blade ?? 0xc9d4de, o.shape ? o.shape(L, w, y) : [[-w * .5, y], [w * .5, y], [w * .56, y + L * .72], [0, y + L], [-w * .56, y + L * .72]], .012, { puff: w * .24, mat, jitter: .02, ...place, ...o.look, centre: [0, y + L * .5] });
   if (o.rune != null) k.plate(o.rune, [[-w * .13, y + L * .06], [w * .13, y + L * .06], [w * .1, y + L * .74], [0, y + L * .84], [-w * .1, y + L * .74]], w * .62, { mat: GLOW, ...place });
 }
 export const add = (a, b) => a.map((v, i) => v + b[i]);
@@ -97,4 +98,34 @@ export function wing(k, side, at, size, skin, rib, o = {}) {
   for (const path of [[[0, 0], [.22, .23], [.52, .36], [1.03, .3]], [[.22, .23], [.45, .12], [.6, -.15]], [[.22, .23], [.25, 0], [.28, -.25]], [[.52, .36], [.76, .2], [.87, .05]]])
     k.tube(rib, path.map(p => [...P(p), 0]), path.map((_, i) => .034 * size * (1 - i * .22)), { n: 4, at, rot });
   k.spike(o.claw ?? 0xf0e2bf, [...P([.5, .34]), 0], [...P([.54, .52]), 0], .04 * size, { n: 4, at, rot });
+}
+// What goblins, orcs and trolls have at hand: [colour, lighter tip].
+export const PLANKS = [[0x7a5330, 0xa87c48], [0x64432a, 0x8d683d], [0x8a633a, 0xb88f58]];
+export const BARK = 0x5b4029, HEARTWOOD = 0xc9a468, ROPE = 0xb79d66, MOSS = 0x4f7328, LICHEN = 0x8fab4c, IVORY = 0xe6d7ae;
+// Planks lying front to back over a shoulder, like shingles; angles from straight up.
+export function shingles(k, [x, y, z], r, [w, thick, long], angles) {
+  angles.forEach((a, i) => {
+    const [color, tip] = PLANKS[i % 3], t = a * Math.PI / 180;
+    k.box(color, [x + Math.sin(t) * r, y + Math.cos(t) * r, z], [w, thick, long * (i % 2 ? .86 : 1)], { rot: [i % 2 ? 4 : -3, 0, -a], tip });
+  });
+}
+// Planks standing around a body like the staves of a barrel; angles from the front.
+export function staves(k, [x, y, z], [rx, rz], [w, h, thick], angles, lean = 0) {
+  angles.forEach((a, i) => {
+    const [color, tip] = PLANKS[i % 3], t = a * Math.PI / 180;
+    k.box(color, [x + Math.sin(t) * rx, y + (i % 2 ? .012 : -.008), z + Math.cos(t) * rz], [w, h * (i % 2 ? 1.1 : .96), thick], { rot: [lean, a, 0], tip });
+  });
+}
+export function leaf(k, at, rot, size, color = 0x5f8f2f, tip = 0xa3c455) {
+  k.plate(color, [[0, 0], [.3, .25], [.34, .55], [0, 1], [-.34, .55], [-.3, .25]].map(p => p.map(v => v * size)), .02, { puff: .012, at, rot, tip });
+}
+// A branch with its twigs, ending in leaves.
+export function branch(k, from, to, r, size = .12, o = {}) {
+  const side = to[0] < from[0] ? -1 : 1, fork = mix(from, to, .55), twig = add(fork, [-side * size * .7, size * .9, 0]);
+  k.tube(o.color ?? BARK, [from, fork, to], [r, r * .7, r * .35], { n: 5, tip: o.tip });
+  k.tube(o.color ?? BARK, [fork, twig], [r * .55, r * .25], { n: 4, tip: o.tip });
+  if (o.bare) return;
+  leaf(k, to, [-30, 0, side * -50], size);
+  leaf(k, to, [-50, 0, side * 25], size, 0x7a9a38);
+  leaf(k, twig, [-40, 0, side * 40], size * .8);
 }

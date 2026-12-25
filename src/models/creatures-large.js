@@ -1,6 +1,6 @@
 // The middle of the shop: troll, golem, necromancer, death knight.
 import { biped, METAL, GLOSS, GLOW } from "./kit.js";
-import { body, legs, arms, eyes, sword, shaft, held, mix, add } from "./parts.js";
+import { body, legs, arms, eyes, sword, shaft, held, mix, add, shingles, leaf, branch, PLANKS, BARK, HEARTWOOD, ROPE, LICHEN } from "./parts.js";
 
 const RAD = Math.PI / 180;
 export function crystal(k, color, at, to, r, o = {}) {
@@ -52,31 +52,40 @@ export function troll() {
   k.gear("regrowth", 1, () => { for (const m of [[-.14, 1.0, -.15, .12], [.16, .97, -.14, .085]]) mushroom(m, 0xd1302a, 0xf4583e); });
   k.gear("regrowth", 2, () => { for (const m of [[.02, .95, -.28, .13], [-.27, .86, -.13, .08], [-.02, 1.02, -.08, .06]]) mushroom(m, 0xe08a2a, 0xffc25e); });
   k.gear("regrowth", 3, () => { for (const m of [[.27, .85, -.19, .1], [-.17, .86, -.33, .1], [.17, .8, -.35, .08]]) mushroom(m, 0x6dff7a, 0xc8ff9e, GLOW); });
-  // Armour: shoulders, a breastplate, a helmet, limbs, and gold with spikes.
-  const iron = 0x8d98a6, dark = 0x59636f, shine = 0xc3ced8, gold = 0xf2bd3f;
-  k.gear("armor", 1, () => k.both((s, side) => { k.on("arm" + side).ball(iron, [s * .38, .89, .03], [.2, .13, .19], { mat: METAL, tip: shine }); k.ring(dark, [s * .4, .845, .03], .2, .026, { mat: METAL, n: 10, m: 4, rot: [90, 0, s * -14] }); }));
+  // Armour: bark on the shoulders, logs lashed over the chest, a tree stump for a helmet,
+  // hollow logs on the limbs, and then it all grows branches and thorns.
+  k.gear("armor", 1, () => k.both((s, side) => {
+    shingles(k.on("arm" + side), [s * .36, .79, .03], .18, [.16, .06, .38], [s * -14, s * 28, s * 68, s * 108]);
+    for (const z of [-.08, .14]) k.tube(ROPE, [-16, 28, 68, 108].map(a => [s * (.36 + Math.sin(a * RAD) * .218), .79 + Math.cos(a * RAD) * .218, z]), .016, { n: 4 });
+    for (const [x, y, z, r] of [[.44, .98, -.08, .09], [.53, .92, .1, .065]]) k.ball(moss, [s * x, y, z], [r, r * .5, r], { rough: .25, tip: LICHEN });
+  }));
   k.gear("armor", 2, () => {
-    k.on("chest").loft(dark, [[.44, .3, .255, 0, .02], [.56, .355, .315, 0, .035], [.72, .39, .3, 0, 0], [.83, .31, .25, 0, -.02]], { n: 10, mat: METAL, tip: shine });
-    for (const x of [-.2, 0, .2]) k.ball(shine, [x, .6, .345 - Math.abs(x) * .28], .035, { mat: METAL, detail: 0 });
+    const logs = [[.44, .3, .255, .02], [.5, .345, .3, .03], [.56, .335, .29, .035], [.565, .335, .29, .035], [.635, .395, .33, .02], [.7, .37, .29, .01], [.705, .37, .29, .01], [.77, .395, .31, 0], [.84, .3, .24, -.02]];
+    logs.slice(1).forEach(([y, w, d, z], i) => { const [y0, w0, d0, z0] = logs[i], [color, tip] = PLANKS[(i / 3 | 0) % 3]; if (y - y0 > .01) k.on("chest").loft(color, [[y0, w0, d0, 0, z0], [y, w, d, 0, z]], { n: 10, tip, jitter: .07 }); });
+    k.both(s => k.tube(ROPE, [[s * .14, .85, .22], [s * .16, .77, .305], [s * .165, .635, .345], [s * .15, .5, .32], [s * .13, .43, .26]], .02, { n: 4 }));
   });
   k.gear("armor", 3, () => {
-    k.on("head").loft(dark, [[1.0, .23, .23, 0, .18], [1.09, .225, .225, 0, .17], [1.18, .14, .15, 0, .16], [1.22, .04, .04, 0, .15]], { n: 9, mat: METAL, tip: shine });
-    k.box(iron, [0, 1.0, .41], [.06, .15, .04], { mat: METAL });
-    k.both(s => k.tube(bone_, [[s * .2, 1.09, .16], [s * .37, 1.08, .2], [s * .42, 1.22, .32]], [.07, .055, .004], { n: 6, tip: 0xfffbe8 }));
+    k.on("head").loft(BARK, [[1.0, .235, .235, 0, .18], [1.08, .215, .215, 0, .17], [1.2, .2, .2, 0, .16]], { n: 10, tip: 0x8d683d, jitter: .1 });
+    [[HEARTWOOD, .175], [0x9c7440, .125], [HEARTWOOD, .095], [0x9c7440, .045]].forEach(([color, r], i) => k.loft(color, [[1.195, r], [1.208 + i * .006, r]], { n: 10, at: [0, 0, .16] }));
+    for (const a of [30, 100, 170, 245, 320]) k.tube(BARK, [[Math.sin(a * RAD) * .2, 1.07, .17 + Math.cos(a * RAD) * .2], [Math.sin(a * RAD) * .28, .99, .17 + Math.cos(a * RAD) * .28]], [.05, .02], { n: 5, tip: 0x8d683d });
+    k.both(s => branch(k, [s * .17, 1.12, .15], [s * .4, 1.3, .16], .045, .15, { bare: s < 0, tip: 0x8d683d }));
   });
   k.gear("armor", 4, () => k.both((s, side) => {
-    k.on("fore" + side).tube(iron, [[s * .47, .53, .06], [s * .47, .36, .145]], [.155, .145], { n: 8, mat: METAL, tip: shine });
-    k.on("shin" + side).tube(iron, [[s * .175, .21, .03], [s * .18, .08, -.02]], [.135, .13], { n: 7, mat: METAL });
-    k.ball(iron, [s * .175, .24, .12], [.095, .1, .06], { mat: METAL, detail: 0 });
+    k.on("fore" + side).tube(BARK, [[s * .47, .54, .055], [s * .47, .36, .145]], [.16, .15], { n: 8, tip: 0x8d683d, jitter: .1 });
+    for (const t of [.25, .75]) k.ring(ROPE, mix([s * .47, .54, .055], [s * .47, .36, .145], t), .16, .022, { n: 9, m: 4, rot: [26, 0, 0] });
+    k.on("shin" + side).tube(BARK, [[s * .175, .22, .03], [s * .18, .08, -.02]], [.135, .13], { n: 7, tip: 0x8d683d, jitter: .1 });
+    k.ring(ROPE, [s * .178, .15, .005], .138, .02, { n: 9, m: 4 });
   }));
   k.gear("armor", 5, () => {
     k.both((s, side) => {
-      k.on("arm" + side).ring(gold, [s * .4, .85, .03], .215, .036, { mat: METAL, n: 10, m: 4, rot: [90, 0, s * -14] });
-      for (const z of [-.09, .03, .15]) k.spike(gold, [s * .42, .97, z], [s * .56, 1.17, z], .052, { n: 5, mat: METAL });
-      k.on("fore" + side).ring(gold, [s * .47, .38, .14], .15, .028, { mat: METAL, n: 9, m: 4, rot: [65, 0, 0] });
+      k.on("arm" + side);
+      branch(k, [s * .42, .96, -.06], [s * .62, 1.24, -.1], .05, .18, { tip: 0x8d683d });
+      for (const [z, h] of [[.06, .24], [.18, .19]]) k.tube(0xb39a6c, [[s * .44, .95, z], [s * .57, 1.02, z], [s * .62, 1.02 + h, z + .02]], [.058, .048, .004], { n: 5, tip: 0xf6ecd0 });
+      k.ball(moss, [s * .36, .99, .02], [.13, .05, .17], { rough: .25, tip: LICHEN });
+      k.on("fore" + side); for (const a of [40, 90, 140]) k.spike(bone_, [s * (.47 + Math.sin(a * RAD) * .14), .45 + Math.cos(a * RAD) * .06, .1 + Math.cos(a * RAD) * .12], [s * (.47 + Math.sin(a * RAD) * .27), .47 + Math.cos(a * RAD) * .1, .1 + Math.cos(a * RAD) * .2], .04, { n: 5 });
     });
-    k.on("head").ring(gold, [0, 1.02, .18], .235, .03, { mat: METAL, n: 12, m: 4 });
-    k.spike(gold, [0, 1.19, .16], [0, 1.42, .13], .06, { mat: METAL });
+    k.on("head"); for (const [x, z, turn, size] of [[-.03, .15, 200, .2], [.03, .17, 60, .22], [0, .13, 310, .18]]) leaf(k, [x, 1.21, z], [40, turn, 0], size);
+    k.tube(0x6f8f35, [[0, 1.2, .16], [.02, 1.36, .15]], [.02, .012], { n: 4 });
   });
   // Health: a necklace of teeth, a studded club, skulls it has taken.
   k.gear("health", 3, () => { for (const a of [-56, -28, 0, 28, 56]) { const x = Math.sin(a * RAD), z = Math.cos(a * RAD); k.on("chest").spike(bone_, [x * .3, .82, z * .26], [x * .37, .68, z * .33], .042, { n: 5 }); } });
@@ -90,7 +99,7 @@ export function troll() {
   const grip = [-.47, .29, .2], rot = [58, 14, 0], up = shaft(k, 0x7a4c2b, grip, rot, .2, .3, .042);
   k.loft(0x7f8580, [[.24, .11, .11], [.32, .165, .155], [.52, .19, .175], [.64, .15, .14], [.68, .07, .07]], { n: 8, at: grip, rot, tip: 0xb3b8ae, jitter: .13 });
   k.ring(0x4a2c1a, up([0, .3, 0]), .155, .024, { n: 8, m: 4, rot: [58 + 90, 14, 0], at: up([0, .3, 0]) });
-  k.gear("health", 6, () => { k.on("foreR"); for (const y of [.36, .6]) k.ring(iron, up([0, y, 0]), .185, .034, { mat: METAL, n: 9, m: 4, rot: [58 + 90, 14, 0] }); for (const [a, y] of [[0, .42], [1.6, .47], [3.1, .4], [4.7, .5], [.8, .58], [3.9, .58]]) k.spike(bone_, up([Math.sin(a) * .15, y, Math.cos(a) * .14]), up([Math.sin(a) * .28, y + .03, Math.cos(a) * .27]), .035, { n: 4 }); });
+  k.gear("health", 6, () => { k.on("foreR"); for (const y of [.36, .6]) k.ring(ROPE, up([0, y, 0]), .185, .03, { n: 9, m: 4, rot: [58 + 90, 14, 0] }); for (const [a, y] of [[0, .42], [1.6, .47], [3.1, .4], [4.7, .5], [.8, .58], [3.9, .58]]) k.spike(bone_, up([Math.sin(a) * .15, y, Math.cos(a) * .14]), up([Math.sin(a) * .28, y + .03, Math.cos(a) * .27]), .035, { n: 4 }); });
   k.on("head").ball(skin, [0, .95, .2], [.205, .19, .2], { tip: light, rough: .06 });
   k.box(light, [0, .85, .31], [.29, .13, .2], { chamfer: .045, tip: skin });
   k.tube(0x7b9a45, [[0, 1.0, .36], [0, .95, .43], [0, .885, .44]], [.045, .065, .05], { n: 6 });
