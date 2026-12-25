@@ -17,7 +17,8 @@ function emitter() {
     }
   };
 }
-function soloRoom(r) {
+// A game of one, with no other player to talk to.
+export function soloRoom(r) {
   let e = emitter();
   return {
     me: 1,

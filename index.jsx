@@ -23,7 +23,7 @@ import { Game } from "./src/input/game.js";
 import "./src/net/snapshot.js";
 import "./src/rules/bot.js";
 import { SEAT_COLORS, Match, MAX_SEATS } from "./src/net/match.js";
-import { wrapRoom } from "./src/net/rooms.js";
+import { wrapRoom, soloRoom } from "./src/net/rooms.js";
 import { savedGame, rememberGame, forgetGame, seatIdentity } from "./src/net/reconnect.js";
 import { Sound } from "./src/sound.js";
 import { Menu } from "./src/ui/menu.js";
@@ -93,6 +93,7 @@ async function boot() {
     handlers: {
       create: createRoom,
       join: joinRoom,
+      solo: startSolo,
       reconnect: reconnectRoom,
       savedGame,
       start: () => match && match.start(),
@@ -140,6 +141,7 @@ function startMatch(r, coverage = obstacleCoverageDefault, rules = {}) {
       game.on(e, t), e === "state" && onMatchState();
     }
   }, coverage, rules), game.attach(match), game.on("state", match), game.view.root.visible = true, window.goblinDefend.match = match, onMatchState();
+  if (r.local) return;
   if (r.isHost && r.identity) rememberGame({id: r.id, token: r.identity.token});
   else match.identify();
 }
@@ -169,7 +171,7 @@ function onMatchState() {
     hud.show(false), match.net.local || menu.lobby(match);
   } else if (match.phase === "end") {
     arenaOpening = null;
-    forgetGame(match.net.id), hud.show(true), menu.end(match);
+    match.net.local || forgetGame(match.net.id), hud.show(true), menu.end(match);
   } else {
     hud.show(true), game.relayout();
     if (menu.el.classList.contains("on")) {
@@ -179,6 +181,10 @@ function onMatchState() {
       if (start) start.disabled = true;
     }
   }
+}
+function startSolo() {
+  startMatch(soloRoom(username), undefined, {solo: true});
+  match.start();
 }
 async function createRoom(coverage = obstacleCoverageDefault, rules = {}) {
   try {
@@ -214,11 +220,12 @@ async function reconnectRoom() {
 function backToLobby() {
   if (match) {
     match.net.isHost && match.backToLobby();
+    match.solo && match.start();
   }
 }
 export function leaveMatch(keepReconnect = false) {
   arenaOpening = null;
-  if (match && !keepReconnect) {
+  if (match && !match.net.local && !keepReconnect) {
     forgetGame(match.net.id);
     match.wire({t: "Q"}, "host");
   }
@@ -257,6 +264,7 @@ function frame(r) {
 document.addEventListener("visibilitychange", () => {
   lastFrame = performance.now();
   sound.setHidden(document.hidden);
+  match && match.pause(document.hidden);
   document.hidden && match && match.handOff();
 });
 // Room simulation must also progress when the browser delays animation frames

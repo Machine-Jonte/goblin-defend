@@ -1,6 +1,7 @@
 // The main menu: solo, create and join rooms, the lobby and seat picking.
 import { playerPortrait, playerPortraitMarkup } from "../render/portraits.js";
 import { escapeHtml } from "./hud.js";
+import { bestRounds, keepBest } from "./best.js";
 import { checkpointsDefault, checkpointsMax, obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
 import { BOT_LEVEL_NAMES, botLevel } from "../rules/bot.js";
 import { homepageDemo } from "./demo.js";
@@ -28,6 +29,9 @@ const MENU_CSS = `${SOUND_CSS}
 #menu .sub { text-align:center; font-size:13px; line-height:1.45; color:#ecd5b4; margin-bottom:12px; overflow-wrap:anywhere; }
 #menu .btn { display:block; width:100%; margin:8px 0; min-height:54px; padding:4px 12px 6px; font-size:21px; line-height:1.1; }
 #menu .btn.g { min-height:48px; font-size:18px; }
+#menu .btn small { display:block; font-family:var(--plain); font-size:12px; font-weight:700; opacity:.85; }
+#menu .score { display:flex; align-items:baseline; justify-content:center; gap:9px; margin:2px 0 12px; padding:10px 12px 12px; font-size:18px; }
+#menu .score b { font-family:var(--title); font-weight:400; font-size:54px; line-height:1; }
 #menu .row { display:flex; gap:8px; align-items:center; }
 #menu .row .btn { flex:1; min-width:0; width:auto; }
 #menu .rules { margin:0 0 12px; padding:6px 8px 4px; }
@@ -264,13 +268,15 @@ export const Menu = class {
     this.mode = "title";
     let e = !!this.sdk,
       saved = e && this.h.savedGame?.(),
+      best = bestRounds(),
       t = this.show("Goblin Defend", `
       ${saved ? '<button class="btn slab slimy" id="bReconnect">Reconnect to your game</button>' : ""}
       <button class="btn slab ${saved ? "g" : "slimy"}" id="bCr" ${e ? "" : "disabled"}>Host a game</button>
+      <button class="btn slab g solo" id="bSolo">Play solo<small>${best ? `Best: ${best} round${best === 1 ? "" : "s"}` : "Hold out against wave after wave"}</small></button>
       <h2 class="games-heading">Hosted games</h2>
       <div class="games" aria-label="Hosted games"><p class="games-note paper txt" role="status">${e ? "Finding games..." : "Open in AppFold to play with friends."}</p></div>
       <div class="err txt" role="status"></div>`, { painted: true });
-    t("bCr", () => this.create()), e && this.poll();
+    t("bCr", () => this.create()), t("bSolo", () => this.h.solo()), e && this.poll();
     if (this.el.querySelector("#bReconnect")) t("bReconnect", async () => {
       const button = this.el.querySelector("#bReconnect");
       button.disabled = true;
@@ -389,6 +395,7 @@ export const Menu = class {
   end(e) {
     if (this.mode === "end" && this.endGen === e.gen && this.endClosed === e.closedReason) return;
     this.mode = "end", this.endGen = e.gen, this.endClosed = e.closedReason;
+    if (e.solo) return this.soloEnd(e);
     let t = e.mySeat,
       n = t && e.winner === t,
       i = [...e.seats].sort((c, l) => (c.place || 9) - (l.place || 9)).map(c => `<div class="seat paper" style="--c:${hexColor(c.color)}"><div class="place txt">${c.place || "-"}</div>${playerPortraitMarkup(this.thumbs.portraits[c.color])}<div class="n txt">${escapeHtml(c.name)}</div><div class="k txt">${c.place === 1 ? "winner" : c.out !== null ? "out at " + clock(c.out) : ""}</div></div>`).join(""),
@@ -404,6 +411,15 @@ export const Menu = class {
         winner: e.seats.find(c => c.seat === e.winner)?.color
       });
     o("bAgain", () => this.h.again()), o("bLeave", () => this.h.leave());
+  }
+  soloEnd(match) {
+    const rounds = match.roundsSurvived, before = bestRounds(), record = keepBest(rounds);
+    const bind = this.show(record ? "New best!" : "Overrun!", `
+      <div class="score paper txt"><b>${rounds}</b><span>round${rounds === 1 ? "" : "s"} survived</span></div>
+      <div class="sub txt">${clock(match.T)} played \xB7 ${match.field.kills} creatures stopped<br>${record ? before ? `Your best was ${before}` : "Your first score to beat" : `Your best: ${before}`}</div>
+      <button class="btn slab slimy" id="bAgain">Play again</button>
+      <button class="btn slab g" id="bLeave">Back to the title</button>`, { painted: record, won: record });
+    bind("bAgain", () => this.h.again()), bind("bLeave", () => this.h.leave());
   }
   closureText(reason) {
     return {

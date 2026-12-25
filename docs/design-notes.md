@@ -237,6 +237,23 @@ within 2.6 tiles.
 Every round all creatures come 14% tougher (`ROUND_GROWTH`), for everyone alike.
 Together with training this outgrows any defence, so a match always ends.
 
+## The solo game
+
+"Play solo" on the title starts a one-seat match at once (`solo` in
+`match.js`, over the local room of `rooms.js`, so it works without AppFold).
+Gold, rounds, research and building are those of a normal match. When round n
+ends, wave n of `src/rules/waves.js` walks in, until the lives are gone.
+
+A wave is what one opponent could have sent in that round: it spends that
+round's send allowance and no more, a share of it on training that stays for
+later waves. Eight kinds of wave take turns, so no single defence answers all of
+them. The waves are the same in every game; only the map differs.
+
+The Send tab becomes "Next wave" and shows what is coming, with its health at the
+moment it sets out. There is no Training Ground, as there is nobody to send to.
+The score is the rounds survived; the best is kept on the device
+(`src/ui/best.js`). The game waits while the page is hidden.
+
 ## Compact game bar
 
 Menu, the four portraits and the setup/live timer share one fixed row.
