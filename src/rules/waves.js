@@ -40,8 +40,9 @@ function train(trained, units, gold, round) {
 function nextWave(round, before) {
   const { name, tip, units, shaman, trains } = THEMES[(round - 1) % THEMES.length], trained = {...before};
   let gold = sendAllowance(round);
-  if (round >= FIRST_TRAINING) gold -= train(trained, trains, gold * TRAINING_SHARE, round);
   if (shaman) gold -= UNITS.shaman.cost;
+  // Never so much that the wave could not hold what it is named after.
+  if (round >= FIRST_TRAINING) gold -= train(trained, trains, Math.min(sendAllowance(round) * TRAINING_SHARE, gold - UNITS[units[0]].cost), round);
   const order = [];
   let creatures = shaman ? 1 : 0;
   const buy = unit => {

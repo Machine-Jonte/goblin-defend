@@ -8,7 +8,8 @@ import { STATUS } from "../rules/field.js";
 import { SPELLS, SPELL_RANGE } from "../rules/training.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
-import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel } from "./looks.js";
+import { BuffEffects } from "./buffs.js";
+import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel, dressUnit, lookScale } from "./looks.js";
 export const unitIcon = r => r.unit || (r.model === "skeleton" ? "wk" : "w" + r.model[0]);
 const TOWER_BASE_GEOMETRY = new RoundedBoxGeometry(0.9, 0.16, 0.9, 2, 0.06);
 const SHOT_GEOMETRY = new OctahedronGeometry(0.07);
@@ -29,8 +30,7 @@ for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
 const FOOTPRINT_TEXTURE = new DataTexture(footprintPixels, 32, 32, RGBAFormat);
 FOOTPRINT_TEXTURE.magFilter = FOOTPRINT_TEXTURE.minFilter = LinearFilter;
 FOOTPRINT_TEXTURE.needsUpdate = true;
-const STATUS_LOOKS = [[STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff],
-  [STATUS.haste, SPELLS.haste.color], [STATUS.shield, SPELLS.shield.color], [STATUS.ward, SPELLS.ward.color]];
+const STATUS_LOOKS = [[STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff]];
 export const ArenaView = class {
   constructor(e) {
     this.world = e, this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
@@ -113,6 +113,7 @@ export const ArenaView = class {
     this.groundShade.frustumCulled = false;
     this.root.add(this.groundShade);
     this.root.add(this.contactShadows);
+    this.buffs = new BuffEffects(this.root);
   }
   setColor(e) {
     this.color = e, this.plinthMat.color.set(e).lerp(new Color(10132134), 0.45);
@@ -283,8 +284,7 @@ export const ArenaView = class {
       pool = this.pool.get(e.key),
       visual = pool && pool.pop();
     if (!visual) {
-      let obj = creatureModel(e.key, look);
-      obj.scale.setScalar(look.scale);
+      let obj = creatureModel(e.key, e.look);
       let mixer = new AnimationMixer(obj),
         metadata = spec(look.model),
         clips = modelClips(look.model);
@@ -302,8 +302,7 @@ export const ArenaView = class {
         walk,
         die,
         key: e.key,
-        look,
-        height: metadata.size * look.scale
+        look: e.look || 0
       };
       mixer.addEventListener("finished", event => {
         if (visual.dying && event.action === visual.die) visual.deathFinished = true;
@@ -327,6 +326,10 @@ export const ArenaView = class {
       });
       this.world.lightPortalMaterials(obj);
     }
+    if (visual.look !== (e.look || 0)) dressUnit(visual.obj, e.key, visual.look = e.look || 0);
+    const size = look.scale * lookScale(e.key, visual.look);
+    visual.obj.scale.setScalar(size);
+    visual.height = modelHeight(visual.obj, look.model) * size;
     visual.dying = false;
     visual.passageGeneration = (visual.passageGeneration || 0) + 1;
     visual.exiting = false;
@@ -343,7 +346,7 @@ export const ArenaView = class {
     visual.obj.visible = true;
     visual.speedHint = UNITS[e.key] ? UNITS[e.key].speed / 1.4 : 1;
     const stride = spec(look.model).stride;
-    visual.walkRate = UNITS[e.key] && stride ? UNITS[e.key].speed / look.scale / stride : 1;
+    visual.walkRate = UNITS[e.key] && stride ? UNITS[e.key].speed / size / stride : 1;
     visual.obj.position.set(colEdge(e.x), 0.07, rowEdge(e.y));
     if (visual.die) visual.die.stop();
     if (visual.walk) {
@@ -856,6 +859,7 @@ export const ArenaView = class {
         }
       }
     }
+    this.buffs.frame(this.creeps.values(), elapsed, t.quaternion);
     let n = this.frameMatrix,
       i = t.quaternion,
       s = this.framePosition,
@@ -953,6 +957,13 @@ export const ArenaView = class {
     this.shots.clear(), this.route.count = 0;
   }
 };
+// Up to the top of its hat, but not to the top of a flag.
+function modelHeight(object, model) {
+  const { size } = spec(model);
+  let top = size;
+  object.traverse(mesh => { if (mesh.isSkinnedMesh && mesh.geometry.boundingBox && mesh.material.userData.unit) top = Math.max(top, mesh.geometry.boundingBox.max.y); });
+  return Math.min(top, size * 1.25);
+}
 function angleDelta(r, e) {
   return Math.atan2(Math.sin(e - r), Math.cos(e - r));
 }

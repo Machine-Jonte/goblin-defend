@@ -38,7 +38,7 @@ for(const key of keys) {
 }
 
 // The shipped host router sends each unit to every living rival, not self.
-const sent=["slime","orc","shaman"];
+const sent=["goblin","orc","shaman"];
 const routed=[];
 const match=Object.create(Match.prototype);
 match.net={isHost:true};
@@ -62,7 +62,7 @@ match.authoritativeFields.get(1).endRound();
 match.deliverWaves();
 assert.deepEqual(routed.map(({k,to})=>[k,to]),
   [2,3].flatMap(seat=>sent.map(key=>[key,seat])));
-assert.deepEqual(match.seats[0].sentByType,{slime:4,orc:1,shaman:1});
+assert.deepEqual(match.seats[0].sentByType,{goblin:3,orc:1,shaman:1});
 
 // Maximum-level damage, splash, DOT, vulnerability, slows, stuns and auras.
 const defended=new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});

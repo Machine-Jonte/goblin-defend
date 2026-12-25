@@ -387,7 +387,8 @@ export const Game = class {
         key: unitIcon(o),
         hp: o.hp / o.maxHp * 100,
         dying: !!o.dying,
-        status: a.statusBits(o)
+        status: a.statusBits(o),
+        look: o.look
       })), e), this.view.syncShots(a.shots);
     } else if (n !== null) {
       let a = t.snaps.get(n);

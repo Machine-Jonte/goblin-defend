@@ -804,7 +804,7 @@ export const Field = class {
       tv: this.tv,
       w: this.waves
     };
-    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creeps.filter(i => !i.gone).map(i => [i.x, i.y, i.unit || (i.model === "skeleton" ? "wk" : "w" + i.model[0]), i.hp / i.maxHp * 100, i.dying ? 1 : 0, i.id, i.tc, i.tr, i.hp, i.maxHp, this.statusBits(i)]), t && (n.full = {
+    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creepRows(), t && (n.full = {
       gold: this.gold,
       waves: this.waves,
       nextId: this.nextId,

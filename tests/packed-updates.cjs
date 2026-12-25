@@ -128,9 +128,9 @@ function play() {
   assert.equal(guest.field.towers.get(r * 11 + c).type, "archer");
   assert.notEqual(guest.field.layoutKey(), before);
   assert(!own.towers.has(r * 11 + c));
-  assert.equal(guest.send("runner"), null);
-  assert.equal(guest.field.sendGold, 80);
-  assert.deepEqual(guest.field.outbox, [["runner", 1]]);
+  assert.equal(guest.send("goblin"), null);
+  assert.equal(guest.field.sendGold, 100 - UNITS.goblin.cost);
+  assert.deepEqual(guest.field.outbox, [["goblin", 1]]);
   assert(guest.field.gold < gold);
   const shown = guest.field.layoutKey(), spent = guest.field.gold;
   room.drain();

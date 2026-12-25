@@ -9,8 +9,8 @@ Control: Frost Keep, Curse. Support: War Drum, Power Totem.
 Economy: Gold Mine. These are browsing categories, not changes to tower
 models, effects, upgrade levels or combat.
 
-The send menu holds four units (see Units and the Training Ground): Slime
-Swarm 40, Orc 40, Runner 20, Shaman 40, fixed on every send. The older units
+The send menu holds four units (see Units and the Training Ground): Goblin 30
+for three, Orc 40, Troll 80, Shaman 40, fixed on every send. The older units
 stay in `src/rules/catalog.js` with their models, out of the menu, in case they
 come back. What follows here describes those.
 
@@ -217,11 +217,12 @@ Bots place a Hub first, then follow one of three research orders, picked by thei
 
 ## Units and the Training Ground
 
-Each unit asks for its own answer: the Slime Swarm (4 small ones) outruns towers
-that shoot one creature at a time and dies to splash; the Orc takes half from
-splash (`resist`) and falls to strong single shots; the Runner is quick and
-frail, and slows hold it half again as long (`slowed`); the Shaman casts one
-spell on its own side.
+Each unit asks for its own answer: Goblins come three at a time, quick and frail,
+too many for towers that shoot one at a time; splash stops them, and slows bite
+them half again as hard (`slowed`). The Orc takes half from splash (`resist`) and
+falls to strong single shots. The Troll is huge, slow and dear, and heals when
+nothing has hit it for a while (`regrowth`), so it has to be kept under fire. The
+Shaman casts one spell on its own side.
 
 The Training Ground is a large building like the Hub: 30 build gold, one each,
 and a tap on it opens its panel. It grows with the lessons taught (stages at 4,
@@ -230,9 +231,22 @@ gold (`src/rules/training.js`); none costs as much as the first round pays, sinc
 send gold cannot be saved. They count for every wave that sets out afterwards,
 the one in the queue included, and travel with it (`receiveWave(…, trained)`).
 
-A Shaman learns one of four spells (haste, shield, heal, freedom from slows) for
-the whole match and casts by itself every 6 s on creatures of the same sender
-within 2.6 tiles.
+A Shaman knows one of four spells at a time (haste, shield, heal, freedom from
+slows) and casts by itself every 6 s on creatures of the same sender within 2.6
+tiles. Another spell can be bought in its place (`SPELL_SWITCH_COST`, dearer than
+the first); shamans already walking keep the one they left with.
+
+Training shows on the unit. `lookOf` packs the levels of its three subjects and
+the spell into one number that travels with every creature; the models dress by it
+(`gear` in `models/creatures-*.js`, `dressUnit` in `render/looks.js`): plates,
+shields, spikes, flags, mushrooms, a different costume for each spell, and 2%
+more size per level of health. The pictures in the menus are drawn from the same
+models in software (`render/unit-portrait.js`), as they change during a match
+when no spare WebGL context is around.
+
+Whoever a spell works on shows it for as long as it lasts (`render/buffs.js`), each
+in its own shape and colour: orange streaks behind the hasted, a blue bubble round
+the shielded, green crosses rising from the healed, a white band round the freed.
 
 Every round all creatures come 14% tougher (`ROUND_GROWTH`), for everyone alike.
 Together with training this outgrows any defence, so a match always ends.
@@ -335,8 +349,8 @@ Send times include the existing HP growth, so the late Ghoul Lord has
 160,000 HP at 480s, not just its listed base HP.
 
 Representative results on all three seeds:
-- 200 send budget, Slime Swarm at 80s: 180 gold of base Siege leaks 1-2;
-  one level-2 Siege plus a base Siege (200 total) kills all four.
+- 200 send budget, Goblins at 80s: 180 gold of base Siege leaks 1-2;
+  one level-2 Siege plus a base Siege (200 total) leaks one at most.
 - 600 send budget, Skeleton at 160s: 600 of base Crossbows leaks;
   three level-3 Crossbows plus a base Crossbow (600 total) stop it.
 - 10,000 send budget, Ghoul Lord at 480s: about 9,900-9,990 in base

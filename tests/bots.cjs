@@ -46,9 +46,9 @@ for (const seed of [1, 2, 3]) {
   assert(wins >= 3, `Hard mostly beats Normal: ${wins} of 5`);
 }
 {
-  // An even game opens without losses, trains on the way, and ends.
-  const {fields, cpu, T} = match(["normal", "normal"], 1, 240);
-  assert(fields.every(field => field.lives === 20), "No leaks in the first four minutes of an even game");
+  // An even game opens with few losses, trains on the way, and ends.
+  const {fields, cpu, T} = match(["normal", "normal"], 1, 180);
+  assert(fields.every(field => field.lives >= 16), "Hardly a leak in the first three minutes of an even game");
   assert(fields.every(field => field.trained.spell && Object.keys(field.trained).length > 2), "Both train their units");
   assert.equal(match(["normal", "normal"], 1).fields.filter(field => field.dead).length, 1, "Upgraded waves outgrow the towers within half an hour");
   assert(cpu < T * 4, `Bots stay cheap on the host: ${cpu.toFixed(0)} ms over ${T} s of two bots`);

@@ -22,7 +22,7 @@ export function goblin() {
     k.plate(0xd8362b, [[0, 0], [-w, -.03], [-w * .8, -h * .5], [-w, -h], [0, -h]], .02, { at: [.1, top - .02, -.2], rot: [0, 12, 0], tip: 0xff7350 });
   };
   k.gear("count", [1, 1], () => flag(.26, .2, 1.42));
-  k.gear("count", 2, () => { flag(.4, .3, 1.62); k.ball(0xf3e4bd, [.1, 1.64, -.2], [.06, .065, .06], { tip: 0xfffbe8 }); });
+  k.gear("count", 2, () => { flag(.38, .28, 1.54); k.ball(0xf3e4bd, [.1, 1.56, -.2], [.06, .065, .06], { tip: 0xfffbe8 }); });
   k.on("chest").box(0x8a5128, [-.13, .5, -.12], [.13, .13, .1], { rot: [0, 20, 0] });
   // The scarf streams behind: the thing you notice first from above.
   k.ring(red, [0, .81, .02], .11, .045, { n: 9, m: 5 });
@@ -48,8 +48,12 @@ export function goblin() {
     k.tube(0xf2b01e, [[0, 1.17, -.02], [0, 1.2, -.17], [0, 1.1, -.3]], [.12, .075, .03], { n: 6, tip: 0xffdc55 });
     k.ball(red, [0, 1.09, -.33], .05, { detail: 0 });
   });
+  k.gear("health", [4, 7], () => {
+    k.on("head").ring(0x8d98a6, [0, 1.09, .08], .255, .04, { mat: METAL, n: 10, m: 4 });
+    for (const a of [.8, 2.4, 3.9, 5.5]) k.spike(0xd3dce5, [Math.sin(a) * .25, 1.09, .08 + Math.cos(a) * .25], [Math.sin(a) * .34, 1.13, .08 + Math.cos(a) * .34], .035, { n: 4, mat: METAL });
+  });
   k.gear("health", 8, () => {
-    k.loft(0x59636f, [[1.03, .25, .245, 0, .085], [1.06, .25, .245, 0, .085], [1.17, .19, .19, 0, .06], [1.25, .07, .07, 0, .04]], { n: 10, mat: METAL, tip: 0xd3dce5 });
+    k.on("head").loft(0x59636f, [[1.03, .25, .245, 0, .085], [1.06, .25, .245, 0, .085], [1.17, .19, .19, 0, .06], [1.25, .07, .07, 0, .04]], { n: 10, mat: METAL, tip: 0xd3dce5 });
     k.spike(0xd3dce5, [0, 1.23, .04], [0, 1.42, .02], .045, { mat: METAL });
   });
   k.gear("health", 10, () => k.ring(0xf2bd3f, [0, 1.055, .085], .252, .034, { mat: METAL, n: 12, m: 4 }));
@@ -190,7 +194,7 @@ export function shaman() {
     k.gem(0xffa52e, up([0, .68, 0]), .075, .18);
     k.on("head").ring(gold, [0, 1.08, .07], .21, .038, { n: 12, m: 4, mat: METAL });
     k.gem(0xffa52e, [0, 1.1, .29], .045, .09);
-    around([-88, -63, -38, -13, 13, 38, 63, 88], (x, y, a, i) => k.plate([0xe8432a, 0xffb52e][i % 2], [[-.034, 0], [.034, 0], [.08, .24], [.05, .38], [0, .47 - Math.abs(a) * .0014], [-.05, .38], [-.08, .24]], .018, { at: [x * .15, 1.1, -.03], rot: [-32, 0, -a], tip: 0xffe07a }));
+    around([-88, -63, -38, -13, 13, 38, 63, 88], (x, y, a, i) => k.plate([0xe8432a, 0xffb52e][i % 2], [[-.034, 0], [.034, 0], [.08, .24], [.05, .38], [0, .47 - Math.abs(a) * .0014], [-.05, .38], [-.08, .24]], .018, { at: [x * .15, 1.1, -.03], rot: [-32, 0, -a], tip: [0xff9a3c, 0xffe07a][i % 2] }));
     k.both(s => { for (const y of [.94, .905]) k.box(0xe8432a, [s * .145, y, .262], [.075, .018, .02], { rot: [0, s * 38, s * -12], jitter: 0 }); });
   });
   // Bone Shield: a great horned skull for a helmet, ribs, and a shield of bone.

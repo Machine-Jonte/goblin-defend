@@ -68,9 +68,9 @@ export const MIX = {
 };
 
 const DEATHS = {
-  ghoul: "small", runner: "small", imp: "small",
+  ghoul: "small", goblin: "small", imp: "small",
   skeleton: "bony", necromancer: "bony", deathknight: "bony",
-  slime: "slimy", wraith: "ghostly", golem: "stone",
+  wraith: "ghostly", golem: "stone",
   orc: "big", shaman: "small", troll: "big", brute: "brute", colossus: "colossus", revenant: "revenant",
 };
 // What an arena event sounds like, or nothing.

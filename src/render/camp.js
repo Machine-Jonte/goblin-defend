@@ -194,11 +194,11 @@ export class Camp {
     const keep = props.still(props.keep()); keep.material = new MeshBasicMaterial({ vertexColors: true, fog: false }); keep.castShadow = false;
     this.put(keep, 2.6, -34, -.12, .64, height(2.6, -34) + .7);
   }
-  creature(name, x, z, turn, { clip = "Idle", size = 1, phase = random() * 3, pace = 1, y } = {}) {
+  creature(name, x, z, turn, { clip = "Idle", size = 1, phase = random() * 3, pace = 1, y, look = {} } = {}) {
     this.made ||= {};
     const made = CREATURES[name](), root = made.root, mixer = new AnimationMixer(root), action = mixer.clipAction(made.clips.find(c => c.name === clip));
     action.play(); action.time = phase % action.getClip().duration; action.timeScale = pace;
-    root.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    root.traverse(o => { if (o.isMesh) o.castShadow = false; if (o.isSkinnedMesh && made.dress) o.geometry = made.dress(look); });
     this.put(root, x, z, turn, size, y);
     const actor = { name, root, mixer, action, made, spot: root.position, size, bones: {} };
     root.traverse(o => { if (o.isBone) actor.bones[o.name] = o; });
@@ -233,9 +233,9 @@ export class Camp {
     const face = (x, z) => Math.atan2(-x, -z);
     this.group("camp", add => {
       add(this.creature("orc", -1.55, -.95, face(-1.55, -.95) + .1, { size: 1.12 }));
-      add(this.creature("runner", 1.5, -.75, face(1.5, -.75), { size: .95 }));
+      add(this.creature("goblin", 1.5, -.75, face(1.5, -.75), { size: .95 }));
       add(this.creature("imp", -1.85, .85, face(-1.85, .85), { size: .72 }));
-      add(this.creature("slime", 1.75, 1.35, face(1.75, 1.35) + .2, { size: .85 }));
+      add(this.creature("shaman", 1.75, 1.35, face(1.75, 1.35) + .2, { size: .95, look: { spell: "haste" } }));
       add(this.creature("troll", .55, -3.1, .15, { size: 1.75 }));
     });
     this.group("patrol", add => { for (const [i, n] of ["skeleton", "deathknight", "skeleton"].entries()) Object.assign(add(this.creature(n, 0, -8, 0, { clip: "Walk", size: i === 1 ? 1.45 : 1.05 })), { march: i * 1.5 }); });
@@ -260,16 +260,16 @@ export class Camp {
       this.rockSpots = this.rockSpots.filter(s => Math.hypot(s.x - t.position.x, s.z - t.position.z) > .1);
     }
     this.group("create", add => {
-      add(this.creature("runner", 4.75, 1.55, 1.75, { size: 1 }));
+      add(this.creature("goblin", 4.75, 1.55, 1.75, { size: 1 }));
       add(this.creature("orc", 8.15, 1.2, -1.45, { size: 1.12 }));
       add(this.creature("necromancer", 6.5, -.15, .05, { size: 1.15 }));
       const step = i => ({ x: 6.4 + (i - 2) * .02, z: 1.9 });
-      for (let i = 0; i < 3; i++) Object.assign(add(this.creature("runner", step(i).x, step(i).z, .12, { clip: "Walk", size: .15, y: top + .02 })), { lane: i / 3 });
+      for (let i = 0; i < 3; i++) Object.assign(add(this.creature("goblin", step(i).x, step(i).z, .12, { clip: "Walk", size: .15, y: top + .02 })), { lane: i / 3 });
     });
   }
   muster() {
     this.seats = [];
-    const kinds = ["orc", "runner", "skeleton", "imp"];
+    const kinds = ["orc", "goblin", "skeleton", "imp"];
     for (let i = 0; i < 4; i++) {
       const x = (i - 1.5) * 1.62, z = -6.9 + Math.abs(i - 1.5) * .22, turn = -x * .06;
       const pole = this.put(props.still(props.pole(2.9)), x - .5, z - .55, turn), flag = this.banner(pole, 2.7);
@@ -282,7 +282,7 @@ export class Camp {
     this.hero = this.creature("orc", x, z, .05, { size: 1.55, y: height(x, z) + .6 });
     this.group("victory", add => {
       add(this.hero); this.hero.cheer = .55;
-      for (const [n, dx, dz, s] of [["runner", -2.05, .7, 1.05], ["imp", 2.1, .35, 1], ["skeleton", -2.7, -.7, 1.1], ["slime", 2.75, 1.25, 1], ["runner", 1.65, -1.2, 1]]) add(this.creature(n, x + dx, z + dz, Math.atan2(-dx, -dz) * .35, { size: s, pace: 1.3 })).cheer = 1;
+      for (const [n, dx, dz, s] of [["goblin", -2.05, .7, 1.05], ["imp", 2.1, .35, 1], ["skeleton", -2.7, -.7, 1.1], ["shaman", 2.75, 1.25, 1], ["goblin", 1.65, -1.2, 1]]) add(this.creature(n, x + dx, z + dz, Math.atan2(-dx, -dz) * .35, { size: s, pace: 1.3, look: { spell: "heal" } })).cheer = 1;
     });
     this.winnerFlag = this.banner(this.put(props.still(props.pole(3.9)), x - 1.05, z - 1.15, .1), 3.7, 1.35);
     this.banner(this.put(props.still(props.pole(2.6)), x + 3.5, z - 1.5, -.25), 2.4); this.banner(this.put(props.still(props.pole(2.6)), x - 3.7, z - 1.7, .25), 2.4);
@@ -295,7 +295,7 @@ export class Camp {
     this.fallenFlag = this.banner(this.put(props.still(props.pole(3.1)), x - 2.1, z - .5, .2), 2.9, 1.1);
     this.group("defeat", add => {
       add(this.creature("golem", x - 2.9, z - 1.5, .45, { size: 1.3 })); add(this.creature("deathknight", x + 3, z + .3, -.45, { size: 1.35 }));
-      for (const [n, dx, dz, t] of [["runner", -1.1, 2.15, 1.9], ["orc", 1.7, 1.75, -2.1]]) { const a = add(this.creature(n, x + dx, z + dz, t, { clip: "Death" })); a.action.setLoop(LoopOnce).clampWhenFinished = true; a.action.time = a.action.getClip().duration - .01; }
+      for (const [n, dx, dz, t] of [["goblin", -1.1, 2.15, 1.9], ["orc", 1.7, 1.75, -2.1]]) { const a = add(this.creature(n, x + dx, z + dz, t, { clip: "Death" })); a.action.setLoop(LoopOnce).clampWhenFinished = true; a.action.time = a.action.getClip().duration - .01; }
     });
   }
   // Cloth that hangs from a pole. All banners share one waving sheet.
@@ -470,7 +470,7 @@ export class Camp {
     this.everyone.forEach((a, i) => {
       if (a.root.visible) this.act(a, dt, t);
       if (!a.root.visible || a.lane !== undefined) { this.shades.setMatrixAt(i, shade.makeScale(0, 0, 0)); return; }
-      const r = a.root.position, away = Math.atan2(r.x - this.firePlace.x, r.z - this.firePlace.z), long = this.burn && this.name !== "victory" ? 1.5 * Math.max(0, 1 - Math.hypot(r.x - this.firePlace.x, r.z - this.firePlace.z) / 9) : 0, w = (a.name === "slime" ? 1 : .85) * a.root.scale.x;
+      const r = a.root.position, away = Math.atan2(r.x - this.firePlace.x, r.z - this.firePlace.z), long = this.burn && this.name !== "victory" ? 1.5 * Math.max(0, 1 - Math.hypot(r.x - this.firePlace.x, r.z - this.firePlace.z) / 9) : 0, w = .85 * a.root.scale.x;
       at.set(r.x + Math.sin(away) * long * w * .55, (a === this.hero ? r.y - .02 : height(r.x, r.z)) + .03, r.z + Math.cos(away) * long * w * .55);
       this.shades.setMatrixAt(i, shade.compose(at, q.setFromAxisAngle(up, away), size.set(w, 1, w * (1 + long))));
     });

@@ -3,8 +3,9 @@
 const assert = require("node:assert/strict");
 const { Field, STATUS } = require("../src/rules/field.js");
 const { sendAllowance, UNITS, ROUND_SECONDS } = require("../src/rules/config.js");
+const { interpolateCreeps } = require("../src/net/snapshot.js");
 const { RESEARCH_KEYS } = require("../src/rules/research.js");
-const { TRAINING_KEYS, SEND_KEYS, SPELL_KEYS, SPELL_COST, trainingCost, unitStats, packSize } = require("../src/rules/training.js");
+const { TRAINING_KEYS, SEND_KEYS, SPELL_KEYS, SPELL_COST, SPELL_SWITCH_COST, lookOf, readLook, trainingCost, unitStats, packSize } = require("../src/rules/training.js");
 
 // A field with its Training Ground in a corner, out of the way.
 function grounds(seat, options) {
@@ -26,11 +27,11 @@ function grounds(seat, options) {
       assert(field.train(key));
       assert.equal(field.sendGold, 0);
     }
-    assert(["fully trained", "the Shaman knows its spell already"].includes(field.whyNotTrain(key)));
+    assert(["fully trained", "the Shaman knows this spell"].includes(field.whyNotTrain(key)));
   }
   assert.equal(field.whyNotTrain("orc.magic"), "unknown training");
-  assert.equal(UNITS.slime.cost, UNITS.orc.cost, "Four small ones cost what a big one does");
-  assert.equal(UNITS.slime.n, 4);
+  assert.deepEqual(SEND_KEYS, ["goblin", "orc", "troll", "shaman"]);
+  assert(UNITS.goblin.n > 1 && UNITS.troll.hp > 2 * UNITS.orc.hp && UNITS.troll.speed < UNITS.orc.speed, "A pack, and a big slow one");
 }
 
 // It takes the building, which grows with what is taught in it; what was taught
@@ -54,7 +55,7 @@ function grounds(seat, options) {
   assert.equal(field.build(2, 5, "training").lvl, 3, "Built again, it is as it was");
 }
 
-// One spell for good, and no shaman without one.
+// No shaman without a spell, and another can be bought in its place.
 {
   const field = grounds(1);
   field.sendGold = 1000;
@@ -62,8 +63,10 @@ function grounds(seat, options) {
   assert.equal(field.whyNotSend("golem"), "unknown unit", "The old roster is out of the menu");
   assert(field.train("spell.ward"));
   assert.equal(field.sendGold, 1000 - SPELL_COST);
-  for (const key of SPELL_KEYS) assert.equal(field.train(`spell.${key}`), false);
-  assert.equal(field.trained.spell, "ward");
+  assert.equal(field.train("spell.ward"), false, "It knows that one");
+  assert(field.train("spell.heal"));
+  assert.equal(field.trained.spell, "heal");
+  assert.equal(field.sendGold, 1000 - SPELL_COST - SPELL_SWITCH_COST);
   for (const key of SEND_KEYS) assert(field.queueUnit(key));
 }
 
@@ -71,16 +74,16 @@ function grounds(seat, options) {
 {
   const waves = [], field = grounds(1, { launch: (...wave) => waves.push(wave) });
   field.sendGold = 1000;
-  field.queueUnit("slime");
-  field.train("slime.count"), field.train("slime.health");
-  assert.equal(field.outboxCount, 5);
+  field.queueUnit("goblin");
+  field.train("goblin.count"), field.train("goblin.health");
+  assert.equal(field.outboxCount, UNITS.goblin.n + 1);
   field.endRound();
-  assert.deepEqual(waves, [[[["slime", 1]], { "slime.count": 1, "slime.health": 1 }]]);
+  assert.deepEqual(waves, [[[["goblin", 1]], { "goblin.count": 1, "goblin.health": 1 }]]);
   const rival = new Field(2);
   rival.receiveWave(waves[0][0], 1, 0, waves[0][1]);
-  assert.equal(rival.queue.length, packSize("slime", waves[0][1]));
-  assert.equal(rival.queue[0].spec.hp, 150);
-  assert(unitStats("slime", {}, ROUND_SECONDS * 10).hp > unitStats("slime", {}, 0).hp * 3, "Later rounds bring tougher creatures");
+  assert.equal(rival.queue.length, packSize("goblin", waves[0][1]));
+  assert.equal(rival.queue[0].spec.hp, Math.round(UNITS.goblin.hp * 1.25));
+  assert(unitStats("goblin", {}, ROUND_SECONDS * 10).hp > unitStats("goblin", {}, 0).hp * 3, "Later rounds bring tougher creatures");
 }
 
 // How much of a wave a defence lets through.
@@ -103,15 +106,15 @@ const hits = (unit, shot, trained) => {
   field.hurt(target, 100, { kind: "bolt", ...shot });
   return Math.round(hp - target.hp);
 };
-assert.deepEqual([hits("orc", {}), hits("orc", { splash: 1 }), hits("orc", { splash: 1 }, { "orc.splash": 3 }), hits("orc", { area: true }), hits("slime", { splash: 1 })], [100, 50, 20, 50, 100]);
+assert.deepEqual([hits("orc", {}), hits("orc", { splash: 1 }), hits("orc", { splash: 1 }, { "orc.splash": 3 }), hits("orc", { area: true }), hits("goblin", { splash: 1 })], [100, 50, 20, 50, UNITS.goblin.hp]);
 {
-  const orcs = leaks(row("siege"), "orc", 6) / (6 * UNITS.orc.lives), slimes = leaks(row("siege"), "slime", 6) / (6 * UNITS.slime.n);
-  assert(orcs > slimes, `Splash stops swarms better than orcs (${slimes} and ${orcs} got through)`);
-  const orcsPastSingle = leaks(row("sniper"), "orc", 6) / (6 * UNITS.orc.lives), slimesPastSingle = leaks(row("sniper"), "slime", 6) / (6 * UNITS.slime.n);
-  assert(slimesPastSingle > orcsPastSingle, `Single shots stop orcs better than swarms (${orcsPastSingle} and ${slimesPastSingle} got through)`);
+  const orcs = leaks(row("siege"), "orc", 6) / (6 * UNITS.orc.lives), goblins = leaks(row("siege"), "goblin", 6) / (6 * UNITS.goblin.n);
+  assert(orcs > goblins, `Splash stops swarms better than orcs (${goblins} and ${orcs} got through)`);
+  const orcsPastSingle = leaks(row("sniper"), "orc", 6) / (6 * UNITS.orc.lives), goblinsPastSingle = leaks(row("sniper"), "goblin", 6) / (6 * UNITS.goblin.n);
+  assert(goblinsPastSingle > orcsPastSingle, `Single shots stop orcs better than swarms (${orcsPastSingle} and ${goblinsPastSingle} got through)`);
 }
 
-// Slows bite a runner hardest; sure feet help.
+// Slows bite a goblin hardest.
 {
   const slowed = (unit, trained) => {
     const field = new Field(1);
@@ -119,7 +122,33 @@ assert.deepEqual([hits("orc", {}), hits("orc", { splash: 1 }), hits("orc", { spl
     field.hurt(field.creeps[0], 1, { kind: "frost", slow: .3, slowT: 5 });
     return Math.round(field.slowOf(field.creeps[0]) * 1000) / 1000;
   };
-  assert.deepEqual([slowed("orc"), slowed("runner"), slowed("runner", { "runner.footing": 3 })], [.3, .45, .315]);
+  assert.deepEqual([slowed("orc"), slowed("goblin")], [.3, .45]);
+}
+
+// A troll heals when nothing has hit it for a while, and never above its health.
+{
+  const field = new Field(1);
+  field.spawn({ ...unitStats("troll", { "troll.regrowth": 1 }), unit: "troll", speed: 0 });
+  const troll = field.creeps[0], full = troll.hp;
+  field.hurt(troll, 300, { kind: "bolt" });
+  const wounded = troll.hp;
+  for (let n = 0; n < 45; n++) field.step();
+  assert.equal(troll.hp, wounded, "Not while it is under fire");
+  for (let n = 0; n < 60; n++) field.step();
+  assert(troll.hp > wounded + full * .04);
+  for (let n = 0; n < 900; n++) field.step();
+  assert.equal(troll.hp, full);
+}
+
+// What it is trained in shows on it, on its opponent's arena too.
+{
+  const trained = { "orc.health": 10, "orc.armor": 5, "orc.splash": 3, "shaman.power": 4, spell: "ward" };
+  assert.deepEqual(readLook("orc", lookOf("orc", trained)), { health: 10, armor: 5, splash: 3, spell: null });
+  assert.deepEqual(readLook("shaman", lookOf("shaman", trained)), { health: 0, power: 4, casting: 0, spell: "ward" });
+  const field = new Field(1);
+  field.receiveWave([["orc", 1]], 2, 0, trained);
+  while (!field.creeps.length) field.step();
+  assert.equal(interpolateCreeps({ cur: field.snapshot(false) }, 0)[0].look, lookOf("orc", trained));
 }
 
 // Each spell does its work, on its own side only, and again after its cooldown.
@@ -129,7 +158,7 @@ function party(spell, trained = {}) {
     field.spawn({ ...unitStats(unit, { spell, ...trained }), unit, from });
     return Object.assign(field.creeps.at(-1), { x, y });
   };
-  return { field, shaman: add("shaman", 2, 5.5, 3), friend: add("runner", 2, 5.5, 4), stranger: add("runner", 3, 5.5, 4), far: add("runner", 2, 5.5, 8) };
+  return { field, shaman: add("shaman", 2, 5.5, 3), friend: add("goblin", 2, 5.5, 4), stranger: add("goblin", 3, 5.5, 4), far: add("goblin", 2, 5.5, 8) };
 }
 {
   const { field, shaman, friend, stranger, far } = party("haste");
@@ -161,6 +190,7 @@ function party(spell, trained = {}) {
   friend.hp = friend.maxHp / 2;
   field.castSpells();
   assert(Math.abs(friend.hp - friend.maxHp * .62) < .01);
+  assert.deepEqual([field.statusBits(friend), field.statusBits(shaman)], [STATUS.heal, 0], "Only who was healed shows it");
 }
 {
   const { field, shaman, friend } = party("ward");
@@ -197,4 +227,4 @@ function party(spell, trained = {}) {
   assert(mirror.predict({ op: "train", k: "orc.health" }));
   assert.deepEqual([mirror.trained["orc.health"], mirror.sendGold, field.trained["orc.health"]], [1, 80, undefined]);
 }
-console.log("PASS: training prices and effects, splash against orcs, slows against runners, the four spells, one spell for good, restore and prediction.");
+console.log("PASS: training prices and effects, splash against orcs, slows against goblins, the four spells, switching spells, troll regrowth, looks, restore and prediction.");
