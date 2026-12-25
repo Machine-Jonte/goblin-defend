@@ -6,7 +6,7 @@ import { body, legs, arms, eyes, sword, shaft, held, bone, wing, mix, shingles, 
 
 const RAD45 = Math.PI / 4;
 export function goblin() {
-  const k = body({ hips: [0, .42, 0], chest: [0, .56, 0], head: [0, .82, .06], arm: [.17, .75, .01], fore: [.27, .6, -.03], hand: [.3, .46, .05], leg: [.1, .42, 0], shin: [.12, .24, .05], foot: [.12, .06, -.02] });
+  const k = body({ hips: [0, .42, 0], chest: [0, .56, 0], head: [0, .82, .06], arm: [.17, .75, .01], fore: [.27, .6, -.03], hand: [.3, .46, .05], leg: [.1, .42, 0], shin: [.12, .24, .05], foot: [.12, .06, -.02] }, true);
   const skin = 0x5f9e2c, light = 0x9ccf45, red = 0xa63a26;
   legs(k, skin, [.085, .062, .045], [.13, .075, .25], { foot: 0x4d8424, tip: light, claws: 0x5b3218 });
   k.on("hips").loft(0x7c4526, [[-.1, .15, .13], [.02, .165, .14], [.07, .14, .12]], { n: 8, at: [0, .43, 0] });
@@ -88,7 +88,7 @@ export function goblin() {
 }
 
 export function orc() {
-  const k = body({ hips: [0, .36, 0], chest: [0, .5, 0], head: [0, .84, .1], arm: [.3, .78, .03], fore: [.41, .57, .04], hand: [.42, .37, .14], leg: [.135, .36, 0], shin: [.15, .21, .03], foot: [.155, .06, -.01] });
+  const k = body({ hips: [0, .36, 0], chest: [0, .5, 0], head: [0, .84, .1], arm: [.3, .78, .03], fore: [.41, .57, .04], hand: [.42, .37, .14], leg: [.135, .36, 0], shin: [.15, .21, .03], foot: [.155, .06, -.01] }, true);
   const skin = 0x7d9a4c, light = 0xa9c467, leather = 0x6b4128, iron = 0x6f675c, rust = 0x8f5b38;
   legs(k, 0x5a4433, [.115, .09, .075], [.18, .1, .29], { foot: leather, shin: leather });
   k.on("hips").loft(leather, [[.25, .23, .19], [.36, .24, .2], [.43, .22, .18]], { n: 8 });
@@ -182,7 +182,7 @@ export function orc() {
 
 // A goblin with a staff; the costume, the headdress and the top of the staff are its spell's.
 export function shaman() {
-  const k = body({ hips: [0, .4, 0], chest: [0, .55, 0], head: [0, .82, .06], arm: [.18, .75, .01], fore: [.29, .61, .05], hand: [.34, .5, .17], leg: [.1, .4, 0], shin: [.115, .23, .03], foot: [.12, .06, 0] });
+  const k = body({ hips: [0, .4, 0], chest: [0, .55, 0], head: [0, .82, .06], arm: [.18, .75, .01], fore: [.29, .61, .05], hand: [.34, .5, .17], leg: [.1, .4, 0], shin: [.115, .23, .03], foot: [.12, .06, 0] }, true);
   const skin = 0x5f9e2c, light = 0x9ccf45, dark = 0x5b3218, ivory = IVORY, antler = 0xb39a6c;
   const around = (list, build) => list.forEach((a, i) => build(Math.sin(a * RAD45 / 45), Math.cos(a * RAD45 / 45), a, i));
   k.joint("skirt", "hips", [0, .42, 0]).joint("halo", "chest", [0, 1.05, -.12]);
@@ -250,7 +250,7 @@ export function shaman() {
     k.gem(0x8dff6a, up([.09, .64, .01]), .07, .15);
     k.on("hips").both(s => k.ball(s > 0 ? 0xa83c26 : 0x7a4a28, [s * .19, .38, .16], [.05, .055, .05], { tip: 0xcf6a44 }));
   });
-  // Free Step: a tall crooked hat of bark with lichen, a mossy beard, owl wings on the staff.
+  // Free Step: a tall crooked hat of bark with lichen, owl wings on the staff.
   k.gear("spell", "ward", () => {
     robe(0x5f7468, 0x93a690, [0xc9bb95, 0x46584e], .1);
     mantle(0xa39a7c, 0xd9cdb0, .2);
@@ -258,7 +258,6 @@ export function shaman() {
     k.ring(ROPE, [0, 1.135, .055], .225, .03, { n: 12, m: 4 });
     around([-140, -75, 20, 110, 165], (x, z, a, i) => k.ball(0x7fa08c, [x * .27, 1.11, .06 + z * .27], [.08, .03, .07], { rough: .3, tip: 0xc3d6bd, detail: 0 }));
     k.on("head").both(s => k.plate(0xd9cdb0, [[-.02, 0], [.02, 0], [.05, .14], [0, .3], [-.05, .14]], .014, { at: [s * .17, 1.14, .13], rot: [-35, 0, s * -42], tip: 0x6b5a42 }));
-    k.plate(0xb7c4a0, [[-.15, .02], [0, .05], [.15, .02], [.11, -.16], [0, -.34], [-.11, -.16]], .05, { puff: .05, at: [0, .86, .27], rot: [-12, 0, 0], tip: 0x8fa077 });
     k.on("foreR").both((s, side) => wing(k, side, up([s * .02, .56, 0]), .32, 0xcdbb92, 0x6b5a42, { tip: 0xefe4c8, claw: ivory }));
     k.gem(0x9fe8ff, up([0, .68, 0]), .06, .14);
   });

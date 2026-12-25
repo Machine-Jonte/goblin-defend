@@ -32,7 +32,7 @@ export const swing = (p, t, wave, still, a = 1) => {
 };
 
 export function troll() {
-  const k = body({ hips: [0, .34, -.02], chest: [0, .5, -.02], head: [0, .8, .16], arm: [.34, .8, .03], fore: [.47, .55, .05], hand: [.47, .32, .16], leg: [.155, .34, -.02], shin: [.175, .2, .03], foot: [.18, .06, -.03] });
+  const k = body({ hips: [0, .34, -.02], chest: [0, .5, -.02], head: [0, .8, .16], arm: [.34, .8, .03], fore: [.47, .55, .05], hand: [.47, .32, .16], leg: [.155, .34, -.02], shin: [.175, .2, .03], foot: [.18, .06, -.03] }, true);
   const skin = 0x5a7a37, light = 0x8fb052, hide = 0x6e452a, moss = 0x3f6b22, bone_ = 0xeadcb6;
   legs(k, skin, [.135, .11, .09], [.22, .1, .3], { tip: light, claws: bone_ });
   k.on("hips").loft(hide, [[.22, .27, .22], [.34, .27, .23], [.42, .25, .21]], { n: 9, tip: 0x8a5a36, jitter: .1 });

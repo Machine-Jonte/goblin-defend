@@ -9,6 +9,25 @@ import { shadeUnits } from "./unit-shader.js";
 export const MATTE = 1, METAL = .75, GLOSS = .5, GLOW = .25;
 const RAD = Math.PI / 180, UP = new Vector3(0, 1, 0);
 const v3 = (a) => new Vector3(a[0], a[1], a[2]);
+const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+// Sides of something round of this radius, on a creature that is drawn fine.
+const sides = r => clamp(Math.round(4.5 + r * 42), 5, 16);
+// A smooth curve through points of any size, with one more between each two.
+function through(points) {
+  if (points.length < 3) return points;
+  const out = [], apart = (a, b) => Math.max(1e-4, Math.sqrt(Math.hypot(...a.map((v, i) => v - b[i]))));
+  points.forEach((b, i) => {
+    out.push(b);
+    const c = points[i + 1];
+    if (!c) return;
+    const a = points[i - 1] || b.map((v, k) => 2 * v - c[k]), d = points[i + 2] || c.map((v, k) => 2 * v - b[k]), p = apart(a, b), q = apart(b, c), r = apart(c, d);
+    out.push(b.map((v, k) => {
+      const into = ((v - a[k]) / p - (c[k] - a[k]) / (p + q) + (c[k] - v) / q) * q, away = ((c[k] - v) / q - (d[k] - v) / (q + r) + (d[k] - c[k]) / r) * q;
+      return (v + c[k]) / 2 + (into - away) / 8;
+    }));
+  });
+  return out;
+}
 
 let material;
 export function unitMaterial() {
@@ -29,6 +48,9 @@ export class Kit {
     this.seed = 7;
     this.worn = [];
     this.gears = [];
+    // Set for the units players send: round parts get as many sides as their size asks
+    // for and are shaded smooth, but for edges sharper than CREASE. The rest is faceted.
+    this.fine = false;
   }
   // What `build` adds is only worn at some looks: gear("armor", 2, ...) from the second
   // level of armour on, gear("armor", [0, 2], ...) up to it, gear("spell", "ward", ...)
@@ -64,6 +86,7 @@ export class Kit {
     return this;
   }
   // points: flat xyz; faces: index lists of three or more, any winding.
+  // o.paint(x, y, z, i) gives [colour, how much of it] for a point, before it is placed.
   add(color, points, faces, o = {}) {
     const m = new Matrix4().compose(v3(o.at || [0, 0, 0]),
       new Quaternion().setFromEuler(new Euler(...(o.rot || [0, 0, 0]).map(a => a * RAD), "YXZ")),
@@ -75,12 +98,14 @@ export class Kit {
     const middle = p.reduce((s, a) => s.add(a), new Vector3()).divideScalar(p.length), a = new Vector3(), b = new Vector3(), c = new Vector3();
     for (const t of tris) volume += a.subVectors(p[t[0]], middle).dot(b.subVectors(p[t[1]], middle).cross(c.subVectors(p[t[2]], middle)));
     if (volume < 0) for (const t of tris) t.reverse();
-    this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, bone: this.bone, p, tris, middle, flat: o.flat, jitter: o.jitter ?? .05, gear: this.wearing || 0 });
+    this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, bone: this.bone, p, tris, middle, flat: o.flat, jitter: o.jitter ?? .05, gear: this.wearing || 0, smooth: this.fine && !o.facets, paint: o.paint && points.map((a, i) => o.paint(...a, i)) });
     return this;
   }
   // Rings stacked up the y axis: [y, half width, half depth, x, z].
   loft(color, rings, o = {}) {
-    const n = o.n || 8, square = o.square ?? 1, turn = o.turn ?? .5, p = [], f = [];
+    const wide = this.fine && !o.facets ? Math.max(...rings.map(r => Math.max(r[1], r[2] ?? r[1]))) : 0;
+    if (wide > .055 && !o.edgy) rings = through(rings.map(([y, rx, rz = rx, x = 0, z = 0]) => [y, rx, rz, x, z])).map(r => [r[0], Math.max(.002, r[1]), Math.max(.002, r[2]), r[3], r[4]]);
+    const n = wide ? o.sides || sides(wide) : o.n || 8, square = o.square ?? 1, turn = o.turn ?? .5, p = [], f = [];
     for (const [y, rx, rz = rx, x = 0, z = 0] of rings) for (let i = 0; i < n; i++) {
       const a = (i + turn) / n * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), pow = w => Math.sign(w) * Math.abs(w) ** square;
       p.push([x + rx * pow(s), y, z + rz * pow(c)]);
@@ -94,7 +119,12 @@ export class Kit {
   }
   // A limb, horn or tail along a path; a radius of 0 closes to a point.
   tube(color, path, radii, o = {}) {
-    const n = o.n || 6, pts = path.map(v3), p = [], f = [], wide = o.wide || 1;
+    const thick = this.fine && !o.facets ? Math.max(...[radii].flat()) : 0;
+    if (thick > .015 && path.length > 2 && !o.edgy) {
+      const way = through(path.map((a, i) => [...a, Array.isArray(radii) ? radii[i] : radii]));
+      path = way.map(a => a.slice(0, 3)), radii = way.map(a => Math.max(0, a[3]));
+    }
+    const n = thick ? o.sides || sides(thick) : o.n || 6, pts = path.map(v3), p = [], f = [], wide = o.wide || 1;
     let side = null;
     pts.forEach((at, r) => {
       const d = new Vector3().subVectors(pts[Math.min(r + 1, pts.length - 1)], pts[Math.max(r - 1, 0)]).normalize();
@@ -119,7 +149,8 @@ export class Kit {
     return this.tube(color, [from, mid, to], [r, r * .62, 0], { n: 5, ...o });
   }
   ball(color, at, size, o = {}) {
-    const g = new IcosahedronGeometry(1, o.detail ?? 1), q = g.attributes.position, p = [], f = [], seen = new Map(), rough = o.rough || 0;
+    const big = Math.max(...[size].flat()), fine = big < .024 ? 0 : big < .07 ? 1 : big < .15 ? 2 : 3;
+    const g = new IcosahedronGeometry(1, this.fine && !o.facets ? o.fine ?? fine : o.detail ?? 1), q = g.attributes.position, p = [], f = [], seen = new Map(), rough = o.rough || 0;
     for (let i = 0; i < q.count; i++) {
       const key = [q.getX(i), q.getY(i), q.getZ(i)].map(a => a.toFixed(3)).join();
       if (!seen.has(key)) {
@@ -155,13 +186,14 @@ export class Kit {
     return this.add(color, p, f, o);
   }
   ring(color, at, R, r, o = {}) {
-    const g = new TorusGeometry(R, r, o.m || 5, o.n || 12, o.arc ?? Math.PI * 2), q = g.attributes.position, p = [], f = [];
+    const fine = this.fine && !o.facets;
+    const g = new TorusGeometry(R, r, fine ? r < .03 ? 4 : 6 : o.m || 5, fine ? o.sides || clamp(Math.round(9 + R * 40), 10, 20) : o.n || 12, o.arc ?? Math.PI * 2), q = g.attributes.position, p = [], f = [];
     for (let i = 0; i < q.count; i++) p.push([q.getX(i), q.getY(i), q.getZ(i)]);
     for (let i = 0; i < g.index.count; i += 3) f.push([g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2)]);
     return this.add(color, p, f, { rot: [90, 0, 0], ...o, at });
   }
   gem(color, at, r, h, o = {}) {
-    return this.loft(color, [[-h * .42, r * .12], [-h * .08, r], [h * .12, r * .9], [h * .58, r * .06]], { n: 6, mat: GLOW, ...o, at });
+    return this.loft(color, [[-h * .42, r * .12], [-h * .08, r], [h * .12, r * .9], [h * .58, r * .06]], { n: 6, mat: GLOW, facets: true, ...o, at });
   }
 
   // Colour, a vertical gradient, light from above and contact shade from the
@@ -182,23 +214,37 @@ export class Kit {
       if (part.mat !== GLOW) for (let i = 0; i < count; i++) balls.push({ part, r: wide * .95, at: m.clone().addScaledVector(axis, count === 1 ? 0 : (i / (count - 1) * 2 - 1) * (long - wide * .8)) });
     }
     const total = parts.reduce((s, p) => s + p.tris.length, 0);
-    const position = new Float32Array(total * 9), normal = new Float32Array(total * 9), color = new Float32Array(total * 12), bone = new Uint8Array(total * 3), gear = new Uint8Array(total);
+    const corner = new Uint32Array(total * 3), position = new Float32Array(total * 9), normal = new Float32Array(total * 9), color = new Float32Array(total * 12), bone = new Uint8Array(total * 3), gear = new Uint8Array(total);
     const n = new Vector3(), e = new Vector3(), base = new Color(), tip = new Color(), shade = new Color(), cool = new Color(0x26345e), warm = new Color(0xfff0c8);
-    let at = 0;
+    let at = 0, points = 0;
     for (const part of parts) {
       let low = Infinity, high = -Infinity;
       for (const a of part.p) low = Math.min(low, a.y), high = Math.max(high, a.y);
       base.set(part.color); tip.set(part.tip ?? part.color);
       const near = balls.filter(b => b.part !== part && b.at.distanceTo(part.middle) < b.r * 4 + (high - low) + .3);
-      for (const t of part.tris) {
+      const round = part.smooth && smoothed(part), tones = round && part.p.map(() => 1 + (this.random() - .5) * 2 * part.jitter), done = new Map();
+      for (const [face, t] of part.tris.entries()) {
         n.subVectors(part.p[t[2]], part.p[t[1]]).cross(e.subVectors(part.p[t[0]], part.p[t[1]])).normalize();
-        const tone = 1 + (this.random() - .5) * 2 * part.jitter;
-        for (const i of t) {
+        const tone = round ? 1 : 1 + (this.random() - .5) * 2 * part.jitter;
+        for (const [side, i] of t.entries()) {
+          if (round) {
+            // Corners with the same place and normal are one point of the mesh.
+            n.copy(round.normals[face * 3 + side]);
+            const key = [round.same[i], ...n.toArray().map(v => Math.round(v * 50))].join(), twin = done.get(key);
+            if (twin !== undefined) {
+              for (const [list, size] of [[position, 3], [normal, 3], [color, 4]]) list.copyWithin(at * size, twin * size, twin * size + size);
+              bone[at] = part.bone, corner[at++] = corner[twin];
+              continue;
+            }
+            done.set(key, at);
+          }
+          corner[at] = points++;
           const a = part.p[i], up = high - low > 1e-5 ? (a.y - low) / (high - low) : 1;
           const j = at * 3, c = at * 4;
           position[j] = a.x; position[j + 1] = a.y; position[j + 2] = a.z;
           normal[j] = n.x; normal[j + 1] = n.y; normal[j + 2] = n.z;
           shade.copy(base).lerp(tip, part.tip != null ? up : 0);
+          if (part.paint?.[i]) shade.lerp(tipShade.set(part.paint[i][0]), part.paint[i][1]);
           if (part.mat !== GLOW) {
             let hidden = 0;
             for (const b of near) {
@@ -208,7 +254,7 @@ export class Kit {
             }
             if (ground) hidden += Math.max(0, .5 - n.y * .5) * Math.max(0, 1 - a.y / .35) * .4;
             hidden = Math.min(.62, hidden * .5);
-            const light = tone * (.9 + .16 * up + .08 * n.y);
+            const light = (round ? tones[round.same[i]] : tone) * (.9 + .16 * up + .08 * n.y);
             shade.multiplyScalar(light);
             if (n.y > 0) shade.lerp(warm, n.y * .07);
             shade.lerp(tipShade.copy(shade).multiply(cool), hidden * .55).multiplyScalar(1 - hidden * .55);
@@ -220,7 +266,7 @@ export class Kit {
         gear[at / 3 - 1] = part.gear;
       }
     }
-    return { position, normal, color, bone, gear, count: at };
+    return { position, normal, color, bone, gear, corner, count: at };
   }
   // Everything built so far as one still shape.
   still(ground = true) { return this.geometry(this.bake(null, ground)); }
@@ -295,7 +341,7 @@ export class Kit {
       return bone;
     });
     this.bones.forEach((j, i) => j.parent && made[this.bones.findIndex(k => k.name === j.parent)].add(made[i]));
-    const dress = this.gears.length ? this.wardrobe(g, b.gear) : null, shape = dress ? dress({}) : g;
+    const dress = this.gears.length ? this.wardrobe(g, b.gear, this.fine && b.corner) : null, shape = dress ? dress({}) : g;
     const mesh = new SkinnedMesh(shape, unitMaterial()), root = new Group(), rig = new Group();
     mesh.name = name; rig.name = name + "_rig"; root.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -303,7 +349,7 @@ export class Kit {
     root.updateMatrixWorld(true);
     mesh.bind(new Skeleton(made));
     const body = new Rig(this.bones, made, rest, scale, shape, dress ? shape.attributes.skinIndex.array.filter((_, i) => i % 4 === 0) : b.bone);
-    return { root, clips: motion(body), stride: body.stride, skinned: true, dress, triangles: shape.attributes.position.count / 3 };
+    return { root, clips: motion(body), stride: body.stride, skinned: true, dress, triangles: (shape.index || shape.attributes.position).count / 3 };
   }
   // Which gear is worn at a look; 0 is the body itself.
   wears(levels) {
@@ -312,17 +358,27 @@ export class Kit {
     return [true, ...this.gears.map(all => all.every(fits))];
   }
   // One shape for each look asked for; the least used go when there are many.
-  wardrobe(whole, gear) {
+  // `corner` numbers the points that triangles share, which a phone then works out only once.
+  wardrobe(whole, gear, corner) {
     const made = new Map();
     return levels => {
       const worn = this.wears(levels), key = worn.map(Number).join("");
       let g = made.get(key);
       if (!g) {
-        const keep = [];
+        let keep = [];
         gear.forEach((id, i) => worn[id] && keep.push(i));
         g = new BufferGeometry();
+        if (corner) {
+          const points = new Map(), index = [];
+          for (const i of keep) for (let c = i * 3; c < i * 3 + 3; c++) {
+            if (!points.has(corner[c])) points.set(corner[c], [points.size, c]);
+            index.push(points.get(corner[c])[0]);
+          }
+          keep = Array.from(points.values(), p => p[1]);
+          g.setIndex(new BufferAttribute(new Uint16Array(index), 1));
+        }
         for (const [name, a] of Object.entries(whole.attributes)) {
-          const n = a.itemSize * 3, out = new a.array.constructor(keep.length * n);
+          const n = a.itemSize * (corner ? 1 : 3), out = new a.array.constructor(keep.length * n);
           keep.forEach((from, to) => out.set(a.array.subarray(from * n, from * n + n), to * n));
           g.setAttribute(name, new BufferAttribute(out, a.itemSize));
         }
@@ -334,7 +390,21 @@ export class Kit {
     };
   }
 }
-const tipShade = new Color(), WARDROBE = 24;
+const tipShade = new Color(), WARDROBE = 24, CREASE = Math.cos(50 * RAD);
+// The normal at each corner of a part's triangles: the big faces around it count most, so
+// a worn edge rounds off while the flat of a plank stays flat.
+function smoothed(part) {
+  const places = new Map(), same = part.p.map((a, i) => { const key = a.toArray().map(v => Math.round(v * 1e4)).join(); return places.has(key) ? places.get(key) : (places.set(key, i), i); });
+  const around = new Map(), e = new Vector3();
+  const faces = part.tris.map(t => new Vector3().subVectors(part.p[t[2]], part.p[t[1]]).cross(e.subVectors(part.p[t[0]], part.p[t[1]])));
+  const units = faces.map(n => n.clone().normalize());
+  part.tris.forEach((t, f) => { for (const i of t) { const at = same[i]; around.has(at) ? around.get(at).push(f) : around.set(at, [f]); } });
+  return { same, normals: part.tris.flatMap((t, f) => t.map(i => {
+    const n = new Vector3();
+    for (const other of around.get(same[i])) if (units[f].dot(units[other]) > CREASE) n.add(faces[other]);
+    return n.lengthSq() ? n.normalize() : units[f];
+  })) };
+}
 
 // Turns pose functions into clips. A pose is {bone: [rx, ry, rz, px, py, pz, s]}
 // in degrees and model units, added to the rest pose.

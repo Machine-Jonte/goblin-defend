@@ -7,8 +7,9 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const flip = (p, s) => [p[0] * s, p[1], p[2]];
 export { mix, flip };
 
-export function body(b) {
+export function body(b, fine = false) {
   const k = new Kit();
+  k.fine = fine;
   k.joint("root", null, [0, 0, 0]).joint("hips", "root", b.hips).joint("chest", "hips", b.chest).joint("head", "chest", b.head);
   k.both((s, side) => {
     k.joint("arm" + side, "chest", flip(b.arm, s)).joint("fore" + side, "arm" + side, flip(b.fore, s));
