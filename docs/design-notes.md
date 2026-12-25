@@ -78,14 +78,17 @@ the camera looks down and an upright castle would be nothing but roofs; it must
 not reach over the last row of the board. `keep()` in camp-props.js is the same
 castle seen from afar on the menu's ridge: change them together.
 
-## Meadow and light
+## Forest and light
 
-The island tells the match from end to end: burnt ground with a goblin camp by
-the skull's gate, a meadow down the sides, the fort's yard by the exit (log path, stake fences, toadstools). The
+The board is a clearing in one goblin forest: pines close in behind the skull's
+gate, oaks stand round the fort, both line the sides, over ferns, bushes and mossy
+stone. One muted green, darker the deeper in, so the pale board stays the brightest
+thing on screen; the ground beside the kerb is kept quiet. Only what belongs to a
+gate stands there once: stake walls and fire bowls north, log path, fences and
+lanterns south. Do not add lone props or bright flowers: they read as clutter. The
 shapes are in src/models/scenery.js, the layout in src/render/surroundings.js
 (seeded, so every player sees the same). What grows comes in numbers, one
-InstancedMesh per kind; everything that stands there once (tents, fountain,
-jetty...) is merged into one mesh, and so is the kerb. Phones get fewer low
+InstancedMesh per kind; everything that stands there once is merged into one mesh, and so is the kerb. Phones get fewer low
 plants. The camera looks almost straight down, so a prop is judged by its top. Nothing
 is placed on the board or the lane. One warm directional sun casts the
 only shadows (PCF soft). It stands on the camera's side of the board, up to
@@ -104,10 +107,9 @@ worker: rebuild it after any change to world.js, thread-worker.js or what
 they import.
 
 What moves out there moves on the GPU. A material asks for it with
-`userData.sway` ("plant" or "life") and src/render/wind.js adds it to the
+`userData.sway` ("plant") and src/render/wind.js adds it to the
 vertex shader, here and again in the drawing worker, where hooks get lost.
-Flags, the boat and the gulls are one mesh; sparks, smoke, petals and drops
-are one mesh of quads. The high tier's scenery cache draws swaying things
+Sparks, smoke and fireflies are one mesh of quads. The high tier's scenery cache draws swaying things
 every frame but keeps their shadows in the stationary picture. With reduced
 motion on, all of it stands still.
 
