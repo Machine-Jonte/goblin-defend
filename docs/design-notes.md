@@ -9,17 +9,11 @@ Control: Frost Keep, Curse. Support: War Drum, Power Totem.
 Economy: Gold Mine. These are browsing categories, not changes to tower
 models, effects, upgrade levels or combat.
 
-Sending prices are fixed on every send, never exponential. All fifteen
-units are available when the shared 60-second building period ends:
-Ghoul 10/+1; Runner 100/+10; Slime Swarm 200/+20; Orc 350/+35;
-Skeleton 600/+60; Imp 1000/+100; Wraith 1600/+160;
-Forest Troll 2500/+250; Stone Golem 4000/+400;
-Necromancer 6000/+600; Death Knight 8000/+600; Ghoul Lord 10000/+700;
-Infernal Colossus 15000/+900; Frost Revenant 22000/+1100;
-Abyss Sovereign 32000/+1280.
-The exceptionally strong Death Knight and all later tiers give less than
-10% income. Each send goes to every living rival, never the sender.
-Income still pays every 10 seconds; there is no new turn-based income.
+Unit prices are fixed on every send, never exponential, and come out of
+send gold (see Rounds and gold): Ghoul 10; Runner 100; Slime Swarm 200;
+Orc 350; Skeleton 600; Imp 1000; Wraith 1600; Forest Troll 2500; Stone
+Golem 4000; Necromancer 6000; Death Knight 8000; Ghoul Lord 10000;
+Infernal Colossus 15000; Frost Revenant 22000; Abyss Sovereign 32000.
 The three new tiers increase HP/armor/speed/lives to
 130000/130/1.5/12, 155000/170/1.7/15 and 240000/220/1.9/20.
 Each has its own rigged Blender model with Walk/Idle/Death
@@ -160,6 +154,37 @@ CSS variables, so a new panel is a few class names (`wood-frame`, `sign`,
 `slab`, `paper`, `cross`, `vine`, `potion`, `switch`) and no image files. Titles use
 Lilita One, bundled unmodified; body text stays in the system font.
 
+## Rounds and gold
+
+A match runs in rounds (`src/rules/config.js`). Round 1 is the 60-second
+building time; every later round lasts 30 seconds (`ROUND_SECONDS`). Each
+round pays every player the same two sums, both growing round by round:
+
+- Build gold pays for towers and barricades. What is left carries over, and
+  selling a tower pays back into it.
+- Send gold pays for units. What is left when the round ends is lost.
+
+There is no other gold: sending does not raise income, and a killed creature
+pays nothing.
+
+Units bought during a round wait in the sender's queue (`Field.outbox`), can
+be taken back until the round ends, and then walk out together to every living
+rival. "Same again" queues the last wave as far as the gold goes. A wave holds
+at most `WAVE_LIMIT` creatures and is through the gate within `WAVE_SPREAD`
+seconds, so waves do not run into each other at the gate.
+
+Only the waves follow the timer. Building, upgrading and selling are open at
+all times, also while creatures walk; a build that would cut a creature off
+from its checkpoints or the exit is refused.
+
+The host's fields end their own rounds from the match clock, and the match
+hands the waves over once all fields have reached the same moment. Queue,
+round and both purses travel in the snapshots, so a guest sees them at once
+and a new host carries on with them.
+
+First allowances were set with bots playing each other: matches last about 10
+to 15 minutes, and Hard beats Easy.
+
 ## Compact game bar
 
 Menu, the four portraits and the setup/live timer share one fixed row.
@@ -171,7 +196,7 @@ controls. The desktop header is 77px high; the board fills the remaining
 space between the sidebars, and hiding Stats releases its reserved space.
 The island terrain shares vertices at its radial join and uses continuous
 heights and normals, avoiding a hard lighting line across the clearing.
-Portrait nodes are retained through income/snapshot updates. Exit still
+Portrait nodes are retained through snapshot updates. Exit still
 requires confirmation; Cancel stays in the current game.
 
 ## Towers and combinations
@@ -210,7 +235,7 @@ and base strength are unchanged. The original four towers retain their
 original first/second upgrade prices, with stronger upgraded stats;
 two additional high-investment tiers extend them into late-game defense.
 The twelve newer buildings gain role-specific upgrade paths. No new
-tower type, model, sending cost, creature HP, armor, income interval,
+tower type, model, sending cost, creature HP, armor,
 setup time or timed availability change is introduced.
 
 Crossbow and Sniper specialize in powerful single targets. Siege,
@@ -222,11 +247,7 @@ permanent stun (maximum 0.65s per 2.5s attack). Watchtower remains the cheap
 starter and a weaker late-game specialist than Sniper.
 
 The strongest nearby War Drum/Power Totem wins, never stacking copies;
-their final bonuses are 50% speed and 60% damage. Mine upgrade income is
-applied as a delta, not added repeatedly. Mine tiers cost 120, then
-240/600/1500/3600, yielding 8/24/64/164/404 total income respectively.
-Each incremental mine investment returns about 6.67% ongoing income,
-less than most sends' 10%, trading pressure for safe economy. No resale.
+their final bonuses are 50% speed and 60% damage.
 
 Research actually read: AutoAttackGames' official Legion TD 2 gameplay
 guide on Steam (updated 2021), and Tower Wars' official Steam store page.

@@ -1,6 +1,6 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
-import { START, GOAL, START_INCOME, UNIT_KEYS, UNITS, TOWER_KEYS, TOWERS, INCOME_PERIOD, sellValue } from "../rules/config.js";
+import { START, GOAL, UNIT_KEYS, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue } from "../rules/config.js";
 import { playerPortrait } from "../render/portraits.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
@@ -32,8 +32,6 @@ const HUD_CSS = `
 .seat .hp i { position:absolute; left:0; top:0; bottom:0; background: linear-gradient(#b9d674, #6f9a35); transition: width .3s; }
 .seat .hp b { position:absolute; inset:0; font-size:10px; line-height:11px; text-align:center; font-weight:900; text-shadow:0 1px 0 #000; }
 .seat .nm { width:100%; font-size:10px; line-height:12px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
-.seat .inc { display:flex; align-items:center; justify-content:center; gap:2px; max-width:100%; margin-top:1px; padding:0 5px 0 3px; border-radius:8px; background:#291823d9; font-size:11px; line-height:14px; color:var(--gold); white-space:nowrap; font-variant-numeric:tabular-nums; }
-.seat .inc .coin { width:10px; height:10px; border-width:1px; }
 .seat.out { filter: grayscale(1) brightness(.7); }
 .seat.watch .pf { box-shadow: 0 0 0 2px var(--ink), 0 0 0 5px var(--gold), 0 0 12px 5px #ffd04d99; }
 .seat .tag { position:relative; z-index:1; order:-1; width:100%; height:12px; font-size:7px; line-height:10px; text-align:center; padding:0; border-radius:4px; background:#b9333d; border:1px solid var(--ink); white-space:nowrap; }
@@ -85,31 +83,42 @@ const HUD_CSS = `
 #tray .frame { position:relative; border-width:14px 11px 10px; border-image-width:18px 15px 15px; border-image-outset:0; padding:5px 5px 0; }
 #tray .frame > .vine { z-index:1; } #tray .vine.top { top:-26px; right:-9px; width:88px; height:65px; transform:scaleX(-1); }
 .row1 { display:flex; align-items:center; gap:8px; padding: 0 2px 6px; }
-.goldb { display:flex; align-items:center; gap:4px; padding: 2px 10px 2px 3px; border-radius:14px; background:var(--plum2); border:2px solid #8b5d52; box-shadow:0 0 0 2px var(--ink); font-size:18px; min-width:82px; }
 .coin { width:20px; height:20px; border-radius:50%; flex:none; background: radial-gradient(circle at 35% 30%, #fff6b0, #ffd04d 40%, #c98a12 75%); border:2px solid #7a4a00; box-shadow: 0 1px 0 #0008; }
 .coin.s { width:13px; height:13px; border-width:1.5px; }
-.pips { flex:1; display:flex; flex-direction:column; gap:2px; min-width:0; }
-.pips .row { display:flex; gap:2px; }
-.pips .p { flex:1; height:12px; border-radius:50%; max-width:14px; background:#0005; border:1.5px solid var(--ink); }
-.pips .p.on { background: radial-gradient(circle at 35% 30%, #fff6b0, #ffd04d 45%, #c98a12 80%); border-color:#7a4a00; }
-.pips .lbl { font-size:10px; opacity:.95; white-space:normal; }
-.pips .lbl b { color:#c6e07f; }
+.round { flex:1; min-width:0; font-size:12px; line-height:15px; }
+.round .lbl b { color:#c6e07f; font-variant-numeric:tabular-nums; }
+.round .lbl span { display:block; }
+.round .bar { height:9px; margin-top:2px; border-radius:6px; background:#0006; border:1.5px solid var(--ink); overflow:hidden; }
+.round .bar i { display:block; height:100%; background:linear-gradient(#b9d674, #6f9a35); }
+.round.soon .bar i { background:linear-gradient(#ffc46b, #d9622b); }
 @media (max-width:360px) {
   .row1 { gap:5px; }
   .tab { padding:0 0 1px; }
 }
-.goldb { flex-shrink:0; }
-@media (max-width:400px) {
-  .row1:has(.g[data-large]) { flex-wrap:wrap; }
-  .row1:has(.g[data-large]) .pips { flex-basis:100%; order:1; }
-  .row1:has(.g[data-large]) .tabs { margin-left:auto; }
-}
 .tabs { display:flex; flex-shrink:0; gap:4px; }
 .tab { font-size:14px; min-height:36px; padding:0 4px 1px; border-width:5px 9px; border-image-width:10px 18px; border-image-source:var(--dark); color:#cdb092; }
 .tab.on { border-image-source:var(--green); color:var(--cream); }
+.tab[data-tab] { position:relative; min-width:86px; min-height:46px; text-align:center; line-height:15px; }
+.tab .purse { display:flex; align-items:center; justify-content:center; gap:3px; font-size:15px; color:#fff; font-variant-numeric:tabular-nums; }
+.tab .count { position:absolute; right:-9px; top:-13px; min-width:20px; padding:0 4px; font-size:12px; line-height:18px; border-radius:11px; color:#fff; background:#b3372c; border:2px solid var(--ink); }
+.tab .count[hidden] { display:none; }
+.tab.paid .purse { animation:paid .9s ease-out; }
+@keyframes paid { 25% { transform:scale(1.3); color:var(--gold); } }
+@media (prefers-reduced-motion:reduce) { .tab.paid .purse { animation:none; } }
+.wave { display:flex; align-items:center; gap:6px; padding:0 2px 2px; height:42px; }
+.wave[hidden] { display:none; }
+.wave .units { flex:1; min-width:0; display:flex; gap:5px; overflow-x:auto; scrollbar-width:none; touch-action:pan-x; }
+.wave .units::-webkit-scrollbar { display:none; }
+.wave .units p { margin:0; font-size:12px; line-height:13px; white-space:normal; color:var(--cream); }
+.wave .unit { flex:none; display:flex; align-items:center; gap:2px; height:36px; padding:0 7px 0 2px; font:inherit; font-size:14px; color:#fff; cursor:pointer; border-radius:9px; background:var(--plum2); border:2px solid #8b5d52; box-shadow:0 0 0 1.5px var(--ink); }
+.wave .unit img { width:30px; height:30px; object-fit:contain; }
+.wave .unit i { font-style:normal; font-size:15px; line-height:1; color:#ff9a86; margin-left:3px; }
+.wave .again { flex:none; font-size:13px; min-height:36px; padding:0 4px 1px; border-width:5px 9px; border-image-width:10px 18px; }
+.wave .again[hidden] { display:none; }
+.wave .again:disabled { opacity:.5; cursor:default; }
 .cards { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding: 6px 2px 10px; }
 .cards::-webkit-scrollbar { display:none; }
-.tower-groups { display:flex; gap:2px; padding:0 2px 2px; overflow-x:auto; scrollbar-width:none; touch-action:pan-x; }
+.tower-groups { display:flex; align-items:center; gap:2px; height:42px; padding:0 2px 2px; overflow-x:auto; scrollbar-width:none; touch-action:pan-x; }
 .tower-groups::-webkit-scrollbar { display:none; }
 .tower-groups[hidden] { display:none; }
 .tower-groups button { flex:1 0 auto; font-size:13px; border-left-width:5px; border-right-width:5px; padding:0; white-space:nowrap; }
@@ -127,10 +136,8 @@ const HUD_CSS = `
 .card .nm { position:absolute; left:0; right:0; bottom:16px; font-size:10px; text-align:center; white-space:normal; line-height:12px; min-height:24px; padding:0 2px; }
 .card.send .nm { overflow-wrap:normal; height:26px; display:flex; align-items:center; justify-content:center; }
 .card.send .cost { font-size:12px; white-space:nowrap; }
-.card.send .inc { min-width:34px; text-align:center; font-variant-numeric:tabular-nums; }
 .card img { bottom:40px; height:calc(100% - 40px); }
 .card .cost { position:absolute; left:50%; bottom:-7px; transform:translateX(-50%); display:flex; align-items:center; gap:3px; padding: 1px 8px 1px 3px; border-radius:11px; background:var(--plum2); border:2px solid #8b5d52; box-shadow:0 0 0 1.5px var(--ink); color:#fff; font-size:13px; }
-.card .inc { position:absolute; z-index:2; right:-4px; top:-6px; font-size:10px; padding:1px 5px; border-radius:8px; color:#fff; background:#5f8434; border:2px solid var(--ink); }
 .card .n { position:absolute; z-index:2; left:-4px; top:-6px; font-size:10px; padding:1px 5px; border-radius:8px; color:#fff; background:var(--plum); border:2px solid var(--ink); }
 .card.on { transform:translateY(-5px); filter:brightness(1.08) drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 5px var(--gold)); }
 .card.poor .cost { color:#ff7b6b; }
@@ -162,7 +169,6 @@ const HUD_CSS = `
 #watching { position:absolute; left:50%; transform:translateX(-50%); display:none; width:max-content; max-width:calc(100% - 16px); overflow-wrap:anywhere; text-align:center; font-size:12px; padding:4px 12px; border-radius:7px; color:var(--cream); background:#38222fe6; border:2px solid var(--ink); cursor:pointer; }
 #watching.on { display:block; }
 
-.card.setup-locked { filter:saturate(.55); }
 /* Reserve a side strip only while the live maps are open. */
 .player-map:focus-visible { outline:3px solid var(--gold); outline-offset:2px; }
 #player-maps { position:absolute; right:8px; width:90px; display:grid; gap:6px; grid-template-columns:minmax(0,1fr); align-content:start; padding:4px; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; background:linear-gradient(var(--plum),var(--plum2)); border:3px solid #6b4543; border-radius:7px; box-shadow:0 0 0 2px var(--ink); pointer-events:auto; }
@@ -189,11 +195,12 @@ const HUD_CSS = `
   #tray { left:8px; right:auto; top:var(--arena-top,79px); bottom:8px; width:216px; padding:0; }
   #tray .frame { height:100%; display:flex; flex-direction:column; border-width:16px 13px; border-image-width:20px 18px; padding:8px 5px; }
   #tray .row1 { flex-wrap:wrap; gap:8px; flex:none; }
-  #tray .goldb { font-size:16px; }
-  #tray .pips { flex-basis:80px; }
+  #tray .round { flex-basis:100%; }
+  #tray .wave { height:auto; padding-bottom:8px; flex-direction:column; align-items:stretch; flex:none; }
+  #tray .wave .units { flex-wrap:wrap; overflow:visible; }
   #tray .tabs { width:100%; }
   #tray .tab[data-tab] { flex:1; text-align:center; min-height:36px; }
-  #tray .tower-groups { flex-wrap:wrap; overflow:visible; flex:none; padding:2px 0 8px; }
+  #tray .tower-groups { height:auto; flex-wrap:wrap; overflow:visible; flex:none; padding:2px 0 8px; }
   #tray .tower-groups button { flex:1 0 30%; min-width:0; }
   #tray .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 10px; align-content:start; overflow:auto; padding:10px 5px 14px; touch-action:pan-y; scrollbar-width:thin; overscroll-behavior:contain; }
   #tray .card, #tray .card:not(.send), #tray .card.send { width:100%; max-width:none; min-width:0; height:104px; }
@@ -224,9 +231,8 @@ export const Hud = class {
       <div id="popup" class="hx paper"></div><div id="card-tip" class="paper" role="tooltip"></div>
       <div id="tray"><div class="frame wood-frame hx"><i class="vine top"></i>
         <div class="row1">
-          <div class="goldb txt"><span class="coin"></span><span class="g">0</span></div>
-          <div class="pips"><div class="row"></div><div class="lbl txt"></div></div>
-          <div class="tabs"><div class="tab slab on" data-tab="build">Build</div><div class="tab slab" data-tab="send">Send</div></div>
+          <div class="round txt"><div class="lbl"><span></span><b></b></div><div class="bar"><i></i></div></div>
+          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold: what you do not spend is lost when the round ends">Send<span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
         </div>
         <div class="tower-groups" aria-label="Tower category">
           <button type="button" class="tab slab on" data-group="Damage" aria-pressed="true">Damage</button>
@@ -235,6 +241,7 @@ export const Hud = class {
           <button type="button" class="tab slab" data-group="Support" aria-pressed="false">Support</button>
           <button type="button" class="tab slab" data-group="Walls" aria-pressed="false">Walls</button>
         </div>
+        <div class="wave txt" hidden><div class="units"></div><button type="button" class="again slab">Same again</button></div>
         <div class="cards"></div>
       </div><div class="hint txt"></div></div>`, document.body.appendChild(i), this.q = a => i.querySelector(a), this.tab = "build", this.sel = null;
     this.towerGroup = "Damage";
@@ -250,8 +257,7 @@ export const Hud = class {
       this.h.tab && this.h.tab(this.tab);
       this.makeCards();
     };
-    let s = this.q(".pips .row");
-    for (let a = 0; a < 10; a++) s.appendChild(el("div", "p"));
+    this.q(".wave .again").onclick = () => this.h.repeatWave();
     this.q("#watching").onclick = () => this.h.watch(null), this.makeCards(), this.seatEls = new Map();
     this.q("#maps-toggle").onclick = () => {
       this.q("#game-menu").open = false;
@@ -411,19 +417,6 @@ export const Hud = class {
     if (!open) this.q("#game-menu summary").focus();
     this.h.layout && this.h.layout();
   }
-  income(match) {
-    for (const [id, element] of this.seatEls) {
-      const seat = match.seatOf(id);
-      if (!seat) continue;
-      const income = (id === match.mySeat && match.field ? match.field.income : seat.income) ?? START_INCOME,
-        line = element.querySelector(".inc");
-      if (line.dataset.income === String(income)) continue;
-      line.dataset.income = income;
-      line.querySelector("b").textContent = "+" + shortNumber(income);
-      line.title = `Income +${income}`;
-      line.setAttribute("aria-label", line.title);
-    }
-  }
   bounds() {
     const maps = this.q("#player-maps");
     const header = this.q("#top").getBoundingClientRect(),
@@ -462,6 +455,7 @@ export const Hud = class {
   makeCards() {
     let e = this.q(".cards");
     this.q(".tower-groups").hidden = this.tab !== "build";
+    this.q(".wave").hidden = this.tab !== "send";
     e.innerHTML = "", this.cards = new Map();
     e.scrollLeft = 0;
     let t = this.tab === "build" ? TOWER_KEYS.filter(key => TOWERS[key].category === this.towerGroup) : UNIT_KEYS;
@@ -476,9 +470,9 @@ export const Hud = class {
         i.innerHTML = `${n === "rockRemover" ? '<div class="uses">5 of 5 left</div><div class="remover-icon" aria-hidden="true">&#9935;</div>' : `<img src="${this.thumbs.towers[n]}">`}<div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.lv[0].cost}</div>`;
       } else {
         let s = UNITS[n];
-        const label = `${s.name}: ${s.cost} gold, +${s.inc} income. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.description ? " " + s.description : ""}${s.inc < s.cost / 10 ? " Exceptional power; reduced income return." : ""}`;
+        const label = `${s.name}: ${s.cost} send gold. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.description ? " " + s.description : ""}`;
         i.setAttribute("aria-label", label);
-        i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div><div class="inc">+${s.inc}</div>${s.n > 1 ? `<div class="n">\xD7${s.n}</div>` : ""}`;
+        i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div>${s.n > 1 ? `<div class="n">\xD7${s.n}</div>` : ""}`;
       }
       this.bindTip(i, n);
       i.onclick = s => {
@@ -542,13 +536,15 @@ export const Hud = class {
   }) {
     let i = this.q("#clock .t");
     if (i.textContent = n === "count" ? clock(Math.ceil(Math.max(0, -e))) : clock(e), t) {
-      this.q(".goldb .g").textContent = Math.floor(t.gold);
-      this.q(".goldb .g").toggleAttribute("data-large", String(Math.floor(t.gold)).length > 4);
-      let s = n === "play" ? e % INCOME_PERIOD / INCOME_PERIOD : 0,
-        a = Math.floor(s * 10 + 1e-6),
-        o = this.q(".pips .row").children;
-      for (let d = 0; d < 10; d++) o[d].classList.toggle("on", d < a);
-      this.q(".pips .lbl").innerHTML = n === "count" ? `Income <b>+${t.income}</b>` : `Income <b>+${t.income}</b> in ${Math.ceil(INCOME_PERIOD - e % INCOME_PERIOD)}s`;
+      this.purses(t);
+      this.wave(t);
+      const length = n === "count" ? SETUP_SECONDS : ROUND_SECONDS,
+        left = n === "count" ? Math.max(0, -e) : Math.max(0, (t.round - 1) * ROUND_SECONDS - e),
+        round = this.q(".round");
+      round.querySelector(".lbl span").textContent = n === "count" ? "Building time" : `Round ${t.round}`;
+      round.querySelector(".lbl b").textContent = `Wave in ${Math.ceil(left)}s`;
+      round.querySelector(".bar i").style.width = Math.min(100, 100 - left / length * 100) + "%";
+      round.classList.toggle("soon", left <= 5);
       for (let [d, f] of this.cards) if (this.tab === "build") {
         f.classList.toggle("poor", t.gold < buildSpec(d).lv[0].cost);
         if (d === "rockRemover") {
@@ -561,13 +557,38 @@ export const Hud = class {
         }
       } else {
         let g = UNITS[d];
-        f.classList.toggle("poor", t.gold < g.cost);
-        f.classList.toggle("setup-locked", n === "count");
-        f.setAttribute("aria-disabled", String(n !== "play" || t.gold < g.cost || t.dead));
+        f.classList.toggle("poor", t.sendGold < g.cost);
+        f.setAttribute("aria-disabled", String(!!t.whyNotSend(d)));
       }
-      this.q("#clock .w").textContent = n === "count" ? "Setup" : "Live";
-      this.q("#clock").title = n === "count" ? "Building setup: sends locked until the countdown ends" : "Game time";
+      this.q("#clock .w").textContent = n === "count" ? "Setup" : `Round ${t.round}`;
+      this.q("#clock").title = n === "count" ? "Building time: the first waves set out when it ends" : "Game time";
     }
+  }
+  // Each tab carries the gold it spends.
+  purses(field) {
+    for (const [tab, gold] of [["build", field.gold], ["send", field.sendGold]]) {
+      const element = this.q(`[data-tab="${tab}"]`);
+      element.querySelector(".g").textContent = gold < 1e5 ? Math.floor(gold) : shortNumber(gold);
+      if (this.paidRound && field.round > this.paidRound) element.classList.add("paid"), setTimeout(() => element.classList.remove("paid"), 1000);
+    }
+    this.paidRound = field.round;
+    const count = this.q('[data-tab="send"] .count'), waiting = field.outboxCount;
+    count.hidden = !waiting;
+    count.textContent = waiting;
+  }
+  // What is queued for the end of the round; a tap takes one back.
+  wave(field) {
+    if (this.tab !== "send") return;
+    const again = this.q(".wave .again");
+    again.hidden = !field.lastWave.length;
+    again.disabled = field.dead || !field.lastWave.some(([key]) => !field.whyNotSend(key));
+    const key = JSON.stringify(field.outbox);
+    if (key === this.waveKey) return;
+    this.waveKey = key;
+    const units = this.q(".wave .units");
+    if (!field.outbox.length) return void (units.innerHTML = "<p>Pick units: they set out together when the round ends. Send gold you do not use is lost.</p>");
+    units.innerHTML = field.outbox.map(([unit, count]) => `<button type="button" class="unit" data-queued="${unit}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * UNITS[unit].n} in the next wave. Take one back."><img src="${this.thumbs.units[unit]}" alt="">\xD7${count * UNITS[unit].n}<i aria-hidden="true">\u2212</i></button>`).join("");
+    for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued);
   }
   seats(e, t) {
     let n = e.mySeat,
@@ -591,7 +612,7 @@ export const Hud = class {
       let d = this.seatEls.get(l.seat);
       if (!d) {
         d = el("div", "seat hx");
-        d.innerHTML = '<div class="pf player-portrait" role="img" aria-label="Player portrait"></div><div class="hp"><i></i><b></b></div><div class="nm txt"></div><div class="inc txt" role="img"><span class="coin"></span><b></b></div>';
+        d.innerHTML = '<div class="pf player-portrait" role="img" aria-label="Player portrait"></div><div class="hp"><i></i><b></b></div><div class="nm txt"></div>';
         d.onclick = () => this.h.watch(l.seat);
         this.seatEls.set(l.seat, d);
       }
@@ -668,7 +689,7 @@ export const Hud = class {
       a = s.lv[t.lvl],
       o = s.lv[t.lvl + 1],
       c = sellValue(t);
-    i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell slab red">${t.type === "mine" ? `Remove mine (-${a.income} income)` : `Sell +${c}`}</button>`;
+    i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell slab red">${t.type === "mine" ? "Remove mine" : `Sell +${c}`}</button>`;
     let l = i.querySelector(".up");
     l && (l.onclick = f => {
       f.stopPropagation(), this.h.upgrade(t);
@@ -713,7 +734,7 @@ function buildTip(key) {
 }
 function unitTip(key) {
   const unit = UNITS[key];
-  const facts = [["Cost", unit.cost], ["Income", `+${unit.inc}`], ["Health", unit.hp], ["Speed", unit.speed], ["Armour", unit.armor], ["Lives per escape", unit.lives]];
+  const facts = [["Cost", unit.cost], ["Health", unit.hp], ["Speed", unit.speed], ["Armour", unit.armor], ["Lives per escape", unit.lives]];
   if (unit.n > 1) facts.unshift(["Count", unit.n]);
   return `<div class="h txt">${unit.name}</div>${unit.description ? `<div class="st">${escapeHtml(unit.description)}</div>` : ""}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;
 }

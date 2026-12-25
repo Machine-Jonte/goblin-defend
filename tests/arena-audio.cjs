@@ -67,10 +67,10 @@ async function run() {
   function events() {
     for (const [seat, field] of host.authoritativeFields) {
       field.emit("fire",{c:4,r:7,type:"watch",aim:0});
-      field.emit("kill",{id:++id,x:5,y:7,unit:"ghoul",bounty:1});
+      field.emit("kill",{id:++id,x:5,y:7,unit:"ghoul"});
       field.emit("leak",{id:++id,x:5,y:15,unit:"ghoul",lives:1});
       field.emit("incoming",{from:seat % 3 + 1,kind:"ghoul"});
-      field.emit("income",10);
+      field.emit("round",{n:2});
     }
     host.broadcastFields(true);
     room.drain();
@@ -143,7 +143,7 @@ async function run() {
   const {sound, voices, clock} = mixer();
   sound.setArena(1);
   sound.playArena("incoming",{kind:"ghoul"},1);
-  sound.playArena("income",10,1);
+  sound.playArena("round",{n:2},1);
   sound.send();
   const active = [...sound.voices].filter(voice => voice.arena);
   assert.equal(active.length,2);

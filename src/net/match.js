@@ -2,14 +2,13 @@
 import { ArenaTrack } from "./snapshot.js";
 import { snapshotDelta, applyDelta } from "./delta.js";
 import { packArena, unpackArena, packText, unpackText } from "./compact.js";
-import { START_INCOME, UNITS, TOWERS } from "../rules/config.js";
+import { SETUP_SECONDS, UNITS, TOWERS } from "../rules/config.js";
 import { obstacleCoverageDefault, safeObstacleCoverage, matchObstacles, checkpointsDefault, safeCheckpointCount, matchCheckpoints, buildSpec, simulationCopy } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
 import { Bot, BOT_LEVELS, botLevel } from "../rules/bot.js";
 import { tokenHash } from "./reconnect.js";
 export const SEAT_COLORS = [3900150, 15680580, 2278750, 16102145];
 export const MAX_SEATS = 4;
-const SETUP_SECONDS = 60;
 const BOT_NAMES = ["Grub", "Mossy", "Snag", "Wart", "Bramble", "Gnash"];
 // Every second step of the 33 ms timer in index.jsx: 15 updates a second.
 const SNAP_INTERVAL = 0.045;
@@ -65,6 +64,7 @@ export const Match = class {
     this.authoritativeFields = new Map();
     this.botFields = new Map();
     this.pilots = new Map();
+    this.launches = [];
     this.autopilot = false;
     this.obstacles = [];
     this.obstacleCoverage = safeObstacleCoverage(coverage);
@@ -192,6 +192,7 @@ export const Match = class {
     this.ownEventSequence = 0;
     this.snaps.clear();
     this.authoritativeFields.clear();
+    this.launches = [];
     this.botFields.clear();
     this.pilots.clear();
     this.sentTv.clear();
@@ -339,7 +340,7 @@ export const Match = class {
     let seat = 1;
     while (used.has(seat)) seat++;
     const player = {seat, pid: bot ? null : pid, name, color: SEAT_COLORS[seat - 1], bot,
-      level: bot ? "normal" : null, out: null, place: null, income: START_INCOME, sentByType: {}};
+      level: bot ? "normal" : null, out: null, place: null, sentByType: {}};
     this.seats.push(player);
     this.seats.sort((a, b) => a.seat - b.seat);
     return player;
@@ -439,7 +440,7 @@ export const Match = class {
     this.publishCheckpoint();
   }
   makeField(seat, readOnly = false) {
-    const field = new Field(seat, {seed: this.obstacleSeed + seat, obstacles: this.obstacles, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval, readOnly, canSend: () => this.sendsOpen(),
+    const field = new Field(seat, {seed: this.obstacleSeed + seat, obstacles: this.obstacles, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval, readOnly, launch: readOnly ? null : units => this.launches.push([seat, units]),
       events: readOnly ? null : (event, payload) => {
         if (this.net.isHost && seat === this.mySeat) this.ui.on("event", [event, payload, seat, field.eventSequence, true, field.T]);
       }});
@@ -466,7 +467,6 @@ export const Match = class {
     this.clock.off = -SETUP_SECONDS - this.now();
     for (const seat of this.seats) {
       seat.out = seat.place = null;
-      seat.income = START_INCOME;
       seat.sentByType = {};
       this.authoritativeFields.set(seat.seat, this.makeField(seat.seat));
       if (seat.bot) this.adoptBot(seat);
@@ -486,7 +486,6 @@ export const Match = class {
     for (const player of this.net.players) if (!this.seats.some(seat => seat.pid === player.id)) this.addSeat(player.id, player.username || "Player " + player.id);
     this.publish();
   }
-  sendsOpen() { return this.closedReason === null && this.phase === "play" && this.hostT() >= 0; }
   validCell(c, r) { return Number.isInteger(c) && Number.isInteger(r) && c >= 0 && c < 11 && r >= 0 && r < 15; }
   actionError(seat, action, field = this.authoritativeFields.get(seat)) {
     if (this.closedReason !== null) return "game ended";
@@ -495,11 +494,12 @@ export const Match = class {
     if (!this.alive(seat)) return "you are out";
     if (!field || field.dead) return "you are out";
     if (action.op === "send") {
-      if (!this.sendsOpen()) return "build setup - sends unlock at 0:00";
       if (!known(UNITS, action.k)) return "unknown unit";
       if (!this.seats.some(other => other.seat !== seat && this.alive(other.seat) && !this.authoritativeFields.get(other.seat)?.dead)) return "no opponents left";
       return field.whyNotSend(action.k);
     }
+    if (action.op === "unsend") return field.outbox.some(([key]) => key === action.k) ? null : "not in the wave";
+    if (action.op === "repeat") return field.lastWave.length ? field.lastWave.every(([key]) => field.whyNotSend(key)) ? field.whyNotSend(field.lastWave[0][0]) : null : "no wave sent yet";
     if (action.op === "pilot") return typeof action.value === "boolean" || typeof action.value === "number" && Number.isFinite(action.value) && action.value >= 0 && action.value <= 1 ? null : "invalid autopilot";
     if (!["build", "upgrade", "sell"].includes(action.op)) return "unknown action";
     if (!this.validCell(action.c, action.r)) return "off the field";
@@ -521,25 +521,26 @@ export const Match = class {
     const error = this.actionError(seat, action);
     if (error) return error;
     const field = this.authoritativeFields.get(seat);
-    if (action.op === "send") {
-      if (!field.paySend(action.k)) return field.whyNotSend(action.k) || "not now";
-      const sender = this.seatOf(seat);
-      sender.sentByType ||= {};
-      sender.sentByType[action.k] = (sender.sentByType[action.k] || 0) + UNITS[action.k].n;
-      const T = Math.max(0, this.hostT());
-      for (const other of this.seats) if (other.seat !== seat && this.alive(other.seat)) {
-        this.authoritativeFields.get(other.seat)?.receive(action.k, seat, T);
-      }
-      // No U delivery: incoming is an authoritative field event in F.
-    } else if (action.op === "build") field.build(action.c, action.r, action.k);
+    if (action.op === "send") field.queueUnit(action.k);
+    else if (action.op === "unsend") field.unqueueUnit(action.k);
+    else if (action.op === "repeat") field.repeatWave();
+    else if (action.op === "build") field.build(action.c, action.r, action.k);
     else if (action.op === "upgrade") field.upgrade(action.c, action.r);
     else if (action.op === "sell") field.sell(action.c, action.r);
     else if (action.op === "pilot") {
       if (!action.value) this.pilots.delete(seat);
       else this.pilots.set(seat, new Bot(field, {level: "normal", seed: 3 + seat * 13}));
     }
-    this.seatOf(seat).income = field.income;
     return null;
+  }
+  // Waves whose round has ended walk to everyone else still in the game. All
+  // arenas have reached the same moment when this runs.
+  deliverWaves() {
+    for (const [seat, units] of this.launches.splice(0)) {
+      const sentByType = this.seatOf(seat).sentByType ||= {};
+      for (const [key, count] of units) sentByType[key] = (sentByType[key] || 0) + count * UNITS[key].n;
+      for (const other of this.seats) if (other.seat !== seat && this.alive(other.seat)) this.authoritativeFields.get(other.seat)?.receiveWave(units, seat);
+    }
   }
   route(seat, key) {
     if (!this.net.isHost) return "not host";
@@ -551,7 +552,6 @@ export const Match = class {
     if (this.closedReason !== null) return "game ended";
     if (!this.transportReady) return "reconnecting - please wait";
     if (!["count", "play"].includes(this.phase) || !this.field || !this.alive(this.mySeat)) return "not now";
-    if (op === "send" && !this.sendsOpen()) return "build setup - sends unlock at 0:00";
     if (this.pendingIntents.size >= 60) return "too many pending actions";
     const action = {t: "I", gen: this.gen, id: ++this.intentId, seat: this.mySeat, op, ...values};
     if (this.net.isHost) return this.receiveIntent(action, this.net.me);
@@ -564,7 +564,7 @@ export const Match = class {
   // What you build or send shows at once, when the host's rules allow it on what this
   // player last saw. The host still decides.
   predict(action) {
-    if (!["build", "upgrade", "sell", "send"].includes(action.op) || !this.field?.readOnly) return;
+    if (!["build", "upgrade", "sell", "send", "unsend", "repeat"].includes(action.op) || !this.field?.readOnly) return;
     if (this.actionError(this.mySeat, action, this.field)) return;
     const tower = this.field.towers.get(action.r * 11 + action.c);
     const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, type: tower?.type, lvl: tower?.lvl, at: this.now(), T: null};
@@ -600,6 +600,8 @@ export const Match = class {
   upgrade(c, r) { return this.submit("upgrade", {c, r}); }
   sell(c, r) { return this.submit("sell", {c, r}); }
   send(k) { return this.submit("send", {k}); }
+  unsend(k) { return this.submit("unsend", {k}); }
+  repeatWave() { return this.submit("repeat", {}); }
   receiveIntent(action, sender) {
     const cached = this.intentReplies.get(sender)?.get(action.id);
     if (action.retry && cached && cached.epoch === this.epoch && action.gen === this.gen && action.seat === cached.seat) {
@@ -799,8 +801,6 @@ export const Match = class {
     const recipients = everyone.filter(player => !this.peers.has(player.id)), arenas = new Map();
     for (const [seat, field] of this.authoritativeFields) {
       const snapshot = field.snapshot(true);
-      const player = this.seatOf(seat);
-      if (player) player.income = field.income;
       this.takeSnap(seat, snapshot, ++this.sequence);
       arenas.set(seat, snapshot);
       const full = {t: "F", gen: this.gen, epoch: this.epoch, seq: this.sequence, seat, s: snapshot};
@@ -1208,7 +1208,6 @@ export const Match = class {
     if (snapshot.tw) stored.towers = snapshot.tw;
     stored.track.push(snapshot.T, this.now(), snapshot.c || [], snapshot.sh || []);
     const player = this.seatOf(seat);
-    if (player && Number.isFinite(snapshot.i)) player.income = snapshot.i;
     if (!this.net.isHost && seat === this.mySeat) {
       this.syncOwnField();
       this.mirrorOwn();
@@ -1251,7 +1250,6 @@ export const Match = class {
     if (this.handingOff) return;
     const now = this.now(), T = this.T = this.hostT();
     if (this.phase === "count" && T >= 0) {
-      for (const field of this.authoritativeFields.values()) field.awardSetupGold();
       this.clock.off = T - now;
       this.phase = "play";
       this.broadcastFields(true);
@@ -1276,11 +1274,12 @@ export const Match = class {
       const player = this.seatOf(seat);
       const bot = player.disconnected && !player.exited ? null : this.botFields.get(seat)?.bot || this.pilots.get(seat);
       if (bot) {
-        if (T < 0) bot.defend();
-        else if (this.phase === "play") bot.think(key => this.route(seat, key) === null);
+        const send = key => this.applyAction(seat, {op: "send", k: key}) === null;
+        if (T < 0) bot.prepare(send);
+        else if (this.phase === "play") bot.think(send);
       }
-      this.seatOf(seat).income = field.income;
     }
+    this.deliverWaves();
     this.recordOwn();
     if (now - this.lastSnap >= (this.snapshotInterval || SNAP_INTERVAL) || this.phase === "end") {
       this.lastSnap = now;

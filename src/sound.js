@@ -80,7 +80,7 @@ export function cueFor(event, payload) {
     case "hit": return event + "." + payload.type;
     case "kill": return "kill." + (DEATHS[payload.unit || payload.model] || "small");
     case "incoming": return CLIPS["arrive." + payload.kind] ? "arrive." + payload.kind : "incoming";
-    case "income":
+    case "round": return "income";
     case "leak": return event;
     case "dead": return "out";
   }

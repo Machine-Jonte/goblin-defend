@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const {Field} = require("../src/rules/field.js");
-const {TOWERS, UNITS, TICK} = require("../src/rules/config.js");
+const {TOWERS, UNITS, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 const {towerFacts} = require("../src/rules/towers.js");
 const {createPeers} = require("./host-authority.cjs");
 
@@ -41,12 +41,10 @@ for (const [type, prices] of Object.entries(originalPrices)) {
         type + " marginal upgrade damage beats an extra base tower");
       assert.deepEqual(towerFacts(type, i)[0], ["Damage", String(level.dmg)]);
     }
-    if (level.income) assert((level.income-previous.income)/level.cost >=
-      levels[0].income/levels[0].cost*1.05-1e-9);
   }
 }
 
-// Immobile, high-health targets with the armour of their stage remove routing, kills and bounty
+// Immobile, high-health targets with the armour of their stage remove routing and kills
 // from the measurement; all damage, DOT, splash and chains use real rules.
 function damage(type, tier, count, seconds = 60) {
   const field = new Field(1);
@@ -54,7 +52,7 @@ function damage(type, tier, count, seconds = 60) {
   field.build(4,7,type);
   for (let i=0;i<tier;i++) assert(field.upgrade(4,7));
   for (let i=0;i<count;i++) {
-    field.spawn({...UNITS.brute, unit:"brute", hp:1e9, armor:[20,60,120,220,320][tier], speed:0, bounty:0});
+    field.spawn({...UNITS.brute, unit:"brute", hp:1e9, armor:[20,60,120,220,320][tier], speed:0});
     Object.assign(field.creeps.at(-1), {x:5.5+i*.03,y:7.5,left:10});
   }
   for (let i=0;i<seconds/TICK;i++) field.step();
@@ -102,25 +100,25 @@ async function rewardChecks() {
   room.T = -.01;
   host.tick();
   assert([...host.authoritativeFields.values()].every(f => f.gold === 0));
-  room.T = 0;
+  room.T = .1;
   host.tick();
   room.drain();
   room.settle();
   assert.equal(host.phase,"play");
   for (const field of host.authoritativeFields.values()) {
-    assert.equal(field.gold,50,"Each human and bot gets precisely 50");
-    assert.equal(field.income,10);
-    assert.equal(field.setupGoldAwarded,true);
-    assert.equal(field.awardSetupGold(),false);
-    assert.equal(field.gold,50);
+    assert.equal(field.gold,buildAllowance(2),"Each human and bot gets the round's build gold once");
+    assert.equal(field.round,2);
   }
+  host.broadcastFields(false);
+  room.drain();
+  room.settle();
   const guest = room.peers.get(2).match;
-  assert.equal(guest.field.gold,50,"Reward reaches guest HUD snapshot");
+  assert.equal(guest.field.gold,buildAllowance(2),"Allowance reaches guest HUD snapshot");
   assert.equal(guest.send("ghoul"),null);
   room.drain();
   room.settle();
-  assert.equal(host.authoritativeFields.get(2).gold,40);
-  const gold = [...host.authoritativeFields].map(([id,f]) => [id,f.gold]);
+  assert.equal(host.authoritativeFields.get(2).sendGold,sendAllowance(2)-10);
+  const gold = [...host.authoritativeFields].map(([id,f]) => [id,f.gold,f.sendGold,f.outbox]);
   const pending = host.handOff();
   room.drain();
   room.settle();
@@ -132,13 +130,14 @@ async function rewardChecks() {
     entry.bot.defend = () => {};
     entry.bot.think = () => {};
   }
-  for (const [id,amount] of gold) {
+  for (const [id,amount,sendGold,outbox] of gold) {
     const field = host.authoritativeFields.get(id);
     assert.equal(field.gold,amount);
-    assert.equal(field.awardSetupGold(),false,"Restored checkpoint prevents duplicate grant");
+    assert.equal(field.sendGold,sendGold);
+    assert.deepEqual(field.outbox,outbox,"The queue moves to the new host");
   }
-  host.phase = "count"; // Even a repeated transition cannot re-award.
-  room.T = 0;
+  host.phase = "count"; // Even a repeated transition cannot pay again.
+  room.T = .5;
   host.tick();
   room.drain();
   room.settle();
@@ -150,7 +149,7 @@ async function rewardChecks() {
     const prior = recovery.hostMatch();
     prior.field.build(4,7,"watch");
     if (afterReward) {
-      recovery.T = 0;
+      recovery.T = .1;
       prior.tick();
       recovery.drain();
       recovery.settle();
@@ -164,19 +163,17 @@ async function rewardChecks() {
     recovery.settle();
     assert.equal(recovery.host,2);
     const successor = recovery.hostMatch();
-    recovery.T = 0;
+    recovery.T = .2;
     successor.tick();
     recovery.drain();
     recovery.settle();
     for (const [id,field] of successor.authoritativeFields) {
-      assert.equal(field.gold,id === 1 ? 242 : 250);
-      assert.equal(field.setupGoldAwarded,true);
-      assert.equal(field.awardSetupGold(),false,"Abrupt host recovery cannot duplicate grant");
+      assert.equal(field.gold,(id === 1 ? 192 : 200) + buildAllowance(2),"Abrupt host recovery pays a round once");
     }
     assert.equal(successor.authoritativeFields.get(1).towers.size,1);
   }
 }
 rewardChecks().then(() => {
   console.table(rows);
-  console.log("PASS: +50% prices, unchanged base costs, exact charges/rejection, marginal value, lone/group combat at tiers 1/3/5, all-seat setup reward and checkpoint replay.");
+  console.log("PASS: +50% prices, unchanged base costs, exact charges/rejection, marginal value, lone/group combat at tiers 1/3/5, all-seat round allowance and checkpoint replay.");
 }).catch(error => {console.error(error);process.exitCode=1;});

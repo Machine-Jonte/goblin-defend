@@ -13,16 +13,14 @@ import { comboOf } from "./towers.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
 export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
-// share: of each income tick, how much is saved for sends (the rest defends).
-// save: how many ticks of that saving one send may cost, so a bot sends a
-// few big creatures instead of a stream of Ghouls. slip: the chance a
-// decision is a random affordable one rather than the best.
+// sends: how much of a round's send gold it gets round to using. slip: the
+// chance a decision is a random affordable one rather than the best.
 const LEVELS = {
-  easy: {think: 2, share: 0.4, save: 1, actions: 1, slip: 0.35, barricades: false, swaps: 0.5,
+  easy: {think: 2, sends: 0.5, actions: 1, slip: 0.35, barricades: false, swaps: 0.5,
     roster: ["archer", "mage", "siege", "poison"]},
-  normal: {think: 1, share: 0.6, save: 2, actions: 1, slip: 0.08, barricades: true, swaps: 0.8,
+  normal: {think: 1, sends: 0.8, actions: 1, slip: 0.08, barricades: true, swaps: 0.8,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum"]},
-  hard: {think: 0.6, share: 0.75, save: 3, actions: 2, slip: 0, barricades: true, swaps: 1,
+  hard: {think: 0.6, sends: 1, actions: 2, slip: 0, barricades: true, swaps: 1,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
 export const botLevel = level => LEVELS[level] ? level : "normal";
@@ -49,24 +47,19 @@ export const Bot = class {
     this.seed = seed;
     this.nextThink = 0;
     this.lastLives = field.lives;
-    this.lastTick = -1;
-    this.bank = 0;
-    this.share = LEVELS[this.level].share;
+    this.sentRound = 0;
     this.leakAt = -1e9;
     this.skip = [];
   }
   // What a checkpoint keeps, so a new host carries the same bot on.
   state() {
-    const {level, seed, nextThink, lastLives, lastTick, bank, share, leakAt, skip} = this;
-    return {level, seed, nextThink, lastLives, lastTick, bank, share, leakAt, skip: [...skip]};
+    const {level, seed, nextThink, lastLives, sentRound, leakAt, skip} = this;
+    return {level, seed, nextThink, lastLives, sentRound, leakAt, skip: [...skip]};
   }
-  // A checkpoint from an older version carries greed and base instead; the
-  // fields it lacks keep their defaults.
   restore(saved) {
-    for (const key of ["seed", "nextThink", "lastLives", "lastTick", "bank", "share", "leakAt"]) if (typeof saved[key] === "number") this[key] = saved[key];
+    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "leakAt"]) if (typeof saved[key] === "number") this[key] = saved[key];
     if (saved.level) this.level = botLevel(saved.level);
     if (Array.isArray(saved.skip)) this.skip = saved.skip.filter(Number.isInteger);
-    if (typeof saved.share !== "number") this.share = LEVELS[this.level].share;
   }
   rand() {
     return this.seed = this.seed * 16807 % 2147483647, this.seed / 2147483647;
@@ -75,26 +68,28 @@ export const Bot = class {
     const f = this.f, L = LEVELS[this.level];
     if (f.dead || f.T < this.nextThink) return;
     this.nextThink = f.T + L.think * (0.8 + this.rand() * 0.4);
-    if (f.lives < this.lastLives) {
-      // Losing lives: defend with the savings and send less for a while.
-      this.leakAt = f.T;
-      this.bank *= 0.4;
-      this.share = Math.max(0.1, this.share * 0.7);
-    } else if (f.T - this.leakAt > 30) this.share += (L.share - this.share) * 0.05;
+    if (f.lives < this.lastLives) this.leakAt = f.T;
     this.lastLives = f.lives;
-    if (f.ticks !== this.lastTick) {
-      if (this.lastTick >= 0) this.bank += f.income * this.share * (f.ticks - this.lastTick);
-      this.lastTick = f.ticks;
-    }
-    this.bank = Math.min(this.bank, f.gold);
-    const cap = Math.max(UNITS.ghoul.cost, f.income * this.share * L.save);
-    let pick = null;
-    for (const key of UNIT_KEYS) {
-      const why = f.whyNotSend(key);
-      if ((!why || why === "not enough gold") && UNITS[key].cost <= cap && (!pick || UNITS[key].cost > UNITS[pick].cost)) pick = key;
-    }
-    for (let n = 0; pick && n < 12 && this.bank >= UNITS[pick].cost && f.gold >= UNITS[pick].cost && send(pick); n++) this.bank -= UNITS[pick].cost;
+    this.fillWave(send);
     this.defend();
+  }
+  // The building time before the first round ends.
+  prepare(send) {
+    this.fillWave(send);
+    this.defend();
+  }
+  // Once a round: queue a wave out of the send gold. One of the dearest units it
+  // can pay for each time, so waves are neither all Ghouls nor all alike.
+  fillWave(send) {
+    const f = this.f, L = LEVELS[this.level];
+    if (f.dead || f.round === this.sentRound) return;
+    this.sentRound = f.round;
+    const keep = f.sendGold * (1 - L.sends);
+    for (let n = 0; n < 40; n++) {
+      const options = UNIT_KEYS.filter(key => !f.whyNotSend(key) && f.sendGold - UNITS[key].cost >= keep)
+        .sort((a, b) => UNITS[b].cost - UNITS[a].cost).slice(0, 3);
+      if (!options.length || !send(options[Math.floor(this.rand() * options.length)])) break;
+    }
   }
   // Also called on every host frame of the setup countdown, so it returns at
   // once when nothing it could act on has changed.
@@ -107,22 +102,14 @@ export const Bot = class {
     for (let n = 0; n < (setup ? 8 : L.actions); n++) if (!this.act(setup)) break;
     this.seenGold = f.gold, this.seenTv = f.tv, this.seenT = second;
   }
-  spendable() {
-    const f = this.f;
-    return f.T - this.leakAt < 20 ? f.gold : Math.max(0, f.gold - this.bank);
-  }
   act(setup) {
-    const f = this.f, L = LEVELS[this.level], gold = this.spendable();
+    const f = this.f, L = LEVELS[this.level], gold = f.gold;
     const wall = this.buildWall(gold);
     if (wall !== null) return wall;
     if (setup) return false;
     const routeCells = this.routeCells();
     const options = this.options(routeCells);
-    if (!options.length) {
-      // Nothing left worth buying: what defence does not need, send.
-      this.bank = Math.min(f.gold, this.bank + gold * 0.5);
-      return false;
-    }
+    if (!options.length) return false;
     let choice = options[0];
     const affordable = options.filter(o => o.cost <= gold);
     if (affordable.length && L.slip && this.rand() < L.slip) choice = affordable[Math.floor(this.rand() * affordable.length)];

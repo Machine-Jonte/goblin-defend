@@ -23,7 +23,6 @@ for (let i = 0; i < 5; i++) {
   assert(build(rocks[i]));
   assert.equal(field.gold, 300 - 50*(i+1));
   assert.equal(field.rockRemovals,i+1);
-  assert.equal(field.income,10);
   assert.equal(field.towers.size,0);
   assert.equal(field.obstacles[rocks[i]],0);
   assert.equal(field.blocked[rocks[i]],0);
@@ -56,4 +55,4 @@ assert(routing.route().length < detour,"A* uses the newly opened direct route");
 assert(routing.build(5,7,"watch"),"Removed cell accepts a normal tower");
 field.dead = true;
 unchanged(() => build(rocks[5]));
-console.log("PASS: exact 50 gold, five uses, sixth rejected, invalid/poor/dead placements unchanged, one rock only, no tower/income, independent arenas, new-game reset, snapshot restoration and A* shortcut.");
+console.log("PASS: exact 50 gold, five uses, sixth rejected, invalid/poor/dead placements unchanged, one rock only, no tower, independent arenas, new-game reset, snapshot restoration and A* shortcut.");

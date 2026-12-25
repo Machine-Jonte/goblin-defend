@@ -1,4 +1,4 @@
-// The game's numbers: the board, starting lives, gold and income, and every
+// The game's numbers: the board, starting lives, the rounds and what they pay, and every
 // tower and creature with its levels. Rules, bots and the HUD all read these,
 // so balance changes happen here, and for towers in towers.js, and nowhere else.
 import { TOWERS, TOWER_KEYS } from "./towers.js";
@@ -13,102 +13,30 @@ export const GOAL = {
 };
 export const TICK = 1 / 30;
 export const START_LIVES = 20;
-export const START_GOLD = 200;
-export const SETUP_GOLD = 50;
-export const START_INCOME = 10;
-export const INCOME_PERIOD = 10;
-const WAVE_BASE_TIME = 20;
-const WAVE_STEP_TIME = 20;
+// A match runs in rounds. While a round lasts, players build and queue units; when
+// its time is up everything queued walks out together and the next round pays.
+// Round 1 is the building time before the clock reaches 0:00.
+export const SETUP_SECONDS = 60;
+export const ROUND_SECONDS = 30;
+// What a round pays into the two purses. Build gold is kept; send gold not used by
+// the end of its round is lost.
+const allowance = (first, growth) => round => {
+  const gold = first * growth ** (round - 1);
+  return gold < 200 ? Math.round(gold / 5) * 5 : gold < 2000 ? Math.round(gold / 10) * 10 : Math.round(gold / 100) * 100;
+};
+const laterBuild = allowance(60, 1.1);
+export const buildAllowance = round => round <= 1 ? 200 : laterBuild(round);
+export const sendAllowance = allowance(50, 1.23);
+// The most creatures one player can have in a wave, and how long a wave may
+// take to come through the gate.
+export const WAVE_LIMIT = 40;
+export const WAVE_SPREAD = 14;
 export const SEND_SPACING = .45;
 export const SELL_REFUND = .7;
 export const sellValue = tower => tower.type === "mine" ? 0 : Math.floor(tower.spent * (TOWERS[tower.type].refund ?? SELL_REFUND));
-export const UNITS = {
-  ghoul: {
-    name: "Ghoul",
-    model: "ghoul",
-    cost: 10,
-    inc: 1,
-    hp: 110,
-    speed: 1.75,
-    armor: 0,
-    lives: 1,
-    n: 1,
-    at: 15,
-    tint: null,
-    scale: 1
-  },
-  slime: {
-    name: "Slimes",
-    model: "slime",
-    cost: 25,
-    inc: 2,
-    hp: 60,
-    speed: 2.1,
-    armor: 0,
-    lives: 1,
-    n: 4,
-    at: 35,
-    tint: null,
-    scale: 1
-  },
-  runner: {
-    name: "Runner",
-    model: "ghoul",
-    cost: 20,
-    inc: 2,
-    hp: 140,
-    speed: 3,
-    armor: 0,
-    lives: 1,
-    n: 1,
-    at: 50,
-    tint: 16765773,
-    scale: .8
-  },
-  orc: {
-    name: "Orc",
-    model: "orc",
-    cost: 45,
-    inc: 4,
-    hp: 520,
-    speed: 1.4,
-    armor: 4,
-    lives: 2,
-    n: 1,
-    at: 85,
-    tint: null,
-    scale: 1
-  },
-  skeleton: {
-    name: "Skeleton",
-    model: "skeleton",
-    cost: 70,
-    inc: 6,
-    hp: 600,
-    speed: 1.8,
-    armor: 9,
-    lives: 2,
-    n: 1,
-    at: 130,
-    tint: null,
-    scale: 1
-  },
-  brute: {
-    name: "Ghoul Lord",
-    model: "ghoul",
-    cost: 160,
-    inc: 13,
-    hp: 3400,
-    speed: 1.12,
-    armor: 5,
-    lives: 5,
-    n: 1,
-    at: 200,
-    tint: 13649992,
-    scale: 1.7
-  }
-};
-export const UNIT_KEYS = Object.keys(UNITS);
+// Filled in by catalog.js.
+export const UNITS = {};
+export const UNIT_KEYS = [];
 export const unitHpScale = r => 1 + r / 160;
 export function waveSpec(r) {
   let e = r % 10 === 0 ? "boss" : r % 4 === 0 ? "fast" : r % 3 === 0 ? "armored" : "plain",
@@ -121,8 +49,7 @@ export function waveSpec(r) {
       armor: 0,
       lives: 1,
       hp: t,
-      count: 5 + Math.floor(r / 3),
-      bounty: 1 + Math.floor(r / 5)
+      count: 5 + Math.floor(r / 3)
     };
   switch (e) {
     case "boss":
@@ -136,8 +63,7 @@ export function waveSpec(r) {
         count: 1 + Math.floor(r / 10),
         speed: 1.05,
         lives: 5,
-        armor: 3,
-        bounty: 10 + r
+        armor: 3
       };
     case "fast":
       return {
@@ -167,5 +93,3 @@ export function waveSpec(r) {
       };
   }
 }
-const waveTime = r => WAVE_BASE_TIME + (r - 1) * WAVE_STEP_TIME;
-export const BOUNTY_SHARE = .3;

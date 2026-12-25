@@ -118,8 +118,8 @@ function play() {
 
   // Every own action shows before the host has heard of it.
   const own = host.authoritativeFields.get(2);
-  own.gold = 5000; run(room, .2);
-  const income = guest.field.income, gold = guest.field.gold;
+  own.gold = 5000; own.sendGold = 100; run(room, .2);
+  const gold = guest.field.gold;
   const free = [];
   for (let r = 1; r < 14; r++) for (let c = 0; c < 11; c++) if (!own.whyNot(c, r, "archer")) free.push([c, r]);
   const [[c, r]] = free;
@@ -129,16 +129,17 @@ function play() {
   assert.notEqual(guest.field.layoutKey(), before);
   assert(!own.towers.has(r * 11 + c));
   assert.equal(guest.send("ghoul"), null);
-  assert.equal(guest.field.income, income + UNITS.ghoul.inc);
+  assert.equal(guest.field.sendGold, 90);
+  assert.deepEqual(guest.field.outbox, [["ghoul", 1]]);
   assert(guest.field.gold < gold);
   const shown = guest.field.layoutKey(), spent = guest.field.gold;
-  own.income = income;
   room.drain();
   assert.equal(guest.field.layoutKey(), shown, "The answer changes nothing on screen");
   run(room, .3);
   assert.equal(guest.predictions.size, 0);
   assert.equal(guest.field.layoutKey(), shown);
-  assert.equal(guest.field.income, own.income);
+  assert.equal(guest.field.sendGold, own.sendGold);
+  assert.deepEqual(guest.field.outbox, own.outbox);
   assert.equal(guest.field.gold, own.snapshot(true).g);
   assert(spent <= guest.field.gold, "Nothing was taken twice");
   const wall = free.find(([a, b]) => (a !== c || b !== r) && !own.whyNot(a, b, "barricade")), cell = wall[1] * 11 + wall[0];

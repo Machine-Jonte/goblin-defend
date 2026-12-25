@@ -47,48 +47,22 @@ function scenario(unit, type, level, budget, time, seed = 19, support = []) {
 function economyChecks() {
   const expected = [10,100,200,350,600,1000,1600,2500,4000,6000,8000,10000,15000,22000,32000];
   assert.deepEqual(Object.values(units).map(s => s.cost), expected);
-  const first = new Field(1);
-  first.gold = 9;
-  assert.equal(first.paySend("ghoul"),false);
-  assert.equal(first.gold,9);
-  assert.equal(first.income,10);
-  assert.equal(first.sent,0);
-  for (let count = 1; count <= 2; count++) {
-    first.gold = 10;
-    assert.equal(first.paySend("ghoul"),true);
-    assert.equal(first.gold,0,"Ghoul costs exactly 10 gold on every send");
-    assert.equal(first.income,10+count,"Ghoul grants exactly +1 income");
-    assert.equal(first.sent,count);
-  }
   for (const [key,unit] of Object.entries(units)) {
-    const field = new Field(1);
-    field.gold = unit.cost-1;
-    assert.equal(field.paySend(key),false);
-    field.gold = unit.cost*2;
-    assert(field.paySend(key));
-    assert.equal(field.gold,unit.cost);
-    assert(field.paySend(key));
-    assert.equal(field.gold,0,"Repeat send has fixed price");
-    assert.equal(field.income,10+unit.inc*2);
-    assert.equal(field.sent,unit.n*2);
-    const exceptional = {deathknight:600,brute:700,colossus:900,revenant:1100,sovereign:1280};
-    assert.equal(unit.inc,exceptional[key] ?? unit.cost/10);
+    const field = new Field(1), gold = field.gold;
+    field.sendGold = unit.cost-1;
+    assert.equal(field.queueUnit(key),false);
+    field.sendGold = unit.cost*2;
+    assert(field.queueUnit(key));
+    assert.equal(field.sendGold,unit.cost);
+    assert(field.queueUnit(key));
+    assert.equal(field.sendGold,0,"Repeat send has fixed price");
+    assert.equal(field.gold,gold,"Units never cost build gold");
+    assert.deepEqual(field.outbox,[[key,2]]);
   }
-  const locked = new Field(1,{canSend:() => false});
-  locked.gold = 10000;
-  for (const key of Object.keys(units)) assert.equal(locked.paySend(key),false);
   const field = new Field(1);
-  assert.equal(field.gold,200);
-  assert.equal(field.income,10);
-  field.advance(9);
-  assert.equal(field.gold,200);
-  field.advance(10.04);
-  assert.equal(field.gold,210);
-  assert.equal(field.creeps.length+field.queue.length,0,"No automatic waves");
   field.gold = 10000;
   assert.equal(field.build(4,7,"mine"),null,"No new mines");
   assert.equal(field.gold,10000);
-  assert.equal(field.income,10);
   assert.equal(field.upgrade(4,7),false);
   for (const [key,tower] of Object.entries(towers)) {
     assert.equal(tower.lv.length,tower.role === "Wall" ? 1 : 5);
@@ -105,7 +79,7 @@ function economyChecks() {
       assert.equal(field.gold,0);
       const prev = tower.lv[i-1], next = tower.lv[i];
       if (prev.dmg) assert(next.dmg/next.cd > prev.dmg/prev.cd);
-      for (const stat of ["income","attackSpeed","damageBoost","slow","poisonDps","burnDps","vulnerability"])
+      for (const stat of ["attackSpeed","damageBoost","slow","poisonDps","burnDps","vulnerability"])
         if (prev[stat]) assert(next[stat] >= prev[stat]);
     }
   }
@@ -161,7 +135,7 @@ function progressionChecks() {
       hurt(creep,amount,shot);
       damage+=hp-creep.hp;
     };
-    field.T=320; field.ticks=32;
+    field.T=320; field.round=12;
     field.receive(unit,2,320);
     for (let i=0;i<6000 && (field.creeps.length || field.queue.length);i++) field.step();
     assert.equal(field.creeps.length+field.queue.length,0);
@@ -235,7 +209,7 @@ function run() {
     rows.push(result);
   }
   console.table(rows);
-  console.log("PASS: combat, available upgrade paths, fixed sends, setup lock, income, mine rejection, auras, deterministic snapshot replay.");
+  console.log("PASS: combat, available upgrade paths, fixed sends, mine rejection, auras, deterministic snapshot replay.");
 }
 if (require.main === module) run();
 module.exports = {Field,towers,units,obstacles,scenario};
