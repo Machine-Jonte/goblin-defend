@@ -29,7 +29,8 @@ crown and glaive, and a crowned purple demon with bat wings and a sceptre.
 They replaced the earlier recoloured golem/deathknight/brute rigs with
 attached regalia. The Ghoul Lord and Death Knight capes hang from the
 shoulders down the back. Their HUD thumbnails are baked in
-src/render/thumbnail-data.json, regenerated with the models.
+src/render/thumbnail-data.json, regenerated with the models (the game leaves
+them in sessionStorage; stored here as WebP to keep the bundle small).
 The Ghoul is gd2-ghoul-2.glb (1664 triangles, 50 KB). Its walk clip covers
 1.88 squares a second (`stride` in src/models/models.js), and arena.js sets
 the clip's rate from that, so its feet stay put on the ground.
@@ -130,6 +131,22 @@ ratio. Lobby state broadcasts the coverage, seed and exact sorted cell
 list to every player. Human, bot and spectator maps consume that same
 list; clients never independently randomize obstacles. Host handoff and
 another round retain the selected coverage, with a new seed each round.
+
+Rock removal is off unless the creator turns it on (50 gold a rock, five a
+player). Players block with barricades instead: 4 gold, no attack, half back.
+A tower can go straight onto a barricade for its price less that refund.
+
+## Checkpoints
+
+New-game creators choose 0-4 checkpoints, 2 by default. `matchCheckpoints`
+deals them from the match seed, so every player has the same ones, and the
+lobby state carries them like the rocks. Creatures visit them in order on the
+way to the exit; `Field.next(c, r, leg)` steers by one distance field per leg.
+Passing the exit on an early leg does no harm.
+
+Nothing can be built on a checkpoint, and a build that cuts one off is
+refused. The map is undirected, so the exit reaching the start, every
+checkpoint and every creature is enough to know that each leg exists.
 
 ## Compact game bar
 
@@ -538,7 +555,7 @@ again with `R`. Guests from before this get F/D/K as before.
   about every two seconds. Losing the host can rewind a few seconds.
 - Creatures are drawn from recent positions a little behind the newest
   (net/snapshot.js `ArenaTrack`), further behind on an uneven connection.
-- Build, upgrade, sell, rocks and sends show at once on the guest
+- Build, upgrade, sell, rock removal and sends show at once on the guest
   (`Match.predict`). `A` carries `n`: updates numbered above it hold the
   result, and then the prediction goes. A refusal takes it back.
 - A lost packet holds up everything behind it on the rooms' WebSocket. On

@@ -112,7 +112,7 @@ async function boot() {
   }), requestAnimationFrame(frame), menu.title();
   sound.load(models.readAsset);
 }
-function startMatch(r, coverage = obstacleCoverageDefault) {
+function startMatch(r, coverage = obstacleCoverageDefault, rules = {}) {
   arenaOpening = null;
   homepageDemo && homepageDemo.setActive(false);
   match && match.net.leave(), game.attach(null), match = new Match(r, {
@@ -139,7 +139,7 @@ function startMatch(r, coverage = obstacleCoverageDefault) {
       if (!game.match || game.match.net !== r) return;
       game.on(e, t), e === "state" && onMatchState();
     }
-  }, coverage), game.attach(match), game.on("state", match), game.view.root.visible = true, window.goblinDefend.match = match, onMatchState();
+  }, coverage, rules), game.attach(match), game.on("state", match), game.view.root.visible = true, window.goblinDefend.match = match, onMatchState();
   if (r.isHost && r.identity) rememberGame({id: r.id, token: r.identity.token});
   else match.identify();
 }
@@ -180,14 +180,14 @@ function onMatchState() {
     }
   }
 }
-async function createRoom(coverage = obstacleCoverageDefault) {
+async function createRoom(coverage = obstacleCoverageDefault, rules = {}) {
   try {
     const identity = await seatIdentity();
     let r = await sdk.rooms.create({
       maxPlayers: MAX_SEATS,
       open: true
     });
-    startMatch(wrapRoom(r, identity), coverage);
+    startMatch(wrapRoom(r, identity), coverage, rules);
   } catch (r) {
     menu.error(r.message || String(r));
   }

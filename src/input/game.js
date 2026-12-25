@@ -4,7 +4,6 @@ import { Vector3 } from "../vendor/three/three.module.js";
 import { TOWERS } from "../rules/config.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
 import { unitIcon } from "../render/arena.js";
-import { distanceField } from "../rules/path.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
 import { capitalize, interpolateCreeps, interpolateShots } from "../net/snapshot.js";
@@ -259,14 +258,14 @@ export const Game = class {
     }
     let n = t.whyNot(e.c, e.r, this.buildType);
     const spec = buildSpec(this.buildType);
-    this.view.showGhost(e, ["rockRemover", "rock"].includes(this.buildType) ? null : this.buildType, !n, spec.lv[0].range), this.hud.hint(n ? capitalize(n) : `${spec.name} \xB7 ${spec.lv[0].cost} gold${this.buildType === "rockRemover" ? ` \xB7 ${5 - t.rockRemovals} of 5 left` : ""}`);
+    this.view.showGhost(e, this.buildType === "rockRemover" ? null : this.buildType, !n, spec.lv[0].range), this.hud.hint(n ? capitalize(n) : `${spec.name} \xB7 ${spec.lv[0].cost} gold${this.buildType === "rockRemover" ? ` \xB7 ${5 - t.rockRemovals} of 5 left` : ""}`);
   }
   tap(e, t) {
     let n = this.match;
     if (!n || !this.mineShown()) return;
     let i = n.field,
       s = e && i.towers.get(e.r * 11 + e.c);
-    if (s) {
+    if (s && !i.canReplace(s.i, this.buildType)) {
       this.select(null), this.openPopup(s);
       return;
     }
@@ -337,14 +336,14 @@ export const Game = class {
       if (this.shown !== undefined) { this.pendingCreatureEnds?.clear(); this.creatureEnds?.clear(); }
       this.shown = n, this.view.clear(), this.shownTv = -1, this.shownTowers = null, this.remoteVisualSequence = 0;
       this.view.setObstacles(t.obstacles);
+      this.view.setCheckpoints(t.checkpoints);
       let a = t.seatOf(n);
       a && (this.view.setColor(a.color), this.world.setKeepColor(a.color)), this.hud.watching(n !== t.mySeat && a ? a.name : null), this.relayout();
     }
     if (n === t.mySeat && t.field && t.net.isHost) {
       let a = t.field;
       a.tv !== this.shownTv && (this.shownTv = a.tv, this.view.setObstacles(arenaRockCells(t.obstacles, {
-        rm: [...a.removedRocks],
-        br: [...a.builtRocks]
+        rm: [...a.removedRocks]
       })), this.view.syncTowers([...a.towers.values()]), this.view.setRoute(a.route()), this.buildType && this.ghostCell && this.hover(this.ghostCell));
       const track = t.track?.(n);
       if (track?.entries.length) this.syncTrack(track, t.now(), e);
@@ -377,11 +376,11 @@ export const Game = class {
             lvl: u
           }));
           this.view.syncTowers(o), this.scratch.blocked.fill(0);
-          const rocks = arenaRockCells(t.obstacles, own ? {rm: own.removedRocks, br: own.builtRocks} : a.cur);
+          const rocks = arenaRockCells(t.obstacles, own ? {rm: own.removedRocks} : a.cur);
           this.view.setObstacles(rocks);
           for (let cell of rocks) this.scratch.blocked[cell] = 1;
           for (let c of o) this.scratch.blocked[c.r * 11 + c.c] = 1;
-          this.scratch.dist = distanceField(this.scratch.blocked), this.scratch.pathSteps.clear(), this.view.setRoute(this.scratch.route());
+          this.scratch.checkpoints = t.checkpoints, this.scratch.reroute(), this.view.setRoute(this.scratch.route());
           if (n === t.mySeat && this.buildType && this.ghostCell) this.hover(this.ghostCell);
         }
         for (const [seq, time, event, payload] of a.cur.ev || []) {

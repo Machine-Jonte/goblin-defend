@@ -61,7 +61,7 @@ function chain() {
       assert.deepEqual(next.ev.filter(event => event[0] > had).map(event => [event[0], event[2]]), news.map(event => [event[0], event[2]]));
       events += news.length;
     }
-    for (const key of ["g", "l", "i", "s", "k", "w", "tw", "rm", "br"]) assert.deepEqual(plain(next[key] ?? null), plain(snapshot[key] ?? null), key);
+    for (const key of ["g", "l", "i", "s", "k", "w", "tw", "rm"]) assert.deepEqual(plain(next[key] ?? null), plain(snapshot[key] ?? null), key);
     most = Math.max(most, next.c.length); shots = Math.max(shots, next.sh.length);
     held = next;
   }
@@ -141,17 +141,20 @@ function play() {
   assert.equal(guest.field.income, own.income);
   assert.equal(guest.field.gold, own.snapshot(true).g);
   assert(spent <= guest.field.gold, "Nothing was taken twice");
-  const rock = free.find(([a, b]) => (a !== c || b !== r) && !own.whyNot(a, b, "rock"));
-  assert.equal(guest.build(...rock, "rock"), null);
-  assert(guest.field.builtRocks.has(rock[1] * 11 + rock[0]), "A rock shows at once");
+  const wall = free.find(([a, b]) => (a !== c || b !== r) && !own.whyNot(a, b, "barricade")), cell = wall[1] * 11 + wall[0];
+  assert.equal(guest.build(...wall, "barricade"), null);
+  assert.equal(guest.field.towers.get(cell).type, "barricade", "A barricade shows at once");
   run(room, .3);
-  assert(own.builtRocks.has(rock[1] * 11 + rock[0]) && guest.field.builtRocks.has(rock[1] * 11 + rock[0]));
-  if (!guest.field.whyNot(...rock, "rockRemover")) {
-    assert.equal(guest.build(...rock, "rockRemover"), null);
-    assert(!guest.field.builtRocks.has(rock[1] * 11 + rock[0]), "Removing it shows at once");
-    run(room, .3);
-    assert(!own.builtRocks.has(rock[1] * 11 + rock[0]));
-  }
+  assert.equal(own.towers.get(cell).type, "barricade");
+  own.gold += 100;
+  run(room, .3);
+  const purse = own.gold;
+  assert.equal(guest.build(...wall, "watch"), null);
+  assert.equal(guest.field.towers.get(cell).type, "watch", "A tower takes its place at once");
+  run(room, .3);
+  assert.equal(own.towers.get(cell).type, "watch");
+  assert.equal(guest.field.gold, own.snapshot(true).g);
+  assert(own.gold >= purse - 8 + 2);
 
   // A missing update: the player asks, and gets whole arenas.
   const peer = room.peers.get(2), emit = peer.emit;

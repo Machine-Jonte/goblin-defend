@@ -1,6 +1,6 @@
 // What can be built where: obstacle layouts for a seed, rock and build specs,
 // and the plain copy of a field the bot plans against.
-import { START, UNITS, UNIT_KEYS, TOWERS, TOWER_KEYS } from "./config.js";
+import { START, GOAL, UNITS, UNIT_KEYS, TOWERS, TOWER_KEYS } from "./config.js";
 import { seededRandom } from "./grid.js";
 import { cellIndex, distanceField, FAR } from "./path.js";
 export const obstacleCoverageDefault = 10;
@@ -27,6 +27,38 @@ export function matchObstacles(seed, ratio = obstacleCoverageDefault / 100) {
     if (cells.length === count) break;
   }
   return cells.sort((a, b) => a - b);
+}
+export const checkpointsDefault = 2;
+export const checkpointsMax = 4;
+export function safeCheckpointCount(value) {
+  return Number.isFinite(value) ? Math.max(0, Math.min(checkpointsMax, Math.round(value))) : checkpointsDefault;
+}
+// The cells creatures must visit, in order, before the exit. matchObstacles
+// leaves every open cell connected, so any open cell is reachable; the spacing
+// keeps them apart and off the gates, and gives way when a map is too full.
+export function matchCheckpoints(seed, obstacles, count = checkpointsDefault) {
+  count = safeCheckpointCount(count);
+  const rng = seededRandom((seed * 31 + 7) % 2147483647),
+    blocked = new Set(obstacles),
+    open = [];
+  for (let r = 2; r < 13; r++) for (let c = 0; c < 11; c++) if (!blocked.has(cellIndex(c, r))) open.push([c, r]);
+  for (let i = open.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [open[i], open[j]] = [open[j], open[i]];
+  }
+  const ways = ([c, r]) => [[0, 1], [1, 0], [-1, 0], [0, -1]].filter(([dc, dr]) => c + dc >= 0 && c + dc < 11 && !blocked.has(cellIndex(c + dc, r + dr))).length;
+  for (let gap = 5; gap >= 0; gap--) {
+    const chosen = [];
+    for (const cell of open) {
+      if (chosen.length === count) break;
+      if (gap && ways(cell) < 2) continue;
+      const near = [START, GOAL].some(gate => Math.abs(gate.c - cell[0]) + Math.abs(gate.r - cell[1]) < Math.min(gap, 3)) ||
+        chosen.some(other => Math.abs(other[0] - cell[0]) + Math.abs(other[1] - cell[1]) < gap);
+      if (!near) chosen.push(cell);
+    }
+    if (chosen.length === count) return chosen.map(([c, r]) => cellIndex(c, r));
+  }
+  return [];
 }
 const sendingRoster = {
   ghoul: {
@@ -670,6 +702,7 @@ for (const [type, tower] of Object.entries(TOWERS)) {
 }
 export function towerLevelLabel(level) {
   if (level.income) return `+${level.income} income`;
+  if (!level.range) return "Only blocks. Pick a tower and tap here to build on it.";
   const parts = [];
   if (level.dmg) parts.push(`${level.dmg} dmg / ${level.cd}s`);
   if (level.attackSpeed) parts.push(`+${Math.round(level.attackSpeed * 100)}% attack speed`);
@@ -695,18 +728,8 @@ const rockRemoverSpec = {
     range: 0
   }]
 };
-export const rockSpec = {
-  name: "Rock",
-  blurb: "A maze obstacle. Costs half the cheapest tower.",
-  lv: [{
-    get cost() {
-      return Math.min(...Object.values(TOWERS).map(tower => tower.lv[0].cost)) / 2;
-    },
-    range: 0
-  }]
-};
-export const buildSpec = type => type === "rockRemover" ? rockRemoverSpec : type === "rock" ? rockSpec : TOWERS[type];
+export const buildSpec = type => type === "rockRemover" ? rockRemoverSpec : TOWERS[type];
 export function arenaRockCells(initial, snapshot) {
   const removed = new Set(snapshot?.rm || []);
-  return [...new Set([...initial.filter(cell => !removed.has(cell)), ...(snapshot?.br || [])])];
+  return initial.filter(cell => !removed.has(cell));
 }

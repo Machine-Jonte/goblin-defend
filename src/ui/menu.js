@@ -1,7 +1,7 @@
 // The main menu: solo, create and join rooms, the lobby and seat picking.
 import { playerPortrait, playerPortraitMarkup } from "../render/portraits.js";
 import { escapeHtml } from "./hud.js";
-import { obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
+import { checkpointsDefault, checkpointsMax, obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
 import { BOT_LEVEL_NAMES, botLevel } from "../rules/bot.js";
 import { homepageDemo } from "./demo.js";
 import { SOUND_CSS, soundSettings, bindSoundSettings } from "./sound-settings.js";
@@ -34,6 +34,10 @@ const MENU_CSS = `${SOUND_CSS}
 #menu .coverage-heading output { flex:none; color:#ffd04d; font-size:22px; font-variant-numeric:tabular-nums; }
 #menu input[type="range"] { display:block; box-sizing:border-box; width:100%; height:44px; margin:4px 0; padding:0; border:0; border-radius:0; background:transparent; accent-color:#ffd04d; cursor:pointer; }
 #menu input[type="range"]:focus-visible { outline:2px solid #ffd04d; outline-offset:2px; }
+#menu .choice { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px; font-size:16px; }
+#menu .options { display:flex; gap:3px; }
+#menu .options button { min-width:40px; min-height:44px; padding:4px 8px; font:inherit; color:#f3dfb8; background:#3a2a1c; border:2px solid #6d4d2c; border-radius:8px; }
+#menu .options button[aria-pressed="true"] { color:#3a2408; background:#ffd04d; border-color:#fff0a8; }
 #menu .coverage-bounds { display:flex; justify-content:space-between; font-size:13px; color:#f3dfb8; }
 #menu .err { color:#ff8a7a; text-align:center; font-size:13px; min-height:16px; }
 #menu .code { text-align:center; font-size:36px; letter-spacing:0; color:#ffd04d; margin: 4px 0 2px; overflow-wrap:anywhere; }
@@ -315,7 +319,9 @@ export const Menu = class {
         <input id="obstacleCoverage" type="range" min="0" max="${obstacleCoverageMax}" step="1" value="${obstacleCoverageDefault}" aria-describedby="coverageBounds">
         <div class="coverage-bounds txt" id="coverageBounds"><span>0% · No rocks</span><span>${obstacleCoverageMax}% · More rocks</span></div>
       </div>
-      <div class="sub txt">Every player gets the same rocks.<br>The gates and routes stay open.</div>
+      <div class="choice txt" role="group" aria-label="Checkpoints"><span>Checkpoints</span><div class="options" data-choice="checkpointCount">${Array.from({length: checkpointsMax + 1}, (_, n) => `<button type="button" value="${n}" aria-pressed="${n === checkpointsDefault}">${n}</button>`).join("")}</div></div>
+      <div class="choice txt" role="group" aria-label="Rock removal"><span>Rock removal</span><div class="options" data-choice="rockRemoval"><button type="button" value="0" aria-pressed="true">Off</button><button type="button" value="1" aria-pressed="false">On</button></div></div>
+      <div class="sub txt">Creatures visit every checkpoint, in order.<br>Every player gets the same map.</div>
       <button class="btn b txt" id="bCreateGame">Host game</button>
       <div class="err txt"></div>
       <button class="btn g txt" id="bBack">Back</button>`);
@@ -329,10 +335,15 @@ export const Menu = class {
       slider.setAttribute("aria-valuetext", coverage + " percent");
     };
     slider.oninput();
+    const rules = {checkpointCount: checkpointsDefault, rockRemoval: false};
+    for (const group of this.el.querySelectorAll("[data-choice]")) for (const button of group.children) button.onclick = () => {
+      for (const other of group.children) other.setAttribute("aria-pressed", String(other === button));
+      rules[group.dataset.choice] = group.dataset.choice === "rockRemoval" ? button.value === "1" : Number(button.value);
+    };
     bind("bCreateGame", async () => {
       const button = this.el.querySelector("#bCreateGame");
       button.disabled = true;
-      await this.h.create(safeObstacleCoverage(Number(slider.value)));
+      await this.h.create(safeObstacleCoverage(Number(slider.value)), rules);
       button.disabled = false;
     });
     bind("bBack", () => this.title());
@@ -392,7 +403,7 @@ export const Menu = class {
       s = this.show(`
       <h2 class="txt">Game lobby</h2>
       <div class="sub txt">Friends select this game from the main menu.<br>2 to 4 seats; bots fill in.</div>
-      <div class="sub txt">Obstacle coverage: ${e.obstacleCoverage}%</div>
+      <div class="sub txt">Rocks ${e.obstacleCoverage}% · ${e.checkpointCount} checkpoint${e.checkpointCount === 1 ? "" : "s"} · Rock removal ${e.rockRemoval ? "on" : "off"}</div>
       ${n}${i > 0 ? `<div class="sub txt">${i} seat${i > 1 ? "s" : ""} free</div>` : ""}
       ${t ? `<div class="row"><button class="btn g txt" id="bAdd" ${i > 0 ? "" : "disabled"}>+ Bot</button><button class="btn g txt" id="bRem" ${e.seats.some(a => a.bot) ? "" : "disabled"}>\u2212 Bot</button></div>
       <button class="btn txt" id="bGo" ${e.seats.length >= 2 ? "" : "disabled"}>Start</button>` : '<div class="sub txt">Waiting for the host to start\u2026</div>'}

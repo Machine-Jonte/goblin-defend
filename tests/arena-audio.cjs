@@ -13,7 +13,7 @@ function presentation(match) {
   sound.play = (key, arena = false) => played.push({seat:sound.arenaSeat, key, arena});
   game.sound = sound;
   game.world = {camera:{},setKeepColor() {},toScreen:() => ({x:0,y:0})};
-  game.view = Object.fromEntries(["clear","setColor","setRoute","frame","setObstacles",
+  game.view = Object.fromEntries(["clear","setColor","setRoute","frame","setObstacles","setCheckpoints",
     "syncTowers","syncCreeps","syncShots","showGhost","fired","towerEffect","impact",
     "lightning"].map(key => [key, () => {}]));
   game.hud = Object.fromEntries(["select","hint","watching","pop","banner","popup"]
@@ -132,7 +132,7 @@ async function run() {
 
   // Every tower that shoots and every creature has a sound, and a place in the mix.
   for (const [type, tower] of Object.entries(TOWERS)) {
-    if (!["drum","totem","mine"].includes(type)) assert(CLIPS[cueFor("fire",{type})],`${tower.name} is heard`);
+    if (!["drum","totem","mine","barricade"].includes(type)) assert(CLIPS[cueFor("fire",{type})],`${tower.name} is heard`);
   }
   for (const unit of Object.keys(UNITS)) {
     if (unit !== "sovereign") assert(CLIPS[cueFor("kill",{unit})],`${unit} is heard`);

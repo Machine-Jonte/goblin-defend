@@ -47,7 +47,7 @@ export const ArenaView = class {
       transparent: true,
       opacity: 0.85,
       depthWrite: false
-    }), 121), this.route.count = 0, this.route.renderOrder = 2, this.root.add(this.route), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+    }), 165 * 5), this.route.count = 0, this.route.renderOrder = 2, this.root.add(this.route), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
       color: 4521830,
       transparent: true,
       opacity: 0.45,
@@ -134,9 +134,9 @@ export const ArenaView = class {
     t.name = "tower";
     t.position.set(colX(e.c), 0.07, rowZ(e.r));
     let n = new Mesh(TOWER_BASE_GEOMETRY, this.plinthMat);
-    n.position.y = 0.08, n.castShadow = true, n.receiveShadow = true, t.add(n);
+    n.position.y = 0.08, n.castShadow = true, n.receiveShadow = true, e.type !== "barricade" && t.add(n);
     let i = towerModel(e.type);
-    i.position.y = 0.16, t.add(i);
+    i.position.y = e.type === "barricade" ? 0 : 0.16, t.add(i);
     let s = new Group();
     t.add(s), this.root.add(t);
     let a = {
@@ -514,12 +514,32 @@ export const ArenaView = class {
       n = new Quaternion(),
       i = new Vector3(0, 1, 0),
       s = 0;
+    // A route through checkpoints can walk a stretch twice: once is drawn, and
+    // both ways of a two-way stretch keep to their own side.
+    const key = (a, b) => (e[a][1] * 11 + e[a][0]) * 165 + e[b][1] * 11 + e[b][0], ways = new Set(), drawn = new Set();
+    for (let a = 0; a < e.length - 1; a++) ways.add(key(a, a + 1));
     for (let a = 0; a < e.length - 1; a++) {
+      if (drawn.has(key(a, a + 1))) continue;
+      drawn.add(key(a, a + 1));
       let [o, c] = e[a],
         [l, h] = e[a + 1];
-      n.setFromAxisAngle(i, Math.atan2(o - l, c - h)), t.compose(new Vector3((colX(o) + colX(l)) / 2, 0.085, (rowZ(c) + rowZ(h)) / 2), n, new Vector3(1, 1, 1)), this.route.setMatrixAt(s++, t);
+      const side = ways.has(key(a + 1, a)) ? .2 : 0;
+      n.setFromAxisAngle(i, Math.atan2(o - l, c - h)), t.compose(new Vector3((colX(o) + colX(l)) / 2 - (h - c) * side, 0.085, (rowZ(c) + rowZ(h)) / 2 + (l - o) * side), n, new Vector3(1, 1, 1)), this.route.setMatrixAt(s++, t);
     }
     this.route.count = s, this.route.instanceMatrix.needsUpdate = true;
+  }
+  setCheckpoints(cells) {
+    if (this.checkpoints) this.root.remove(this.checkpoints);
+    this.checkpoints = new Group();
+    this.checkpoints.name = "checkpoints";
+    cells.forEach((cell, i) => {
+      const mark = prop("checkpoint-" + (i + 1));
+      mark.position.set(colX(cell % 11), .07, rowZ(Math.floor(cell / 11)));
+      mark.traverse(mesh => { if (mesh.isMesh) mesh.receiveShadow = true; });
+      this.checkpoints.add(mark);
+    });
+    this.root.add(this.checkpoints);
+    this.world.shadowDirty = this.world.staticDirty = true;
   }
   setObstacles(cells) {
     const signature = cells.join(",");
@@ -878,6 +898,7 @@ export const ArenaView = class {
     }
     this.fx = [];
     if (this.obstacles) this.root.remove(this.obstacles);
+    if (this.checkpoints) this.root.remove(this.checkpoints), this.checkpoints = null;
     for (let e of this.towers.values()) this.root.remove(e.obj);
     this.towers.clear();
     for (let e of this.creeps.values()) this.release(e);

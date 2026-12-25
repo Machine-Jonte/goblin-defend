@@ -8,7 +8,7 @@ const {interpolateCreeps} = require("../src/net/snapshot.js");
 // still get, so guests here do not say they can read the packed ones.
 // packed-updates.cjs covers those.
 const PACKED = process.env.PACKED === "1";
-function createPeers(ids = [1, 2], bots = 0, coverage = 0) {
+function createPeers(ids = [1, 2], bots = 0, coverage = 0, rules = {checkpointCount: 0, rockRemoval: true}) {
   const state = {packed: PACKED, time: 100, T: -60, host: ids[0], queue: [], sent: [], peers: new Map()};
   const clone = value => JSON.parse(JSON.stringify(value));
   function queue(from, to, message) {
@@ -37,7 +37,7 @@ function createPeers(ids = [1, 2], bots = 0, coverage = 0) {
     const events = [];
     const peer = {net, name, events, emit(event, ...args) { for (const fn of listeners.get(event) || []) fn(...args); }};
     state.peers.set(id, peer);
-    peer.match = new Match(net, {on: (...args) => events.push(args)}, coverage);
+    peer.match = new Match(net, {on: (...args) => events.push(args)}, coverage, rules);
     peer.match.now = () => state.time;
     peer.match.hostT = () => state.T;
     return peer.match;
@@ -213,12 +213,12 @@ function pathAndPilotChecks() {
   const field = host.authoritativeFields.get(2);
   field.gold = 10000;
   for (const [c, r] of [[8, 7], [9, 6], [9, 8], [10, 6]]) {
-    guest.build(c, r, "rock");
+    guest.build(c, r, "barricade");
     room.drain();
   }
   field.spawn({...UNITS.ghoul, unit: "ghoul", bounty: 1, from: 1});
   Object.assign(field.creeps[0], {x: 9.5, y: 7.5, tc: 9, tr: 7});
-  guest.build(10, 7, "rock");
+  guest.build(10, 7, "barricade");
   room.drain();
   assert.equal(room.results(2).at(-1).error, "that would trap a creep");
   assert.equal(field.obstacles[87], 0);
@@ -299,8 +299,8 @@ function invalidChecks() {
   rejected("upgrade", {c: 4, r: 7}, "already fully upgraded");
   guest.sell(4, 7);
   room.drain();
-  for (let c = 0; c < 10; c++) { guest.build(c, 7, "rock"); room.drain(); }
-  rejected("build", {c: 10, r: 7, k: "rock"}, "that would block the path");
+  for (let c = 0; c < 10; c++) { guest.build(c, 7, "barricade"); room.drain(); }
+  rejected("build", {c: 10, r: 7, k: "barricade"}, "that would block the path");
   const before = field.snapshot(true, true);
   const lastId = host.lastIntent.get(2);
   const attack = action => { room.advance(1.01, false); host.onMessage(action, 2); room.drain(); };

@@ -91,8 +91,8 @@ function economyChecks() {
   assert.equal(field.income,10);
   assert.equal(field.upgrade(4,7),false);
   for (const [key,tower] of Object.entries(towers)) {
-    assert.equal(tower.lv.length,5);
-    if (tower.buildable === false) continue;
+    assert.equal(tower.lv.length,tower.role === "Wall" ? 1 : 5);
+    if (tower.buildable === false || tower.role === "Wall") continue;
     const field = new Field(1);
     field.gold = 100000;
     const built = field.build(4,7,key);

@@ -11,7 +11,7 @@ const replica = new Field(1);
 Object.defineProperty(replica, "creeps", {get() { throw new Error("Renderer used client combat"); }});
 Object.defineProperty(replica, "shots", {get() { throw new Error("Renderer used client projectiles"); }});
 game.match = {
-  mySeat:1, field:replica, net:{isHost:false}, obstacles:[],
+  mySeat:1, field:replica, net:{isHost:false}, obstacles:[80], checkpoints:[],
   snaps:new Map([[1,snapshot],[2,snapshot]]),
   seatOf:seat => ({seat,name:"Player",color:1}), now:() => 1
 };
@@ -24,7 +24,7 @@ game.hud = {watching() {}};
 game.relayout = () => {};
 let displayed, shots, rocks, syncs = 0;
 game.view = {
-  clear() {}, setColor() {}, setRoute() {}, frame() {},
+  clear() {}, setColor() {}, setRoute() {}, setCheckpoints() {}, frame() {},
   setObstacles:next => { rocks = next; },
   syncTowers() { syncs++; },
   syncCreeps:next => { displayed = next; },
@@ -48,9 +48,9 @@ const mirroredRoute = mirror.dist, mirroredTower = mirror.towers.get(26);
 for (let i = 0; i < 100; i++) mirror.applySnapshot(snapshot.cur, snapshot.towers.map(row => [...row]));
 assert.equal(mirror.dist, mirroredRoute, "Read-only mirrors also avoid redundant pathfinding");
 assert.equal(mirror.towers.get(26), mirroredTower, "Read-only tower identity survives unchanged snapshots");
-snapshot.cur = {...snapshot.cur,T:1,tv:2,br:[80]};
+snapshot.cur = {...snapshot.cur,T:1,tv:2,rm:[80]};
 game.visualFrame();
-assert(rocks.includes(80), "Rock-only revisions refresh geometry even with the same tower list");
+assert(!rocks.includes(80), "Rock-only revisions refresh geometry even with the same tower list");
 assert.equal(syncs, 2);
 const events = [];
 game.fieldEvent = (...event) => events.push(event);

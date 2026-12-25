@@ -7,8 +7,7 @@
 // old bot walked a fixed list of cells and stopped at the first one it could
 // not build - an obstacle rock, mostly - so on rocky maps it never built or
 // upgraded again; this one skips what it cannot use and keeps choosing.
-import { START, UNIT_KEYS, UNITS, TOWERS } from "./config.js";
-import { rockSpec } from "./catalog.js";
+import { START, UNIT_KEYS, UNITS, TOWERS, sellValue } from "./config.js";
 import { cellIndex } from "./path.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
@@ -18,11 +17,11 @@ export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
 // few big creatures instead of a stream of Ghouls. slip: the chance a
 // decision is a random affordable one rather than the best.
 const LEVELS = {
-  easy: {think: 2, share: 0.4, save: 1, actions: 1, slip: 0.35, rocks: false, swaps: 0.5,
+  easy: {think: 2, share: 0.4, save: 1, actions: 1, slip: 0.35, barricades: false, swaps: 0.5,
     roster: ["archer", "mage", "siege", "poison"]},
-  normal: {think: 1, share: 0.6, save: 2, actions: 1, slip: 0.08, rocks: true, swaps: 0.8,
+  normal: {think: 1, share: 0.6, save: 2, actions: 1, slip: 0.08, barricades: true, swaps: 0.8,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum"]},
-  hard: {think: 0.6, share: 0.75, save: 3, actions: 2, slip: 0, rocks: true, swaps: 1,
+  hard: {think: 0.6, share: 0.75, save: 3, actions: 2, slip: 0, barricades: true, swaps: 1,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
 export const botLevel = level => LEVELS[level] ? level : "normal";
@@ -146,9 +145,9 @@ export const Bot = class {
       if (why === "a creep is there") { if (++tries >= 6) return false; continue; }
       if (why) { this.skip.push(cell); continue; }
       if (gold >= TOWERS.watch.lv[0].cost) return !!f.build(c, r, "watch");
-      // A rock is half a watchtower's price and walls as well; a later
-      // remover can make room for a tower there.
-      if (L.rocks && gold >= rockSpec.lv[0].cost) return !!f.build(c, r, "rock");
+      // A barricade is half a watchtower's price and walls as well; a tower
+      // can replace it later.
+      if (L.barricades && gold >= TOWERS.barricade.lv[0].cost) return !!f.build(c, r, "barricade");
       return false;
     }
     return null;
@@ -170,15 +169,15 @@ export const Bot = class {
       const gain = this.worth(t.type, t.lvl + 1, t.c, t.r, route, towers) - this.worth(t.type, t.lvl, t.c, t.r, route, towers);
       if (gain > 0) out.push({cost, worth: gain / cost, run: () => f.upgrade(t.c, t.r)});
     }
-    // Swap a plain watchtower in the walls for a stronger kind: the same cell,
+    // Swap a barricade or plain watchtower in the walls for a tower: the same cell,
     // so the maze does not change. A few of the best placed ones per think.
-    const watches = towers.filter(t => t.type === "watch" && t.lvl === 0)
+    const watches = towers.filter(t => (t.type === "watch" || t.type === "barricade") && t.lvl === 0)
       .map(t => ({t, cover: this.cover(t.c, t.r, 3, route)})).sort((a, b) => b.cover - a.cover).slice(0, 4);
     for (const {t} of watches) for (const type of L.roster) {
-      const cost = TOWERS[type].lv[0].cost - Math.floor(t.spent * 0.7);
-      const gain = (this.worth(type, 0, t.c, t.r, route, towers) * Math.pow(0.85, counts[type] || 0) - this.worth("watch", 0, t.c, t.r, route, towers)) * L.swaps;
+      const cost = TOWERS[type].lv[0].cost - sellValue(t);
+      const gain = (this.worth(type, 0, t.c, t.r, route, towers) * Math.pow(0.85, counts[type] || 0) - this.worth(t.type, 0, t.c, t.r, route, towers)) * L.swaps;
       if (gain > 0) out.push({cost, worth: gain / cost, run: () => {
-        if (f.gold < TOWERS[type].lv[0].cost - Math.floor(t.spent * 0.7)) return false;
+        if (f.gold < TOWERS[type].lv[0].cost - sellValue(t)) return false;
         f.sell(t.c, t.r);
         return !!f.build(t.c, t.r, type) || !!f.build(t.c, t.r, "watch");
       }});
@@ -187,7 +186,7 @@ export const Bot = class {
     // A rock remover to put a tower where a rock walls a busy stretch, ahead
     // of most of the ranked list when due.
     const calm = f.T - this.leakAt > 60;
-    if (calm && L.rocks && f.rockRemovals < 5 && f.T > 120) {
+    if (calm && L.barricades && f.rockRemoval && f.rockRemovals < 5 && f.T > 120) {
       let best = null, bestCover = 7;
       for (const cell of WALLS) {
         if (!f.obstacles[cell]) continue;
