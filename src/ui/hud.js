@@ -100,7 +100,7 @@ const HUD_CSS = `
 .tab.on { border-image-source:var(--green); color:var(--cream); }
 .tab[data-tab] { position:relative; min-width:86px; min-height:46px; text-align:center; line-height:15px; }
 .tab .purse { display:flex; align-items:center; justify-content:center; gap:3px; font-size:15px; color:#fff; font-variant-numeric:tabular-nums; }
-.tab .count { position:absolute; right:-9px; top:-13px; min-width:20px; padding:0 4px; font-size:12px; line-height:18px; border-radius:11px; color:#fff; background:#b3372c; border:2px solid var(--ink); }
+.tab .count { position:absolute; left:-10px; top:-11px; z-index:1; min-width:20px; padding:0 4px; font-size:12px; line-height:18px; border-radius:11px; color:#fff; background:#b3372c; border:2px solid var(--ink); }
 .tab .count[hidden] { display:none; }
 .tab.paid .purse { animation:paid .9s ease-out; }
 @keyframes paid { 25% { transform:scale(1.3); color:var(--gold); } }
