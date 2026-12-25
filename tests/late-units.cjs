@@ -8,7 +8,7 @@ const {interpolateCreeps} = require("../src/net/snapshot.js");
 const {spec} = require("../src/models/models.js");
 const {CREATURES} = require("../src/models/creatures.js");
 const keys = ["colossus","revenant","sovereign"];
-assert.deepEqual(UNIT_KEYS.slice(-4),["brute",...keys]);
+assert.deepEqual(UNIT_KEYS.filter(key=>["brute","shaman",...keys].includes(key)),["brute","colossus","revenant","shaman","sovereign"]);
 // Each late tier is its own rigged model, not a recoloured lower tier.
 for (const key of keys) {
   const model=spec("gd2-"+key);
@@ -16,55 +16,14 @@ for (const key of keys) {
   assert(!units[key].visualBase,key+" no longer borrows another creature's model");
 }
 
-// Identical sixteen-building maze and send time: only upgrades change.
-const layout = new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
-layout.gold = 1000000;
 const cells = [];
 for (let r=2;r<13;r++) for (let c=0;c<11;c++) cells.push({c,r});
 cells.sort((a,b)=>Math.abs(a.c-5)-Math.abs(b.c-5)||Math.abs(a.r-7)-Math.abs(b.r-7));
-const maze = [];
-for (const [type,count] of [["archer",8],["sniper",4],["mage",2],["drum",1],["totem",1]]) {
-  let built=0;
-  for (const {c,r} of cells) {
-    if (layout.whyNot(c,r,type)) continue;
-    layout.build(c,r,type);
-    maze.push({c,r,type});
-    if (++built===count) break;
-  }
-  assert.equal(built,count);
-}
-function fight(unit,top) {
-  const field = new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
-  field.gold=1000000;
-  maze.forEach(({c,r,type},index)=>{
-    assert(field.build(c,r,type));
-    for(let i=0;i<3+(index<top);i++) assert(field.upgrade(c,r));
-  });
-  const spent=1000000-field.gold;
-  field.T=480;field.round=17;
-  let damage=0;
-  const hurt=field.hurt.bind(field);
-  field.hurt=(creep,amount,shot)=>{
-    const before=creep.hp;
-    hurt(creep,amount,shot);
-    damage+=before-creep.hp;
-  };
-  field.receive(unit,2,480);
-  for(let i=0;i<12000&&(field.creeps.length||field.queue.length);i++) field.step();
-  assert.equal(field.creeps.length+field.queue.length,0);
-  return {unit,top,spent,kills:field.kills,leaks:field.leaked,damage:Math.round(damage),hp:units[unit].hp*4};
-}
-const rows=["brute",...keys].flatMap(key=>[0,1,2,4,6,8,16].map(top=>fight(key,top)));
-console.table(rows);
-
+// Out of the send menu, still working creatures: walk, snapshot and restore.
 for(const key of keys) {
-  const unit=units[key];
-  const previous=units[UNIT_KEYS[UNIT_KEYS.indexOf(key)-1]];
-  assert(unit.cost>previous.cost && unit.hp>previous.hp && unit.armor>previous.armor && unit.lives>previous.lives);
   const field=new Field(1,{researched:RESEARCH_KEYS});
-  field.sendGold=unit.cost*2;
-  assert(field.queueUnit(key));assert(field.queueUnit(key));
-  assert.equal(field.sendGold,0);
+  field.sendGold=1e6;
+  assert.equal(field.whyNotSend(key),"unknown unit");
   field.receive(key,2,480);
   field.step();
   const snapshot=field.snapshot(true,true);
@@ -78,7 +37,8 @@ for(const key of keys) {
   assert(snap.c[0][0]>=0 && snap.c[0][0]<=11 && snap.c[0][1]>=0 && snap.c[0][1]<=15);
 }
 
-// The shipped host router sends each tier to every living rival, not self.
+// The shipped host router sends each unit to every living rival, not self.
+const sent=["slime","orc","shaman"];
 const routed=[];
 const match=Object.create(Match.prototype);
 match.net={isHost:true};
@@ -87,29 +47,22 @@ match.hostT=()=>480;
 match.seats=[1,2,3,4].map(seat=>({seat,out:seat===4?10:null,sentByType:{}}));
 match.authoritativeFields=new Map(match.seats.map(({seat})=>[seat,new Field(seat,{researched:RESEARCH_KEYS})]));
 match.launches=[];
-match.authoritativeFields.get(1).launch=units=>match.launches.push([1,units]);
+match.authoritativeFields.get(1).trained={spell:"heal"};
+match.authoritativeFields.get(1).launch=(units,trained)=>match.launches.push([1,units,trained]);
 match.authoritativeFields.get(1).sendGold=100000;
 match.broadcastFields=()=>{};
 for(const [seat,field] of match.authoritativeFields) {
   const receive=field.receiveWave.bind(field);
-  field.receiveWave=(units,from,T)=>{for(const [k] of units)routed.push({k,to:seat});receive(units,from,T);};
+  field.receiveWave=(units,from,T,trained)=>{for(const [k] of units)routed.push({k,to:seat});receive(units,from,T,trained);};
 }
-for(const key of keys) assert.equal(match.route(1,key),null);
-assert.equal(match.authoritativeFields.get(1).sendGold,100000-keys.reduce((sum,key)=>sum+units[key].cost,0));
+for(const key of sent) assert.equal(match.route(1,key),null);
+assert.equal(match.authoritativeFields.get(1).sendGold,100000-sent.reduce((sum,key)=>sum+units[key].cost,0));
 assert.deepEqual(routed,[]);
 match.authoritativeFields.get(1).endRound();
 match.deliverWaves();
 assert.deepEqual(routed.map(({k,to})=>[k,to]),
-  [2,3].flatMap(seat=>keys.map(key=>[key,seat])));
-assert.deepEqual(match.seats[0].sentByType,{colossus:1,revenant:1,sovereign:1});
-assert(keys.every(key=>rows.find(row=>row.unit===key&&row.top===0).leaks>0));
-assert(keys.slice(0,2).every(key=>rows.find(row=>row.unit===key&&row.top===16).leaks===0));
-assert(rows.filter(row=>row.unit==="sovereign").every(row=>row.leaks===20&&row.kills===0&&row.damage===0));
-for (const [unit,needed] of [["brute",1],["colossus",16],["revenant",16]]) {
-  assert(rows.find(row=>row.unit===unit&&row.top===needed).kills===1);
-  const weaker=rows.filter(row=>row.unit===unit&&row.top<needed);
-  assert(weaker.every(row=>row.leaks===units[unit].lives),`${unit} requires additional upgrades`);
-}
+  [2,3].flatMap(seat=>sent.map(key=>[key,seat])));
+assert.deepEqual(match.seats[0].sentByType,{slime:4,orc:1,shaman:1});
 
 // Maximum-level damage, splash, DOT, vulnerability, slows, stuns and auras.
 const defended=new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
@@ -169,4 +122,4 @@ assert.equal(resumed.leaked,20);
 assert.equal(resumed.lives,initialLives-20);
 assert.equal(resumed.kills,0);
 console.log(`PASS: unstoppable Sovereign escaped unharmed in ${ticks} ticks against 14 maximum-level towers, ${hits} hits and ${controls} control attempts; normal 20-life deduction and snapshot replay.`);
-console.log("PASS: late-tier economy, setup lock, all-rival routing, stats, mini-map keys, deterministic snapshot replay and upgraded counters.");
+console.log("PASS: all-rival routing, mini-map keys and deterministic snapshot replay of the units out of the menu.");

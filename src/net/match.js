@@ -3,6 +3,7 @@ import { ArenaTrack } from "./snapshot.js";
 import { snapshotDelta, applyDelta } from "./delta.js";
 import { packArena, unpackArena, packText, unpackText } from "./compact.js";
 import { SETUP_SECONDS, UNITS, TOWERS } from "../rules/config.js";
+import { packSize } from "../rules/training.js";
 import { obstacleCoverageDefault, safeObstacleCoverage, matchObstacles, checkpointsDefault, safeCheckpointCount, matchCheckpoints, buildSpec, simulationCopy } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
 import { Bot, BOT_LEVELS, botLevel } from "../rules/bot.js";
@@ -440,7 +441,7 @@ export const Match = class {
     this.publishCheckpoint();
   }
   makeField(seat, readOnly = false) {
-    const field = new Field(seat, {seed: this.obstacleSeed + seat, obstacles: this.obstacles, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval, readOnly, launch: readOnly ? null : units => this.launches.push([seat, units]),
+    const field = new Field(seat, {seed: this.obstacleSeed + seat, obstacles: this.obstacles, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval, readOnly, launch: readOnly ? null : (units, trained) => this.launches.push([seat, units, trained]),
       events: readOnly ? null : (event, payload) => {
         if (this.net.isHost && seat === this.mySeat) this.ui.on("event", [event, payload, seat, field.eventSequence, true, field.T]);
       }});
@@ -500,6 +501,7 @@ export const Match = class {
     }
     if (action.op === "unsend") return field.outbox.some(([key]) => key === action.k) ? null : "not in the wave";
     if (action.op === "repeat") return field.lastWave.length ? field.lastWave.every(([key]) => field.whyNotSend(key)) ? field.whyNotSend(field.lastWave[0][0]) : null : "no wave sent yet";
+    if (action.op === "train") return field.whyNotTrain(action.k);
     if (action.op === "research") return field.whyNotResearch(action.k);
     if (action.op === "pilot") return typeof action.value === "boolean" || typeof action.value === "number" && Number.isFinite(action.value) && action.value >= 0 && action.value <= 1 ? null : "invalid autopilot";
     if (!["build", "upgrade", "sell"].includes(action.op)) return "unknown action";
@@ -520,6 +522,7 @@ export const Match = class {
     if (action.op === "send") field.queueUnit(action.k);
     else if (action.op === "unsend") field.unqueueUnit(action.k, action.i);
     else if (action.op === "repeat") field.repeatWave();
+    else if (action.op === "train") field.train(action.k);
     else if (action.op === "research") field.research(action.k, Math.min(this.T, 0) || field.T);
     else if (action.op === "build") field.build(action.c, action.r, action.k);
     else if (action.op === "upgrade") field.upgrade(action.c, action.r);
@@ -533,10 +536,10 @@ export const Match = class {
   // Waves whose round has ended walk to everyone else still in the game. All
   // arenas have reached the same moment when this runs.
   deliverWaves() {
-    for (const [seat, units] of this.launches.splice(0)) {
+    for (const [seat, units, trained] of this.launches.splice(0)) {
       const sentByType = this.seatOf(seat).sentByType ||= {};
-      for (const [key, count] of units) sentByType[key] = (sentByType[key] || 0) + count * UNITS[key].n;
-      for (const other of this.seats) if (other.seat !== seat && this.alive(other.seat)) this.authoritativeFields.get(other.seat)?.receiveWave(units, seat);
+      for (const [key, count] of units) sentByType[key] = (sentByType[key] || 0) + count * packSize(key, trained);
+      for (const other of this.seats) if (other.seat !== seat && this.alive(other.seat)) this.authoritativeFields.get(other.seat)?.receiveWave(units, seat, undefined, trained);
     }
   }
   route(seat, key) {
@@ -561,7 +564,7 @@ export const Match = class {
   // What you build or send shows at once, when the host's rules allow it on what this
   // player last saw. The host still decides.
   predict(action) {
-    if (!["build", "upgrade", "sell", "send", "unsend", "repeat", "research"].includes(action.op) || !this.field?.readOnly) return;
+    if (!["build", "upgrade", "sell", "send", "unsend", "repeat", "train", "research"].includes(action.op) || !this.field?.readOnly) return;
     if (this.actionError(this.mySeat, action, this.field)) return;
     const tower = this.field.towers.get(action.r * 11 + action.c);
     const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, type: tower?.type, lvl: tower?.lvl, now: this.T, at: this.now(), T: null};
@@ -596,6 +599,7 @@ export const Match = class {
   build(c, r, k) { return this.submit("build", {c, r, k}); }
   upgrade(c, r) { return this.submit("upgrade", {c, r}); }
   research(k) { return this.submit("research", {k}); }
+  train(k) { return this.submit("train", {k}); }
   sell(c, r) { return this.submit("sell", {c, r}); }
   send(k) { return this.submit("send", {k}); }
   unsend(k, i) { return this.submit("unsend", {k, i}); }
@@ -1274,8 +1278,9 @@ export const Match = class {
       const bot = player.disconnected && !player.exited ? null : this.botFields.get(seat)?.bot || this.pilots.get(seat);
       if (bot) {
         const send = key => this.applyAction(seat, {op: "send", k: key}) === null;
-        if (T < 0) bot.prepare(send, T);
-        else if (this.phase === "play") bot.think(send);
+        const rivals = [...this.authoritativeFields.values()].filter(other => other !== field && !other.dead);
+        if (T < 0) bot.prepare(send, T, rivals);
+        else if (this.phase === "play") bot.think(send, rivals);
       }
     }
     this.deliverWaves();

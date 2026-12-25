@@ -1,10 +1,11 @@
 // One player's arena: towers, creatures, gold, lives, sends and combat. It is
 // pure (no three.js, no DOM, no clock of its own), so the host runs every
 // arena, clients replay snapshots of it, and tests/ drive it directly.
-import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, SEND_SPACING, TICK, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
+import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, SEND_SPACING, TICK, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
 import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
+import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, packSize, trainingCost, trainingGrowth, unitStats } from "./training.js";
 import { comboOf, footprint, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
@@ -15,14 +16,16 @@ const EVENT_FIELDS = {
   hit: ["type", "lvl", "x", "y", "sx", "sy"],
   chain: ["from", "to", "n"],
   combo: ["key", "x", "y"],
+  cast: ["spell", "x", "y"],
   kill: ["id", "unit", "model", "x", "y"],
   leak: ["id", "unit", "model", "x", "y", "lives"],
   incoming: ["kind", "from", "n"]
 };
 // Combat effects are only worth sending while they can still be shown.
-export const eventLifetime = kind => ["fire", "hit", "chain", "combo"].includes(kind) ? .4 : 2;
-// What towers have done to a creature, as bits in its snapshot row.
-export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16};
+export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "cast"].includes(kind) ? .4 : 2;
+// What towers and shamans have done to a creature, as bits in its snapshot row
+// (which holds one byte of them).
+export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128};
 const COMBO_NOTICE = .6;
 export const hpPercent = (hp, maxHp) => Math.round(hp / maxHp * 1000) / 10;
 const place = ({x, y}) => ({x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100});
@@ -64,6 +67,8 @@ export const Field = class {
     // What the Engineering Hub has found out, and what it is working on: [key, done at].
     this.researched = new Set(t.researched || []);
     this.researching = null;
+    // What the Training Ground has taught this player's units (training.js).
+    this.trained = {...t.trained};
     for (let cell of t.obstacles || []) this.obstacles[cell] = 1;
     this.blocked.set(this.obstacles);
     this.reroute();
@@ -85,7 +90,7 @@ export const Field = class {
     for (let leg = this.checkpoints.length - 1; leg >= 0; leg--) this.legTail[leg] = this.legTail[leg + 1] + this.legDist[leg + 1][this.checkpoints[leg]];
   }
   emit(e, t) {
-    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "dead", "incoming"].includes(e)) {
+    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming"].includes(e)) {
       const payload = e === "dead" ? {id: this.id, lives: this.lives, T: this.T} : eventPayload(e, t);
       this.eventLog.push([++this.eventSequence, this.T, e, payload]);
       if (this.eventLog.length > 256) this.eventLog.shift();
@@ -141,6 +146,14 @@ export const Field = class {
   replaceValue(cells, type) {
     return cells.reduce((sum, cell) => sum + (this.canReplace(cell, type) ? sellValue(this.towers.get(cell)) : 0), 0);
   }
+  // How many stages a large building has gained by what was found out in it.
+  growth(type) {
+    return type === "hub" ? topLevel(this.researched) - FIRST_LEVELS : trainingGrowth(this.trained);
+  }
+  grow(type) {
+    const building = this.building(type), level = this.growth(type);
+    if (building && building.lvl !== level) building.lvl = level, this.tv++;
+  }
   // The first building of a type, for those a player has one of.
   building(type) {
     for (const tower of this.towers.values()) if (tower.type === type) return tower;
@@ -159,7 +172,7 @@ export const Field = class {
     const cells = footprint(tower.type, tower.c, tower.r);
     this.gold += this.replaceValue(cells, tower.type) - tower.spent;
     for (const cell of cells) this.towers.delete(cell), this.blocked[cell] = 1;
-    if (TOWERS[tower.type].grows) tower.lvl = topLevel(this.researched) - FIRST_LEVELS;
+    if (TOWERS[tower.type].grows) tower.lvl = this.growth(tower.type);
     this.towers.set(tower.i, tower);
   }
   // Takes one away for its price. The Hub gives back what it had not finished.
@@ -242,8 +255,7 @@ export const Field = class {
     const [key] = this.researching;
     this.researched.add(key);
     this.researching = null;
-    const hub = this.building("hub"), level = topLevel(this.researched) - FIRST_LEVELS;
-    if (hub && hub.lvl !== level) hub.lvl = level, this.tv++;
+    this.grow("hub");
     this.emit("research", {key});
   }
   upgrade(e, t) {
@@ -293,14 +305,37 @@ export const Field = class {
   }
   // Units wait in the outbox, paid from send gold, until the round ends.
   get outboxCount() {
-    return this.outbox.reduce((sum, [key, count]) => sum + count * UNITS[key].n, 0);
+    return this.outbox.reduce((sum, [key, count]) => sum + count * packSize(key, this.trained), 0);
   }
   whyNotSend(key) {
-    if (!Object.prototype.hasOwnProperty.call(UNITS, key)) return "unknown";
+    if (!SEND_KEYS.includes(key)) return "unknown unit";
     if (this.dead) return "you are out";
+    if (key === "shaman" && !this.trained.spell) return "teach the Shaman a spell first";
     if (this.sendGold < UNITS[key].cost) return "not enough send gold";
-    if (this.outboxCount + UNITS[key].n > WAVE_LIMIT) return "this wave is full";
+    if (this.outboxCount + packSize(key, this.trained) > WAVE_LIMIT) return "this wave is full";
     return null;
+  }
+  whyNotTrain(key) {
+    if (!isTraining(key)) return "unknown training";
+    if (this.dead) return "you are out";
+    if (!this.building("training")) return "build a Training Ground first";
+    const cost = trainingCost(this.trained, key);
+    if (cost === null) return key.startsWith("spell.") ? "the Shaman knows its spell already" : "fully trained";
+    return this.sendGold < cost ? "not enough send gold" : null;
+  }
+  // Counts for every unit that has not set out yet, those in the queue included.
+  train(key) {
+    if (this.readOnly || this.whyNotTrain(key)) return false;
+    this.emit("train", {key});
+    return this.learn(key);
+  }
+  learn(key) {
+    this.sendGold -= trainingCost(this.trained, key);
+    const [unit, what] = key.split(".");
+    if (unit === "spell") this.trained.spell = what;
+    else this.trained[key] = (this.trained[key] || 0) + 1;
+    this.grow("training");
+    return true;
   }
   // The queue keeps the order units were bought in: [unit, how many in a row].
   putInQueue(key) {
@@ -338,32 +373,31 @@ export const Field = class {
       this.sent += this.outboxCount;
       this.lastWave = this.outbox;
       this.outbox = [];
-      this.launch?.(this.lastWave);
+      this.launch?.(this.lastWave, {...this.trained});
     }
     const build = buildAllowance(this.round), send = sendAllowance(this.round);
     this.gold += build;
     this.sendGold = send;
     this.emit("round", {n: this.round, build, send});
   }
-  // What one unit is made of when it sets out at time T.
-  unitSpecs(key, from, T) {
-    const unit = UNITS[key], hp = Math.round(unit.hp * unitHpScale(T));
-    return Array.from({length: unit.n}, () => ({unit: key, model: unit.model, tint: unit.tint, scale: unit.scale,
-      hp, speed: unit.speed, armor: unit.armor, lives: unit.lives, from}));
+  // The creatures one unit is made of when it sets out at time T.
+  unitSpecs(key, from, T, trained) {
+    const unit = UNITS[key];
+    return Array.from({length: packSize(key, trained)}, () => ({unit: key, model: unit.model, tint: unit.tint, scale: unit.scale, ...unitStats(key, trained, T), from}));
   }
-  receive(key, from, T = this.T) {
+  receive(key, from, T = this.T, trained = {}) {
     if (this.readOnly || !UNITS[key] || this.dead) return;
-    for (const spec of this.unitSpecs(key, from, T)) this.enqueue(spec);
-    this.emit("incoming", {kind: key, from, n: UNITS[key].n});
+    for (const spec of this.unitSpecs(key, from, T, trained)) this.enqueue(spec);
+    this.emit("incoming", {kind: key, from, n: packSize(key, trained)});
   }
   // A whole wave from one player, in the order it was bought. Each creature gets
   // a little way ahead before the next comes out; a big wave closes up, so that it
   // is through the gate in time. Several players' waves come in between each other.
-  receiveWave(units, from, T = this.T) {
+  receiveWave(units, from, T = this.T, trained = {}) {
     if (this.readOnly || this.dead) return;
-    const specs = units.flatMap(([key, count]) => Array.from({length: count}, () => this.unitSpecs(key, from, T)).flat());
+    const specs = units.flatMap(([key, count]) => Array.from({length: count}, () => this.unitSpecs(key, from, T, trained)).flat());
     if (!specs.length) return;
-    const gaps = specs.map(spec => WAVE_GAP / spec.speed);
+    const gaps = specs.map(spec => WAVE_GAP * (UNITS[spec.unit].close ?? 1) / spec.speed);
     const squeeze = Math.min(1, WAVE_SPREAD / gaps.reduce((sum, gap) => sum + gap, 0));
     const others = new Set(this.queue.map(({spec}) => spec.from)).size;
     let at = this.T + gaps[0] * squeeze * others / (others + 1);
@@ -372,7 +406,7 @@ export const Field = class {
       at += gaps[i] * squeeze;
     });
     this.queue.sort((a, b) => a.at - b.at);
-    for (const [key, count] of units) this.emit("incoming", {kind: key, from, n: count * UNITS[key].n});
+    for (const [key, count] of units) this.emit("incoming", {kind: key, from, n: count * packSize(key, trained)});
   }
   enqueue(e) {
     let t = this.queue.length ? this.queue[this.queue.length - 1].at : this.T - SEND_SPACING;
@@ -399,7 +433,7 @@ export const Field = class {
     while (t >= (this.round - 1) * ROUND_SECONDS) this.endRound();
     this.study();
     for (; this.queue.length && this.queue[0].at <= t;) this.spawn(this.queue.shift().spec);
-    this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
+    this.castSpells(), this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
   }
   spawn(e) {
     if (this.readOnly) return;
@@ -423,6 +457,33 @@ export const Field = class {
     };
     t.left = this.remaining(t), this.creeps.push(t);
   }
+  // Shamans cast as soon as they can on whoever of their own is near and has a use for it.
+  castSpells() {
+    for (const shaman of this.creeps) {
+      if (!shaman.spell || shaman.dying || shaman.gone || shaman.y < 0 || this.T < (shaman.castAt || 0)) continue;
+      const {key, amount, every} = shaman.spell, near = this.companions(shaman);
+      const wanted = {haste: c => !this.has(c, "haste"), shield: c => !this.has(c, "shield"), heal: c => c.hp < c.maxHp * (1 - amount / 2), ward: c => this.slowOf(c) > 0}[key];
+      if (!near.some(wanted)) continue;
+      shaman.castAt = this.T + every;
+      for (const creep of near) this.enchant(creep, key, amount);
+      this.emit("cast", {spell: key, ...place(shaman)});
+    }
+  }
+  companions(shaman) {
+    return this.creeps.filter(c => c.from === shaman.from && !c.dying && !c.gone && Math.hypot(c.x - shaman.x, c.y - shaman.y) <= SPELL_RANGE);
+  }
+  enchant(creep, spell, amount) {
+    const until = this.T + SPELLS[spell].lasts;
+    if (spell === "haste") creep.haste = Math.max(this.has(creep, "haste") ? creep.haste : 0, amount), creep.hasteUntil = until;
+    else if (spell === "shield") creep.shield = Math.max(this.has(creep, "shield") ? creep.shield : 0, creep.maxHp * amount), creep.shieldUntil = until;
+    else if (spell === "heal") creep.hp = Math.min(creep.maxHp, creep.hp + creep.maxHp * amount);
+    else creep.slowUntil = creep.poisonSlowUntil = 0, creep.wardUntil = this.T + amount;
+  }
+  // A shaman keeps up with the fastest of its companions.
+  paceOf(creep) {
+    if (!creep.spell) return creep.speed;
+    return this.companions(creep).reduce((pace, other) => Math.max(pace, other.speed), creep.speed);
+  }
   moveCreeps(e) {
     for (let t of this.creeps) {
       if (t.gone) continue;
@@ -432,7 +493,7 @@ export const Field = class {
       }
       const unstoppable = UNITS[t.unit]?.unstoppable;
       if (!unstoppable && this.T < (t.stunUntil || 0)) continue;
-      let i = t.speed * (unstoppable ? 1 : 1 - this.slowOf(t)) * e;
+      let i = this.paceOf(t) * (unstoppable ? 1 : (1 - this.slowOf(t)) * (this.has(t, "haste") ? 1 + t.haste : 1)) * e;
       for (; i > 0;) {
         let s = t.tr >= 15 ? EXIT_POINT.x : t.tc + 0.5,
           a = t.tr >= 15 ? EXIT_POINT.y : t.tr + 0.5,
@@ -460,12 +521,14 @@ export const Field = class {
       }
     }
   }
-  // Slows do not add up: the strongest one counts.
+  // Slows do not add up: the strongest one counts. Some creatures feel them more.
   slowOf(creep) {
-    return Math.max(this.T < creep.slowUntil ? creep.slow : 0, this.T < (creep.poisonSlowUntil || 0) ? creep.poisonSlow : 0);
+    const slow = Math.max(this.T < creep.slowUntil ? creep.slow : 0, this.T < (creep.poisonSlowUntil || 0) ? creep.poisonSlow : 0);
+    return Math.min(Math.max(slow, .9), slow * (creep.slowed || 1));
   }
   has(creep, status) {
-    const until = {frost: creep.slowUntil, poison: creep.poisonUntil, burn: creep.burnUntil, curse: creep.curseUntil, stun: creep.stunUntil}[status];
+    const until = {frost: creep.slowUntil, poison: creep.poisonUntil, burn: creep.burnUntil, curse: creep.curseUntil, stun: creep.stunUntil,
+      haste: creep.hasteUntil, shield: creep.shieldUntil, ward: creep.wardUntil}[status];
     return this.T < (until || 0);
   }
   statusBits(creep) {
@@ -508,7 +571,8 @@ export const Field = class {
         for (const creep of this.creeps) if (!creep.dying && !creep.gone && Math.hypot(creep.x - s, creep.y - a) <= i.range) this.hurt(creep, damage, {
           ...i,
           type: t.type,
-          kind: n.kind
+          kind: n.kind,
+          area: true
         });
         this.emit("fire", t);
         this.emit("hit", {type: t.type, lvl: t.lvl, x: s, y: a, sx: s, sy: a});
@@ -646,13 +710,15 @@ export const Field = class {
       t *= n.bonus;
     }
     t *= this.T < (e.curseUntil || 0) ? 1 + (e.vulnerability || 0) : 1;
+    if (e.resist && (n.splash || n.pierce || n.area)) t *= 1 - e.resist;
     let s = n.kind === "bolt" || n.kind === "frost" ? t : Math.max(t * 0.25, t - e.armor);
     if (matched?.radius && e.id === n.target) this.combust(e, matched);
     for (const type of ["poison", "burn"]) if (n[type + "Dps"]) {
       e[type + "Dps"] = Math.max(this.T < (e[type + "Until"] || 0) ? e[type + "Dps"] || 0 : 0, n[type + "Dps"]);
       e[type + "Until"] = this.T + n[type + "T"];
     }
-    if (n.poisonSlow) {
+    const warded = this.has(e, "ward");
+    if (n.poisonSlow && !warded) {
       e.poisonSlow = Math.max(this.T < (e.poisonSlowUntil || 0) ? e.poisonSlow : 0, n.poisonSlow);
       e.poisonSlowUntil = this.T + n.poisonT;
     }
@@ -661,7 +727,12 @@ export const Field = class {
       e.curseUntil = this.T + n.curseT;
     }
     if (n.stunT) e.stunUntil = Math.max(e.stunUntil || 0, this.T + n.stunT);
-    e.hp -= s, n.slow && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && !e.dying && (e.hp = 0, e.dying = 1e-6, this.kills++, this.emit("kill", e));
+    if (e.shield && this.has(e, "shield")) {
+      const taken = Math.min(e.shield, s);
+      e.shield -= taken, s -= taken;
+      if (!e.shield) e.shieldUntil = 0;
+    }
+    e.hp -= s, n.slow && !warded && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && !e.dying && (e.hp = 0, e.dying = 1e-6, this.kills++, this.emit("kill", e));
   }
   // The poison still to come goes off at once, over everyone close by. The slow
   // it brought stays.
@@ -670,7 +741,7 @@ export const Field = class {
     creep.poisonUntil = 0;
     creep.poisonDps = 0;
     this.notice(combo.key, creep);
-    for (const other of this.creeps) if (Math.hypot(other.x - creep.x, other.y - creep.y) <= combo.radius) this.hurt(other, left, {kind: "bolt"});
+    for (const other of this.creeps) if (Math.hypot(other.x - creep.x, other.y - creep.y) <= combo.radius) this.hurt(other, left, {kind: "bolt", area: true});
   }
   aura(tower) {
     if (this.auraTv !== this.tv || this.auraSize !== this.towers.size) this.auras = new Map(), this.auraTv = this.tv, this.auraSize = this.towers.size;
@@ -716,6 +787,7 @@ export const Field = class {
       lw: this.lastWave.map(entry => [...entry]),
       rs: [...this.researched],
       rn: this.researching && [...this.researching],
+      tr: {...this.trained},
       s: this.sent,
       k: this.kills,
       d: this.dead ? 1 : 0,
@@ -787,7 +859,7 @@ export const Field = class {
     this.removedRocks = new Set(e.rm || t.removedRocks || []);
     this.rockRemovals = e.rc ?? t.rockRemovals ?? this.removedRocks.size;
     for (const cell of this.removedRocks) this.obstacles[cell] = 0;
-    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = simulationCopy(e.q), this.lastWave = simulationCopy(e.lw), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
+    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = simulationCopy(e.q), this.lastWave = simulationCopy(e.lw), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
     this.blocked.set(this.obstacles);
     for (let n of t.towers) {
       let i = cellIndex(n.c, n.r);
@@ -831,6 +903,7 @@ export const Field = class {
     this.lastWave = simulationCopy(s.lw || []);
     this.researched = new Set(s.rs);
     this.researching = simulationCopy(s.rn || null);
+    this.trained = {...s.tr};
     this.dead = !!s.d;
     this.sent = s.s;
     this.kills = s.k;
@@ -882,6 +955,7 @@ Field.prototype.predict = function (action) {
   if (action.op === "send") return this.whyNotSend(action.k) ? false : this.putInQueue(action.k);
   if (action.op === "unsend") return this.takeFromQueue(action.k, action.i);
   if (action.op === "repeat") return this.fillFromLastWave();
+  if (action.op === "train") return !this.whyNotTrain(action.k) && this.learn(action.k);
   if (action.op === "research") return !this.whyNotResearch(action.k) && this.beginResearch(action.k, action.now);
   const i = cellIndex(action.c, action.r), tower = this.towers.get(i);
   if (action.op === "build" && action.k === "rockRemover") {

@@ -9,7 +9,7 @@ const {createPeers} = require("./host-authority.cjs");
 
 {
   // Every tower can be built from the start or found out, and every branch adds up.
-  assert.deepEqual(TOWER_KEYS.filter(key => !RESEARCH[key]).sort(), ["archer", "barricade", "hub", "watch"]);
+  assert.deepEqual(TOWER_KEYS.filter(key => !RESEARCH[key]).sort(), ["archer", "barricade", "hub", "training", "watch"]);
   assert.deepEqual(RESEARCH_BRANCHES.flat().sort(), [...RESEARCH_KEYS].sort());
   for (const branch of RESEARCH_BRANCHES) for (let i = 1; i < branch.length; i++) {
     assert(RESEARCH[branch[i]].cost > RESEARCH[branch[i - 1]].cost && RESEARCH[branch[i]].time > RESEARCH[branch[i - 1]].time);

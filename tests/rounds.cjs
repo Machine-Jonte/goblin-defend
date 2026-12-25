@@ -11,13 +11,13 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllow
   assert.deepEqual([field.round, field.gold, field.sendGold], [1, buildAllowance(1), sendAllowance(1)]);
   for (let r = 1; r < 40; r++) assert(buildAllowance(r + 1) > (r > 1 ? buildAllowance(r) : 0) && sendAllowance(r + 1) > sendAllowance(r), "Rounds pay more and more");
   // The building time's queue sets out as the clock starts.
-  assert(field.queueUnit("ghoul") && field.queueUnit("ghoul"));
-  assert(field.unqueueUnit("ghoul"));
+  assert(field.queueUnit("runner") && field.queueUnit("runner"));
+  assert(field.unqueueUnit("runner"));
   assert.equal(field.unqueueUnit("orc"), false);
-  assert.equal(field.sendGold, sendAllowance(1) - UNITS.ghoul.cost, "Taking a unit back returns its gold");
+  assert.equal(field.sendGold, sendAllowance(1) - UNITS.runner.cost, "Taking a unit back returns its gold");
   const saved = field.gold;
   field.advance(1);
-  assert.deepEqual(waves.map(([, units]) => units), [[["ghoul", 1]]]);
+  assert.deepEqual(waves.map(([, units]) => units), [[["runner", 1]]]);
   assert.equal(field.round, 2);
   assert.equal(field.gold, saved + buildAllowance(2), "Build gold carries over");
   assert.equal(field.sendGold, sendAllowance(2), "Send gold does not");
@@ -26,7 +26,7 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllow
   assert.equal(field.round, 3);
   assert.equal(waves.length, 1);
   assert(field.repeatWave());
-  assert.deepEqual(field.outbox, [["ghoul", 1]]);
+  assert.deepEqual(field.outbox, [["runner", 1]]);
   field.advance(ROUND_SECONDS * 2 + 1);
   assert.equal(waves.length, 2);
   assert(Math.abs(waves[1][0] - ROUND_SECONDS * 2) <= TICK * 2, "On time");
@@ -34,7 +34,7 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllow
   field.sendGold = 1e6;
   for (let i = 0; i < 100; i++) field.queueUnit("slime");
   assert.equal(field.outboxCount, WAVE_LIMIT);
-  assert.equal(field.whyNotSend("ghoul"), "this wave is full");
+  assert.equal(field.whyNotSend("runner"), "this wave is full");
   // A later host carries on with the same queue and round.
   const copy = new Field(1);
   copy.restore(JSON.parse(JSON.stringify(field.snapshot(true, true))));
@@ -44,18 +44,19 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllow
   // The order bought is the order they come out, one after the other.
   const waves = [], sender = new Field(1, {launch: units => waves.push(units)}), field = new Field(2);
   sender.sendGold = field.lives = 1e6;
-  for (const key of ["orc", "ghoul", "ghoul", "slime", "orc", "runner"]) assert(sender.queueUnit(key));
-  assert.deepEqual(sender.outbox, [["orc", 1], ["ghoul", 2], ["slime", 1], ["orc", 1], ["runner", 1]]);
+  sender.trained = {spell: "haste"};
+  for (const key of ["orc", "runner", "runner", "slime", "orc", "shaman"]) assert(sender.queueUnit(key));
+  assert.deepEqual(sender.outbox, [["orc", 1], ["runner", 2], ["slime", 1], ["orc", 1], ["shaman", 1]]);
   sender.unqueueUnit("orc", 0), sender.queueUnit("orc");
-  assert.deepEqual(sender.outbox, [["ghoul", 2], ["slime", 1], ["orc", 1], ["runner", 1], ["orc", 1]], "Taken back from the tapped group");
-  sender.unqueueUnit("runner");
-  assert.deepEqual(sender.outbox, [["ghoul", 2], ["slime", 1], ["orc", 2]], "Neighbours of a kind join up");
-  sender.queueUnit("ghoul");
+  assert.deepEqual(sender.outbox, [["runner", 2], ["slime", 1], ["orc", 1], ["shaman", 1], ["orc", 1]], "Taken back from the tapped group");
+  sender.unqueueUnit("shaman");
+  assert.deepEqual(sender.outbox, [["runner", 2], ["slime", 1], ["orc", 2]], "Neighbours of a kind join up");
+  sender.queueUnit("runner");
   sender.advance(1), field.advance(1);
   field.receiveWave(waves[0], 1);
-  const order = ["ghoul", "ghoul", ...Array(UNITS.slime.n).fill("slime"), "orc", "orc", "ghoul"];
+  const order = ["runner", "runner", ...Array(UNITS.slime.n).fill("slime"), "orc", "orc", "runner"];
   assert.deepEqual(field.queue.map(({spec}) => spec.unit), order);
-  field.queue.forEach(({at, spec}, i, queue) => i && assert(Math.abs((at - queue[i - 1].at) * queue[i - 1].spec.speed - WAVE_GAP) < 1e-9, "Room between creatures"));
+  field.queue.forEach(({at, spec}, i, queue) => i && assert(Math.abs((at - queue[i - 1].at) * queue[i - 1].spec.speed - WAVE_GAP * (UNITS[queue[i - 1].spec.unit].close || 1)) < 1e-9, "Room between creatures"));
 }
 {
   // Whole waves come through the gate before the next one is due, from several
@@ -64,7 +65,7 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllow
   field.lives = 1e6;
   field.advance(1);
   const start = field.T;
-  for (const from of [2, 3, 4]) field.receiveWave([["ghoul", 20], ["slime", 5]], from);
+  for (const from of [2, 3, 4]) field.receiveWave([["runner", 20], ["slime", 5]], from);
   assert.equal(field.queue.length, 120);
   field.advance(start + WAVE_SPREAD + 1);
   assert.equal(field.queue.length, 0);
@@ -78,7 +79,7 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllow
   field.advance(1);
   let seed = 7, built = 0, sold = 0, refused = 0;
   const random = n => (seed = seed * 16807 % 2147483647) % n;
-  field.receiveWave([["ghoul", 20], ["runner", 10]], 2);
+  field.receiveWave([["runner", 20], ["shaman", 10]], 2);
   for (const creep of field.queue) creep.spec.hp = 1e9;
   while (field.queue.length || field.creeps.length) {
     assert(field.T < 600, "Every creature gets out");

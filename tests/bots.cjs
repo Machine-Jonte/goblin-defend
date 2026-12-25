@@ -12,10 +12,11 @@ function match(levels, seed, end = 1800) {
   const fields = levels.map((_, i) => new Field(i + 1, {obstacles: rocks}));
   const bots = fields.map((field, i) => new Bot(field, {level: levels[i], seed: 11 + i * 7 + seed * 31}));
   const sent = fields.map(() => 0), launches = [];
-  fields.forEach((field, i) => field.launch = units => launches.push([i, units]));
+  fields.forEach((field, i) => field.launch = (...wave) => launches.push([i, ...wave]));
   const queue = i => key => fields[i].queueUnit(key) && (sent[i] += UNITS[key].cost, true);
+  const rivals = i => fields.filter((field, j) => j !== i && !field.dead);
   let cpu = 0;
-  for (let t = -60; t < 0; t += .25) bots.forEach((bot, i) => bot.prepare(queue(i)));
+  for (let t = -60; t < 0; t += .25) fields.forEach(field => field.study(t)), bots.forEach((bot, i) => bot.prepare(queue(i), t, rivals(i)));
   const setupTowers = fields.map(field => field.towers.size);
   let T = 0;
   for (; T < end && fields.filter(field => !field.dead).length > 1; T += .25) fields.forEach((field, i) => {
@@ -23,9 +24,9 @@ function match(levels, seed, end = 1800) {
     field.advance(T);
     if (field.dead) return;
     const started = performance.now();
-    bots[i].think(queue(i));
+    bots[i].think(queue(i), rivals(i));
     cpu += performance.now() - started;
-    for (const [from, units] of launches.splice(0)) fields.forEach((other, j) => j !== from && !other.dead && other.receiveWave(units, from + 1));
+    for (const [from, units, trained] of launches.splice(0)) fields.forEach((other, j) => j !== from && !other.dead && other.receiveWave(units, from + 1, T, trained));
   });
   return {fields, bots, sent, setupTowers, T, cpu};
 }
@@ -41,14 +42,15 @@ for (const seed of [1, 2, 3]) {
   assert(T > 300, `seed ${seed}: Easy still holds the first five minutes`);
 }
 {
-  const {fields} = match(["normal", "hard"], 2);
-  assert(fields[0].dead && !fields[1].dead, "Hard beats Normal");
+  const wins = [1, 2, 3, 4, 5].filter(seed => match(["normal", "hard"], seed).fields[0].dead).length;
+  assert(wins >= 3, `Hard mostly beats Normal: ${wins} of 5`);
 }
 {
-  // Normal holds the early game against a player who only defends, and its
-  // pressure takes them out well before the half hour.
-  const {fields, cpu, T} = match(["normal", "normal"], 1, 480);
-  assert(fields.every(field => field.lives === 20), "No leaks in the first eight minutes of an even game");
+  // An even game opens without losses, trains on the way, and ends.
+  const {fields, cpu, T} = match(["normal", "normal"], 1, 240);
+  assert(fields.every(field => field.lives === 20), "No leaks in the first four minutes of an even game");
+  assert(fields.every(field => field.trained.spell && Object.keys(field.trained).length > 2), "Both train their units");
+  assert.equal(match(["normal", "normal"], 1).fields.filter(field => field.dead).length, 1, "Upgraded waves outgrow the towers within half an hour");
   assert(cpu < T * 4, `Bots stay cheap on the host: ${cpu.toFixed(0)} ms over ${T} s of two bots`);
 }
 

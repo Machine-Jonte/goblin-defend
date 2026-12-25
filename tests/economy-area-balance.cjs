@@ -115,10 +115,10 @@ async function rewardChecks() {
   room.settle();
   const guest = room.peers.get(2).match;
   assert.equal(guest.field.gold,buildAllowance(2),"Allowance reaches guest HUD snapshot");
-  assert.equal(guest.send("ghoul"),null);
+  assert.equal(guest.send("runner"),null);
   room.drain();
   room.settle();
-  assert.equal(host.authoritativeFields.get(2).sendGold,sendAllowance(2)-10);
+  assert.equal(host.authoritativeFields.get(2).sendGold,sendAllowance(2)-20);
   const gold = [...host.authoritativeFields].map(([id,f]) => [id,f.gold,f.sendGold,f.outbox]);
   const pending = host.handOff();
   room.drain();

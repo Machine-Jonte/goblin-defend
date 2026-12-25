@@ -75,39 +75,45 @@ const sendingRoster = {
   },
   runner: {
     name: "Runner",
+    description: "Quick and frail. Slows bite it harder than anyone.",
     model: "ghoul",
-    cost: 100,
-    hp: 360,
+    cost: 20,
+    hp: 130,
     speed: 3,
     armor: 0,
     lives: 1,
     n: 1,
     tint: 0xffd34d,
-    scale: .8
+    scale: .8,
+    slowed: 1.5
   },
   slime: {
     name: "Slime Swarm",
+    description: "Many small ones: towers that shoot one creature at a time cannot keep up. Splash stops them.",
     model: "slime",
-    cost: 200,
-    hp: 200,
-    speed: 2.1,
+    cost: 40,
+    hp: 120,
+    speed: 2,
     armor: 0,
     lives: 1,
     n: 4,
+    close: .6,
     tint: null,
-    scale: 1
+    scale: .62
   },
   orc: {
     name: "Orc",
+    description: "Big and tough. Splash hardly hurts it; strong single shots do.",
     model: "orc",
-    cost: 350,
-    hp: 1400,
+    cost: 40,
+    hp: 360,
     speed: 1.4,
-    armor: 8,
-    lives: 2,
+    armor: 2,
+    lives: 3,
     n: 1,
     tint: null,
-    scale: 1
+    scale: 1,
+    resist: 0.5
   },
   skeleton: {
     name: "Skeleton",
@@ -229,6 +235,19 @@ const sendingRoster = {
     tint: 0x81e5ed,
     scale: 1.85
   },
+  shaman: {
+    name: "Shaman",
+    description: "Walks with your other creatures and casts its one spell on them.",
+    model: "ghoul",
+    cost: 40,
+    hp: 220,
+    speed: 1.8,
+    armor: 0,
+    lives: 1,
+    n: 1,
+    tint: null,
+    scale: 1
+  },
   sovereign: {
     name: "Abyss Sovereign",
     unstoppable: true,
@@ -244,6 +263,8 @@ const sendingRoster = {
     scale: 1.95
   }
 };
+// Only the units of the Training Ground (training.js) are in the send menu. The
+// others are kept here with their models, ready to come back.
 Object.assign(UNITS, sendingRoster);
 UNIT_KEYS.push(...Object.keys(sendingRoster));
 export const simulationCopy = value => JSON.parse(JSON.stringify(value));

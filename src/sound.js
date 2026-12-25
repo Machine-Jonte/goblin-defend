@@ -71,7 +71,7 @@ const DEATHS = {
   ghoul: "small", runner: "small", imp: "small",
   skeleton: "bony", necromancer: "bony", deathknight: "bony",
   slime: "slimy", wraith: "ghostly", golem: "stone",
-  orc: "big", troll: "big", brute: "brute", colossus: "colossus", revenant: "revenant",
+  orc: "big", shaman: "small", troll: "big", brute: "brute", colossus: "colossus", revenant: "revenant",
 };
 // What an arena event sounds like, or nothing.
 export function cueFor(event, payload) {
@@ -82,6 +82,8 @@ export function cueFor(event, payload) {
     case "incoming": return CLIPS["arrive." + payload.kind] ? "arrive." + payload.kind : "incoming";
     case "round": return "income";
     case "research": return "upgrade";
+    // The curse tower's whisper suits a spell.
+    case "cast": return "fire.curse";
     case "leak": return event;
     case "dead": return "out";
   }

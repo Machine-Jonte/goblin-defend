@@ -1,7 +1,8 @@
-// The quick and cheap creatures: runner, slime, orc, skeleton, imp, wraith.
+// The quick and cheap creatures: runner, slime, orc, shaman, skeleton, imp, wraith.
 import { Kit, biped, floater, METAL, GLOSS, GLOW } from "./kit.js";
 import { body, legs, arms, eyes, sword, shaft, held, bone, wing, mix } from "./parts.js";
 
+const RAD45 = Math.PI / 4;
 export function runner() {
   const k = body({ hips: [0, .42, 0], chest: [0, .56, 0], head: [0, .82, .06], arm: [.17, .75, .01], fore: [.27, .6, -.03], hand: [.3, .46, .05], leg: [.1, .42, 0], shin: [.12, .24, .05], foot: [.12, .06, -.02] });
   const skin = 0x5f9e2c, light = 0x9ccf45, red = 0xc2322c;
@@ -79,6 +80,52 @@ export function orc() {
   return k.creature("gd2-orc", 1.3, biped({
     speed: 1.4, step: .36, duty: .62, lift: .09, bob: .03, sway: .035, lean: 7, twist: 8, roll: 5, swing: 20, death: "front", idle: 2.2,
     arms: { R: { arm: [4, 0, 10], fore: [-26, 0, 0] } }
+  }));
+}
+
+export function shaman() {
+  const k = body({ hips: [0, .4, 0], chest: [0, .55, 0], head: [0, .82, .06], arm: [.18, .75, .01], fore: [.29, .61, .05], hand: [.34, .5, .17], leg: [.1, .4, 0], shin: [.115, .23, .03], foot: [.12, .06, 0] });
+  const skin = 0x5f9e2c, light = 0x9ccf45, hide = 0xa9713c, dark = 0x5b3218, ivory = 0xf3e4bd, glow = 0x58f0d2, teal = 0x1f8f8a;
+  k.joint("skirt", "hips", [0, .42, 0]);
+  legs(k, skin, [.08, .062, .046], [.13, .075, .24], { foot: 0x4d8424, tip: light, claws: dark });
+  // A hide skirt cut into strips, with painted hems.
+  k.on("skirt").loft(hide, [[.2, .24, .23], [.34, .2, .185], [.46, .155, .135]], { n: 9, tip: 0xc48b4e, jitter: .08 });
+  for (let a = 0; a < 8; a++) k.plate(a % 2 ? teal : dark, [[-.055, 0], [.055, 0], [.045, -.13], [0, -.18], [-.045, -.13]], .018, { at: [Math.sin(a * RAD45) * .225, .26, Math.cos(a * RAD45) * .215], rot: [-10, a * 45, 0] });
+  k.on("chest").loft(skin, [[.45, .14, .12], [.58, .17, .14], [.72, .18, .13], [.8, .1, .09]], { n: 8, tip: light });
+  // A fur mantle and a necklace of teeth.
+  k.loft(0xd9cba4, [[.68, .27, .21], [.75, .25, .19], [.84, .13, .12]], { n: 11, tip: 0xf4ead0, jitter: .16 });
+  for (const a of [-50, -25, 0, 25, 50]) k.spike(ivory, [Math.sin(a * RAD45 / 45) * .235, .7, Math.cos(a * RAD45 / 45) * .19], [Math.sin(a * RAD45 / 45) * .25, .59, Math.cos(a * RAD45 / 45) * .215], .025, { n: 4 });
+  k.ball(glow, [0, .665, .215], [.04, .045, .03], { detail: 0, mat: GLOW });
+  arms(k, skin, [.062, .052, .042, .062], { tip: light, cuff: teal, claws: dark });
+  // A crooked staff with a bird skull and a glowing charm.
+  k.on("foreR");
+  const up = shaft(k, dark, [-.35, .48, .25], [8, 0, 6], .42, .58, .028);
+  k.tube(dark, [up([0, .56, 0]), up([.05, .72, 0]), up([.15, .76, 0]), up([.19, .66, 0])], [.027, .024, .02, .006], { n: 5 });
+  k.gem(glow, up([.1, .6, .01]), .07, .15);
+  k.ring(teal, up([0, .47, 0]), .036, .016, { n: 7, m: 4 });
+  for (const [x, c] of [[-.07, 0xd6452f], [-.02, 0xf2b01e]]) k.plate(c, [[-.02, 0], [.02, 0], [.03, -.12], [0, -.2], [-.03, -.12]], .012, { at: up([x, .46, .03]), rot: [0, 20, x * 200] });
+  k.on("head").ball(skin, [0, .97, .1], [.23, .2, .22], { tip: light, rough: .05 });
+  k.ball(0x8cc23f, [0, .88, .2], [.145, .08, .12]);
+  k.spike(0x86b83a, [0, .965, .29], [0, .9, .46], .058, { n: 6 });
+  eyes(k, 0xc9fff2, [.1, 1.0, .27], .052, { brow: 0x3f6d1c, angry: 8 });
+  k.box(0x4a1712, [0, .865, .305], [.13, .024, .03], { jitter: 0 });
+  // Two stripes of war paint on each cheek.
+  k.both(s => { for (const y of [.94, .905]) k.box(ivory, [s * .145, y, .262], [.075, .016, .02], { rot: [0, s * 38, s * -12], jitter: 0 }); });
+  k.both(s => k.plate(skin, [[0, -.055], [.12, -.1], [.27, -.04], [.4, .05], [.24, .08], [.06, .07]], .03, { tip: light, puff: .02, at: [s * .18, .99, .06], rot: [-30, s > 0 ? 18 : 162, 8] }));
+  // The headdress: a horned skull on a band, feathers fanned out behind it.
+  k.ring(dark, [0, 1.08, .07], .205, .035, { n: 12, m: 4 });
+  k.ball(ivory, [0, 1.16, .16], [.145, .11, .15], { tip: 0xfffbe8 });
+  k.box(ivory, [0, 1.1, .29], [.11, .075, .12], { chamfer: .025, tip: 0xfffbe8 });
+  k.both(s => {
+    k.ball(0x2a1826, [s * .06, 1.165, .285], [.034, .036, .025], { detail: 0, jitter: 0 });
+    k.tube(0xc9a566, [[s * .12, 1.19, .12], [s * .27, 1.23, .1], [s * .33, 1.37, .11]], [.045, .036, .005], { n: 6, tip: ivory });
+  });
+  [[-62, 0x1f8f8a, .3], [-36, 0xf2b01e, .38], [-12, 0xd6452f, .44], [12, 0xd6452f, .44], [36, 0xf2b01e, .38], [62, 0x1f8f8a, .3]].forEach(([a, c, h]) =>
+    k.plate(c, [[-.028, 0], [.028, 0], [.06, h * .55], [.035, h * .85], [0, h], [-.035, h * .85], [-.06, h * .55]], .016, { at: [Math.sin(a * RAD45 / 45) * .1, 1.13, -.03], rot: [-22, 0, -a], tip: ivory }));
+  return k.creature("gd2-shaman", 1.3, biped({
+    speed: 1.8 / 1.1, step: .32, duty: .58, lift: .1, bob: .035, sway: .025, lean: 9, twist: 8, roll: 5, swing: 14, crouch: .02, idle: 2.2, look: 12,
+    arms: { L: { arm: [-24, 0, 14], fore: [-34, 0, 0] }, R: { arm: [-8, 0, 6], fore: [4, 0, 0] } },
+    extra(p, t, wave, still) { p.skirt = [still ? 0 : 3 + wave(t * 2) * 4, wave(t) * (still ? 1 : 6), 0]; }
   }));
 }
 
