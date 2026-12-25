@@ -20,12 +20,26 @@ print.magFilter = print.minFilter = LinearFilter; print.needsUpdate = true;
 const shadeMat = new MeshBasicMaterial({ color: 0x152211, map: print, transparent: true, opacity: .32, depthWrite: false });
 let actors = [], made;
 
+// The rim light and the shade floor every unit of the game gets (src/models/unit-shader.js).
+function gameShade(material) {
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+      vec3 unitUp = viewMatrix[1].xyz;
+      float unitRim = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+      unitRim *= unitRim * unitRim;
+      outgoingLight += (diffuseColor.rgb * .75 + .05) * vec3(1.0, .96, .86) * unitRim * (.35 + .65 * saturate(dot(normal, unitUp) + .5));
+      outgoingLight += diffuseColor.rgb * vec3(.10, .11, .14);
+      #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => "blender-unit";
+}
 window.ready = (async () => {
   await loadAll();
   world.dress(0x3b82f6);
   try {
     const gltf = await new GLTFLoader().loadAsync("/goblin.glb");
     made = { root: gltf.scene, clips: gltf.animations };
+    made.root.traverse(o => o.isMesh && gameShade(o.material));
   } catch (e) { console.warn("no goblin.glb", e.message); }
   return Object.keys(made || {}).length;
 })();
@@ -52,6 +66,26 @@ window.place = (list, clip = "Walk") => {
   });
 };
 // o.phase is where in the step they are, 0-1. Without o.eye it is the game's camera.
+const post = async (name, c) => fetch("/" + name, { method: "POST", body: await new Promise(done => c.toBlob(done)) });
+// labels: [text, middle x, y, size]
+function write(g, labels = []) {
+  g.textAlign = "center"; g.textBaseline = "middle";
+  for (const [text, x, y, size] of labels) {
+    g.font = `600 ${size}px -apple-system, Helvetica, sans-serif`;
+    const w = g.measureText(text).width + size * 1.1;
+    g.fillStyle = "rgba(20,24,16,.78)"; g.beginPath(); g.roundRect(x - w / 2, y - size * .85, w, size * 1.7, size * .5); g.fill();
+    g.fillStyle = "#fff"; g.fillText(text, x, y + size * .04);
+  }
+}
+// Several pictures under each other.
+window.stack = async (name, list) => {
+  const c = document.createElement("canvas");
+  c.width = Math.max(...list.map(k => k.width)); c.height = list.reduce((n, k) => n + k.height + 8, -8);
+  let y = 0;
+  for (const k of list) { c.getContext("2d").drawImage(k, 0, y); y += k.height + 8; }
+  await post(name, c);
+};
+window.move = f => { for (const a of actors) { f(a.obj); a.shade.position.x = a.obj.position.x; a.shade.position.z = a.obj.position.z; } };
 window.snap = async (name, o = {}) => {
   const w = o.w || 390, h = o.h || 844, ratio = o.ratio || 2, r = world.renderer;
   world.w = w; world.h = h; world.frame = { top: 60, bottom: 150 };
@@ -59,11 +93,17 @@ window.snap = async (name, o = {}) => {
   let camera = world.camera;
   if (o.eye) { camera = new PerspectiveCamera(o.fov || 24, w / h, .05, 200); camera.position.set(...o.eye); camera.lookAt(new Vector3(...o.at)); }
   if (o.crop) { const p = new Vector3(...o.crop.at).project(world.camera), full = [w, h], cx = (p.x + 1) / 2 * w, cy = (1 - p.y) / 2 * h, s = o.crop.size; r.setSize(s[0], s[1], false); const v = world.camera.view; world.camera.setViewOffset(full[0], full[1], v.offsetX + cx - s[0] / 2, v.offsetY + cy - s[1] / 2, s[0], s[1]); }
-  for (const a of actors) a.mixer.setTime((((o.phase || 0) + a.phase) % 1) * a.length);
+  for (const a of actors) o.time !== undefined ? a.mixer.setTime((o.time + a.phase * a.length) % a.length) : a.mixer.setTime((((o.phase || 0) + a.phase) % 1) * a.length);
   world.sun.shadow.needsUpdate = true;
   r.info.reset?.();
   r.render(world.scene, camera);
-  const blob = await new Promise(done => r.domElement.toBlob(done));
-  await fetch("/" + name, { method: "POST", body: blob });
-  return [r.domElement.width, r.domElement.height];
+  const c = document.createElement("canvas"), [W, H] = o.size || [r.domElement.width, r.domElement.height];
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  g.imageSmoothingEnabled = !o.pixels; g.imageSmoothingQuality = "high";
+  g.drawImage(r.domElement, 0, 0, W, H);
+  write(g, o.labels);
+  if (!name) return c;
+  await post(name, c);
+  return [W, H];
 };

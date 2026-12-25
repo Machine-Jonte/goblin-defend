@@ -107,13 +107,39 @@ def height(x, y):
     return (noise.fractal(V((x * .9, y * .9, 3)), 1, 2, 4) * .10 + noise.fractal(V((x * 5, y * 5, 1)), 1, 2, 4) * .018) * (1 - .85 * path) + (1 - path) * .085 - .005 + max(0, y - 2.2) * .10
 
 
-N = 260
+N = 420
 xs, ys = np.linspace(-5, 5, N), np.linspace(-3, 9, N)
 earth = material("earth", 0x4a3421, .95, 0x33251a, 7, .02)
-moss = material("moss", 0x3e5a1c, .95, 0x6b8428, 5, .03)
 g = obj("ground", [(x, y, height(x, y)) for y in ys for x in xs], [(j * N + i, j * N + i + 1, (j + 1) * N + i + 1, (j + 1) * N + i) for j in range(N - 1) for i in range(N - 1)], earth)
-g.data.materials.append(moss)
-g.data.polygons.foreach_set("material_index", [1 if abs((p.center.x - .12 * math.sin(p.center.y * 1.3))) > .46 + .22 * noise.noise(V((p.center.x * 4, p.center.y * 4, 0))) else 0 for p in g.data.polygons])
+# moss where nobody walks, mixed in per point so the edge is soft
+def mossy(x, y):
+    d = abs(x - .12 * math.sin(y * 1.3)) + .20 * noise.noise(V((x * 3, y * 3, 0))) + .12 * noise.noise(V((x * 11, y * 11, 5))) + .06 * noise.noise(V((x * 30, y * 30, 9)))
+    return min(1, max(0, (d - .44) / .16))
+
+
+at_ = g.data.attributes.new("mossy", "FLOAT", "POINT")
+at_.data.foreach_set("value", [mossy(v.co.x, v.co.y) for v in g.data.vertices])
+t = earth.node_tree
+ramp = next(n for n in t.nodes if n.type == "VALTORGB")
+green = t.nodes.new("ShaderNodeValToRGB")
+green.color_ramp.elements[0].position, green.color_ramp.elements[1].position = .35, .65
+green.color_ramp.elements[0].color, green.color_ramp.elements[1].color = srgb(0x34501a), srgb(0x5d7a26)
+fine = t.nodes.new("ShaderNodeTexNoise")
+fine.inputs["Scale"].default_value, fine.inputs["Detail"].default_value = 60, 8
+co_ = t.nodes.new("ShaderNodeTexCoord")
+t.links.new(co_.outputs["Object"], fine.inputs["Vector"])
+t.links.new(fine.outputs[0], green.inputs[0])
+fac, mix = t.nodes.new("ShaderNodeAttribute"), t.nodes.new("ShaderNodeMix")
+fac.attribute_name, mix.data_type = "mossy", "RGBA"
+t.links.new(fac.outputs["Fac"], mix.inputs["Factor"])
+t.links.new(ramp.outputs[0], mix.inputs["A"]), t.links.new(green.outputs[0], mix.inputs["B"])
+t.links.new(mix.outputs["Result"], t.nodes["Principled BSDF"].inputs["Base Color"])
+grit = t.nodes.new("ShaderNodeBump")
+grit.inputs["Strength"].default_value, grit.inputs["Distance"].default_value = .9, .012
+t.links.new(fine.outputs[0], grit.inputs["Height"])
+old = next(n for n in t.nodes if n.type == "BUMP" and n != grit)
+t.links.new(old.outputs[0], grit.inputs["Normal"])
+t.links.new(grit.outputs[0], t.nodes["Principled BSDF"].inputs["Normal"])
 
 
 def on(x, y, up=0):
@@ -194,10 +220,10 @@ def lump(name, mat, rough_, seed, sub=4):
 
 stone = material("stone", 0x6a6a60, .85, 0x4a5030, 3, .05)
 stones = [lump("stone", stone, .35, i * 7) for i in range(3)]
-for i in range(130):
+for i in range(420):
     x, y = random.uniform(-2.2, 2.2), random.uniform(-1.6, 4)
     if off(x, y) < .75 and random.random() < .85 or off(x, y) >= .75 and random.random() < .5:
-        k = random.uniform(.006, .022)
+        k = random.uniform(.004, .009) if i % 6 else random.uniform(.01, .024)
         if math.hypot(x, y) > .3:
             put(random.choice(stones), on(x, y, k * .3), random.uniform(0, 6), k)
 for x, y, k in ((-1.15, .9, .26), (1.25, 1.7, .36), (-1.7, 2.6, .5), (1.0, -.45, .10), (-.88, -.35, .085)):
@@ -301,7 +327,7 @@ def area(at, to, size, power, col):
     return o
 
 
-area((2.0, -2.3, 2.7), (0, 0, .75), .9, 118, (1, .86, .66))          # key
+area((2.0, -2.3, 2.7), (0, 0, .75), .9, 135, (1, .86, .66))          # key
 area((-2.6, -1.6, 1.3), (0, 0, .7), 2.2, 26, (.62, .82, 1))            # fill
 area((-1.7, 2.3, 2.3), (0, 0, .85), .6, 150, (1, .62, .28))           # rim, left
 area((1.9, 2.2, 1.9), (0, 0, .8), .7, 95, (.72, 1, .62))              # rim, right
@@ -312,7 +338,7 @@ m.use_nodes = True
 t = m.node_tree
 t.nodes.remove(t.nodes["Principled BSDF"])
 vs = t.nodes.new("ShaderNodeVolumeScatter")
-vs.inputs["Density"].default_value = .060
+vs.inputs["Density"].default_value = .042
 vs.inputs["Color"].default_value = (.85, .95, .85, 1)
 t.links.new(vs.outputs[0], next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL").inputs["Volume"])
 bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 5.2, 2.4))
@@ -322,7 +348,7 @@ bpy.context.object.data.materials.append(m)
 cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
 s.collection.objects.link(cam)
 s.camera = cam
-eye, at = V((.95, -3.35, .82)), V((.0, -.02, .665))
+eye, at = V((.42, -3.45, .80)), V((.02, -.02, .665))
 cam.location = eye
 cam.rotation_euler = (at - eye).to_track_quat("-Z", "Y").to_euler()
 cam.data.sensor_fit = "VERTICAL"
