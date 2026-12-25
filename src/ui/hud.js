@@ -5,6 +5,7 @@ import { playerPortrait } from "../render/portraits.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
 import { SEND_KEYS, SPELLS, SPELL_KEYS, SPELL_COST, TRAINING, packSize, spellAmount, trainedLevel, trainingCost, unitStats } from "../rules/training.js";
+import { soloWave, waveCounts } from "../rules/waves.js";
 import { RESEARCH, RESEARCH_BRANCHES, towerUnlocked } from "../rules/research.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
@@ -105,6 +106,9 @@ const HUD_CSS = `
 .tab .count { position:absolute; left:-10px; top:-11px; z-index:1; min-width:20px; padding:0 4px; font-size:12px; line-height:18px; border-radius:11px; color:#fff; background:#b3372c; border:2px solid var(--ink); }
 .tab .count[hidden] { display:none; }
 .tab.paid .purse { animation:paid .9s ease-out; }
+.solo [data-tab="send"] .purse, .solo #maps-toggle { display:none; }
+.solo [data-tab="send"] { padding-left:14px; }
+.solo .card.send { cursor:help; }
 @keyframes paid { 25% { transform:scale(1.3); color:var(--gold); } }
 @media (prefers-reduced-motion:reduce) { .tab.paid .purse { animation:none; } }
 .wave { display:flex; align-items:center; gap:6px; padding:0 2px 2px; height:42px; }
@@ -310,7 +314,7 @@ export const Hud = class {
       <div id="tray"><div class="frame wood-frame hx"><i class="vine top"></i>
         <div class="row1">
           <div class="round txt"><div class="lbl"><span></span><b></b></div><div class="bar"><i></i></div></div>
-          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold: what you do not spend is lost when the round ends">Send<span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
+          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold: what you do not spend is lost when the round ends"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
         </div>
         <div class="tower-groups" aria-label="Tower category">
           <button type="button" class="tab slab on" data-group="Damage" aria-pressed="true">Damage</button>
@@ -543,6 +547,17 @@ export const Hud = class {
     this.select(null), this.makeCards(), this.h.tab && this.h.tab(e);
     this.h.layout && this.h.layout();
   }
+  // Alone there is nobody to send to: that tab shows the wave coming at you.
+  setSolo(solo) {
+    if (solo === !!this.solo) return;
+    this.solo = solo;
+    this.root.classList.toggle("solo", solo);
+    const tab = this.q('[data-tab="send"]');
+    this.sendTitle ||= tab.title;
+    tab.title = solo ? "What sets out when this round ends" : this.sendTitle;
+    tab.querySelector(".to").textContent = solo ? "Next wave" : "Send";
+    this.setTab("build");
+  }
   showGroup() {
     for (const button of this.root.querySelectorAll("[data-group]")) {
       const active = button.dataset.group === this.towerGroup;
@@ -556,7 +571,8 @@ export const Hud = class {
     this.q(".wave").hidden = this.tab !== "send";
     e.innerHTML = "", this.cards = new Map();
     e.scrollLeft = 0;
-    let t = this.tab === "build" ? TOWER_KEYS.filter(key => TOWERS[key].category === this.towerGroup) : [...SEND_KEYS, "training"];
+    let t = this.tab === "build" ? TOWER_KEYS.filter(key => TOWERS[key].category === this.towerGroup) : this.solo ? SEND_KEYS : [...SEND_KEYS, "training"];
+    if (this.solo) t = t.filter(key => key !== "training");
     if (this.tab === "build" && this.towerGroup === "Base") t = [...t, "rockRemover"];
     for (let n of t) {
       let i = el("button", "card txt" + (this.tab === "send" ? " send" : ""));
@@ -569,6 +585,8 @@ export const Hud = class {
       } else if (n === "training") {
         i.classList.add("train");
         i.innerHTML = `<img src="${this.thumbs.towers.training}"><div class="nm">Training Ground</div><div class="cost"></div>`;
+      } else if (this.solo) {
+        i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${UNITS[n].name}</div><div class="cost"></div><div class="n"></div>`;
       } else {
         let s = UNITS[n];
         i.setAttribute("aria-label", `${s.name}: ${s.cost} send gold. ${s.description}`);
@@ -579,6 +597,7 @@ export const Hud = class {
         s.stopPropagation();
         if (this.tipHeld) return void (this.tipHeld = false);
         this.showTip(null);
+        if (this.solo && this.tab === "send") return i.focus(), this.showTip(i, n);
         if (n === "training" && this.tab === "send") this.showTraining(!this.trainingOpen);
         else if (i.classList.contains("locked")) this.tab === "send" ? this.showTraining(true, "spell.haste") : this.showResearch(true, n);
         else if (i.dataset.built === "true") this.showBuilding(n);
@@ -649,7 +668,7 @@ export const Hud = class {
       round.querySelector(".lbl b").textContent = `Wave in ${Math.ceil(left)}s`;
       round.querySelector(".bar i").style.width = Math.min(100, 100 - left / length * 100) + "%";
       round.classList.toggle("soon", left <= 5);
-      this.army = t && { trained: t.trained, T: Math.max(0, e) };
+      this.army = { trained: this.solo ? soloWave(t.round).trained : t.trained, T: this.solo ? (t.round - 1) * ROUND_SECONDS : Math.max(0, e) };
       this.study(t, e);
       this.train(t);
       for (let [d, f] of this.cards) if (this.tab === "build") {
@@ -676,7 +695,8 @@ export const Hud = class {
           f.setAttribute("aria-disabled", String(!left || t.gold < 50 || t.dead));
           f.classList.toggle("poor", !left || t.gold < 50);
         }
-      } else if (d === "training") {
+      } else if (this.solo) this.waveCard(d, f, t.round);
+      else if (d === "training") {
         const text = t.building(d) ? "Open" : "Build";
         if (f.dataset.text !== text) f.dataset.text = f.querySelector(".cost").textContent = text;
       } else {
@@ -693,6 +713,15 @@ export const Hud = class {
       this.q("#clock .w").textContent = n === "count" ? "Setup" : `Round ${t.round}`;
       this.q("#clock").title = n === "count" ? "Building time: the first waves set out when it ends" : "Game time";
     }
+  }
+  waveCard(unit, card, round) {
+    if (card.dataset.round === String(round)) return;
+    card.dataset.round = round;
+    const count = waveCounts(soloWave(round)).get(unit), health = shortNumber(unitStats(unit, this.army.trained, this.army.T).hp);
+    card.hidden = !count;
+    card.querySelector(".n").textContent = "\xD7" + count;
+    card.querySelector(".cost").textContent = `${health} health`;
+    card.setAttribute("aria-label", `${count || 0} ${UNITS[unit].name}, ${health} health each`);
   }
   makeTree() {
     const [levels, ...branches] = RESEARCH_BRANCHES;
@@ -808,7 +837,7 @@ export const Hud = class {
     const ready = !busy && RESEARCH_BRANCHES.flat().some(key => !field.whyNotResearch(key));
     const sign = this.q("#hub-sign");
     const hub = field.building("hub");
-    this.q(`[data-group="${TOWERS.hub.category}"]`).classList.toggle("call", !field.dead && !(hub && field.building("training")));
+    this.q(`[data-group="${TOWERS.hub.category}"]`).classList.toggle("call", !field.dead && !(hub && (this.solo || field.building("training"))));
     sign.hidden = !hub || !busy && !ready || field.dead || !this.ownArena || this.panelOpen;
     const key = JSON.stringify([[...field.researched], busy, left, why, ready, !!hub, !hub && field.gold < TOWERS.hub.lv[0].cost, this.studySel]);
     if (key === this.studyKey) return this.studyBars(busy, now);
@@ -847,13 +876,14 @@ export const Hud = class {
       if (this.paidRound && field.round > this.paidRound) element.classList.add("paid"), setTimeout(() => element.classList.remove("paid"), 1000);
     }
     this.paidRound = field.round;
-    const count = this.q('[data-tab="send"] .count'), waiting = field.outboxCount;
+    const count = this.q('[data-tab="send"] .count'), waiting = this.solo ? [...waveCounts(soloWave(field.round)).values()].reduce((sum, n) => sum + n) : field.outboxCount;
     count.hidden = !waiting;
     count.textContent = waiting;
   }
   // What is queued for the end of the round; a tap takes one back.
   wave(field) {
     if (this.tab !== "send") return;
+    if (this.solo) return this.soloNote(field.round);
     const again = this.q(".wave .again");
     again.hidden = !field.lastWave.length;
     again.disabled = field.dead || !field.lastWave.some(([key]) => !field.whyNotSend(key));
@@ -868,6 +898,13 @@ export const Hud = class {
     const count = field.outboxCount;
     if (count > (this.waveCount || 0)) units.scrollLeft = units.scrollWidth, units.scrollTop = units.scrollHeight;
     this.waveCount = count;
+  }
+  soloNote(round) {
+    const { name, tip } = soloWave(round), key = "solo" + round;
+    if (key === this.waveKey) return;
+    this.waveKey = key;
+    this.q(".wave .again").hidden = true;
+    this.q(".wave .units").innerHTML = `<p><b>${name}</b><br>${tip}</p>`;
   }
   seats(e, t) {
     let n = e.mySeat,

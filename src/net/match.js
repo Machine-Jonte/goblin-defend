@@ -5,6 +5,7 @@ import { packArena, unpackArena, packText, unpackText } from "./compact.js";
 import { SETUP_SECONDS, UNITS, TOWERS } from "../rules/config.js";
 import { packSize } from "../rules/training.js";
 import { obstacleCoverageDefault, safeObstacleCoverage, matchObstacles, checkpointsDefault, safeCheckpointCount, matchCheckpoints, buildSpec, simulationCopy } from "../rules/catalog.js";
+import { soloWave } from "../rules/waves.js";
 import { Field } from "../rules/field.js";
 import { Bot, BOT_LEVELS, botLevel } from "../rules/bot.js";
 import { tokenHash } from "./reconnect.js";
@@ -52,9 +53,13 @@ function chunks(text, envelope) {
 }
 
 export const Match = class {
-  constructor(net, ui, coverage = obstacleCoverageDefault, {checkpointCount = checkpointsDefault, rockRemoval = false} = {}) {
+  constructor(net, ui, coverage = obstacleCoverageDefault, {checkpointCount = checkpointsDefault, rockRemoval = false, solo = false} = {}) {
     this.net = net;
     this.ui = ui;
+    // Alone against the waves of waves.js, for as many rounds as the player holds.
+    this.solo = solo;
+    this.soloRound = 1;
+    this.pausedAt = null;
     this.closedReason = null;
     this.phase = "lobby";
     this.seats = [];
@@ -185,7 +190,19 @@ export const Match = class {
     if (this.clock.off === null || Math.abs(off - this.clock.off) > 0.6) this.clock.off = off;
     else this.clock.off += (off - this.clock.off) * 0.15;
   }
+  // A solo game waits while nobody can see it.
+  pause(on) {
+    if (!this.solo || on === (this.pausedAt !== null)) return;
+    if (on) return void (this.pausedAt = this.now());
+    const gap = this.now() - this.pausedAt;
+    this.pausedAt = null;
+    if (this.setupDeadline !== null) this.setupDeadline += gap * 1000;
+    if (this.clock.off !== null) this.clock.off -= gap;
+  }
+  // The rounds a solo player has come through: all but the one running.
+  get roundsSurvived() { return this.soloRound - 1; }
   resetGeneration() {
+    this.soloRound = 1;
     this.pendingIntents.clear();
     this.predictions.clear();
     this.lastIntent.clear();
@@ -541,6 +558,11 @@ export const Match = class {
       for (const [key, count] of units) sentByType[key] = (sentByType[key] || 0) + count * packSize(key, trained);
       for (const other of this.seats) if (other.seat !== seat && this.alive(other.seat)) this.authoritativeFields.get(other.seat)?.receiveWave(units, seat, undefined, trained);
     }
+    const field = this.solo && this.authoritativeFields.get(this.mySeat);
+    while (field && this.soloRound < field.round) {
+      const {units, trained} = soloWave(this.soloRound++);
+      field.receiveWave(units, 0, undefined, trained);
+    }
   }
   route(seat, key) {
     if (!this.net.isHost) return "not host";
@@ -656,7 +678,7 @@ export const Match = class {
         seat.place = index + 1;
         if (living.length > 1) seat.out = T;
       }
-      this.winner = living[0]?.seat ?? seat;
+      this.winner = this.solo ? null : living[0]?.seat ?? seat;
       this.phase = "end";
       this.pendingIntents.clear();
       this.predictions.clear();
@@ -1222,7 +1244,7 @@ export const Match = class {
     this.ui.on("snap", seat);
   }
   tick() {
-    if (this.closedReason !== null) return;
+    if (this.closedReason !== null || this.pausedAt !== null) return;
     this.expireChunks();
     this.flush();
     if (!this.net.isHost) {

@@ -16,7 +16,7 @@ function presentation(match) {
   game.view = Object.fromEntries(["clear","setColor","setRoute","frame","setObstacles","setCheckpoints",
     "syncTowers","syncCreeps","syncShots","showGhost","fired","towerEffect","impact",
     "lightning"].map(key => [key, () => {}]));
-  game.hud = Object.fromEntries(["select","hint","watching","pop","banner","popup"]
+  game.hud = Object.fromEntries(["select","hint","setSolo","watching","pop","banner","popup"]
     .map(key => [key, () => {}]));
   game.relayout = () => {};
   game.scratch = new Field(0);

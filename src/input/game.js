@@ -30,6 +30,7 @@ export const Game = class {
     this.creatureEnds = new Map();
     this.endSequences = new Map();
     this.match = e, this.watch = null, this.shown = void 0, this.shownTv = -1, this.view.clear(), this.select(null);
+    this.hud?.setSolo(!!e?.solo);
   }
   on(e, t) {
     let n = this.match;
@@ -117,7 +118,7 @@ export const Game = class {
         if (seat === n.mySeat) this.hud.toast(RESEARCH[t.key].level ? `${RESEARCH[t.key].name}: towers can reach level ${RESEARCH[t.key].level}` : `${RESEARCH[t.key].name} can be built`);
         break;
       case "dead":
-        if (seat === n.mySeat) this.hud.banner("You are out", "Tap a player to watch", 3e3), this.select(null);
+        if (seat === n.mySeat && !n.solo) this.hud.banner("You are out", "Tap a player to watch", 3e3), this.select(null);
         break;
     }
   }
