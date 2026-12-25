@@ -25,9 +25,9 @@ def rgb(h):
     return np.where(c > .04045, ((c + .055) / 1.055) ** 2.4, c / 12.92)
 
 
-GREEN, LIGHT, DARK, PINK = 0x74c22e, 0xb4e04e, 0x2c6a2c, 0xf08a5a
-LEATHER, BROWN, UMBER = 0xb8621f, 0x7a4120, 0x52290f
-RED, CREAM, BONE, STRAW = 0xe23d24, 0xffe9bd, 0xf6ecd2, 0xe0bd7c
+GREEN, LIGHT, DARK, PINK = 0x86cc45, 0xc6e86c, 0x2f6f33, 0xf49a68
+LEATHER, BROWN, UMBER = 0xbf6c2b, 0x7f4826, 0x573017
+RED, CREAM, BONE, STRAW = 0xe5432e, 0xffe9bd, 0xf6ecd2, 0xe0bd7c
 
 SH, EL, WR = np.array([.105, 0, .505]), np.array([.205, -.012, .425]), np.array([.292, .03, .335])
 HIP, KNEE, ANKLE = np.array([.066, 0, .30]), np.array([.086, .022, .185]), np.array([.092, -.012, .075])
@@ -63,17 +63,17 @@ def skin():
             c.add(ball(P(s * (.112 + x), f, .032), (.030, .040, .031)), .014)
         # a mitten of a hand
         c.add(ball(flip([hand(.045, 0, .004)], s)[0], .050), .025)
-        for w in (-.036, 0, .036):
-            f = [hand(.06, w, .0), hand(.105, w * 1.15, .006), hand(.134, w * 1.15, .034)] if s > 0 else [hand(.06, w, 0), hand(.116, w, .016), hand(.112, w, .058), hand(.082, w, .07)]
-            c.add(tube(flip(f, s), [.026, .025, .021] if s > 0 else [.026, .025, .023, .02]), .008)
-        t = [hand(.01, .03, .004), hand(.05, .066, .018), hand(.085, .066, .036)] if s > 0 else [hand(.01, .03, .01), hand(.045, .056, .05), hand(.085, .03, .085)]
+        for w in (-.040, 0, .040):
+            f = [hand(.06, w, .0), hand(.112, w * 1.35, .004), hand(.142, w * 1.45, .030)] if s > 0 else [hand(.06, w, 0), hand(.116, w, .016), hand(.112, w, .058), hand(.082, w, .07)]
+            c.add(tube(flip(f, s), [.024, .024, .021] if s > 0 else [.026, .025, .023, .02]), .003)
+        t = [hand(.01, .03, .004), hand(.045, .078, .020), hand(.076, .092, .040)] if s > 0 else [hand(.01, .03, .01), hand(.045, .056, .05), hand(.085, .03, .085)]
         c.add(tube(flip(t, s), [.026, .024, .020]), .012)
     # the head, wider than the body
     h = new()
     h.add(ball(P(0, .01, .82), (.240, .220, .205)))
     h.add(ball(P(0, .055, .70), (.205, .165, .115)), .09)
     h.both("add", ball(P(.135, .12, .70), (.075, .075, .062)), .05)
-    h.add(tube([P(0, .19, .775), P(0, .29, .785), P(0, .385, .752), P(0, .435, .69)], [.044, .056, .052, .026], 8), .035)
+    h.add(tube([P(0, .19, .775), P(0, .29, .785), P(0, .372, .754), P(0, .418, .69)], [.044, .056, .053, .027], 8), .035)
     for s in (1, -1):
         ax = P(0, .74, .67)
         h.add(tube([P(s * .19, .02, .80), P(s * .32, -.01, .862), P(s * .47, -.055, .93), P(s * .625, -.12, .985)], [.050, .098, .074, .004], 8, flat=(ax, .30)), .03)
@@ -180,8 +180,8 @@ def belt():
     c = new((-.3, -.3, .2), (.3, .3, .5))
     c.add(torus(P(0, .008, .372), .134, .024, None, (1, .94)))
     c.add(ball(P(-.075, .135, .37), .036), .008)
-    for x in (-.105, -.062):
-        c.add(tube([P(-.078, .15, .36), P(x, .172, .315), P(x - .004, .178, .27)], [.014, .014, .021]), .006)
+    for x in (-.100, -.060):
+        c.add(tube([P(-.078, .15, .36), P(x, .172, .315), P(x - .002, .178, .262)], [.017, .018, .022]), .006)
     return c
 
 
@@ -235,14 +235,14 @@ def claws():
 
 def rings():
     c = new((-.6, -.2, .7), (.6, .3, 1.0))
-    return c.both("add", torus(P(.40, -.03, .812), .036, .0125, rot(90, 0, 18)))
+    return c.both("add", torus(P(.395, -.015, .786), .044, .0135, rot(90, 0, 18)))
 
 
 def blade():
     c = new((-.6, -.7, .0), (.0, .1, .6))
     pts = [hand(.092, .045, .036), hand(.090, .13, .036), hand(.075, .24, .036), hand(.045, .345, .036), hand(.0, .425, .036)]
     ax = P(-n_[0], n_[1], n_[2])
-    c.add(tube(flip(pts, -1), [.030, .050, .062, .050, .003], 8, flat=(ax, .22)))
+    c.add(tube(flip(pts, -1), [.034, .052, .062, .050, .004], 10, flat=(ax, .30)))
     for w, d, r in ((.17, .152, .020), (.255, .148, .017)):
         c.cut(cone(*[flip([hand(d, w, n)], -1)[0] for n in (-.05, .12)], r, r), .004)
     return c
@@ -354,7 +354,7 @@ def drawn(name, onto, normals, C, U, W, D, shape, col, lift):
     return build(name, v[used], [tuple(at[i] for i in t) for t in f], n[used], col, 0.)
 
 
-def oval(cu, cw, a, b, tilt=0, n=13, rows=9, top=None):
+def oval(cu, cw, a, b, tilt=0, n=5, rows=9, top=None):
     """Rows across an oval; top(u) cuts it off from above."""
     out, c, s = [], math.cos(math.radians(tilt)), math.sin(math.radians(tilt))
     for r in range(rows):
@@ -389,16 +389,16 @@ if __name__ == "__main__":
     me.from_pydata(pts.tolist(), [], quads.tolist())
     high.objects.link(bpy.data.objects.new("skin", me))
     C, SK = cap(), skirt()
-    s_, sn = piece("skin", S, 2700, GREEN, soft=10, bury=[C])
+    s_, sn = piece("skin", S, 3000, GREEN, soft=8, bury=[C])
     c_, cn = piece("cap", C, 620, LEATHER, soft=8)
     piece("rim", rim(), 380, BROWN)
-    piece("stitches", stitches(), 400, CREAM, .4)
+    piece("stitches", stitches(), 320, CREAM, .4)
     piece("acorn", acorn(), 90, 0xd9922f)
     piece("cup", acorn_cup(), 90, UMBER)
-    piece("scarf", scarf(), 360, RED, bury=[S])
+    piece("scarf", scarf(), 340, RED, soft=16, bury=[S])
     e0, b0 = np.array(TAILS[0][3]), np.array(TAILS[0][2])
-    piece("tails", tails(), 420, RED, cuts=[(P(0, -.355, 0), P(0, -1, 0), RED)] if 0 else ())
-    piece("hide", SK, 520, BROWN)
+    piece("tails", tails(), 320, RED)
+    piece("hide", SK, 420, BROWN)
     fl, _ = piece("flap", flap(), 170, RED, cuts=[((0, 0, .205), (0, 0, -1), CREAM), ((0, 0, .182), (0, 0, -1), RED)])
     piece("belt", belt(), 420, STRAW, bury=[S])
     piece("strap", strap(T), 260, UMBER, bury=[S])
@@ -409,7 +409,7 @@ if __name__ == "__main__":
     piece("shinbands", bands("shin"), 240, STRAW, bury=[S])
     piece("claws", claws(), 190, BONE, .5, bury=[S])
     piece("rings", rings(), 260, BONE, .7)
-    piece("blade", blade(), 240, 0xfdf6e3, soft=1)
+    piece("blade", blade(), 340, 0xfdf6e3, soft=2)
     piece("grip", grip(), 150, UMBER, bury=[S])
     piece("brows", brows(), 240, DARK, .7, bury=[S])
 
@@ -423,11 +423,11 @@ if __name__ == "__main__":
         c = (s * .108, 0, 0)
         at = lambda u: u + s * .108
         draw = lambda n, sh, col, lift: drawn("eye%s_%s" % (n, side), s_, sn, c, U, Z, D, sh, col, lift)
-        draw("line", oval(0, .800, .088, .098, -s * 8, top=lambda u: lid(at(u), .014)), 0x1d3a1c, .004)
-        draw("white", oval(0, .798, .076, .086, -s * 8, top=lambda u: lid(at(u))), 0xfffdf0, .007)
+        draw("line", oval(0, .800, .088, .098, -s * 8, n=9, rows=11, top=lambda u: lid(at(u), .014)), 0x1d3a1c, .004)
+        draw("white", oval(0, .798, .076, .086, -s * 8, n=9, rows=11, top=lambda u: lid(at(u))), 0xfffdf0, .007)
         draw("iris", oval(-s * .018, .800, .046, .062, 0, top=lambda u: lid(at(u))), 0xffb612, .010)
-        draw("pupil", oval(-s * .022, .800, .024, .046, 0, n=9, top=lambda u: lid(at(u))), 0x23140c, .013)
-        draw("glint", oval(-s * .022 + .018, .826, .013, .016, 0, n=6, rows=6, top=lambda u: lid(at(u), -.004)), 0xffffff, .016)
+        draw("pupil", oval(-s * .022, .800, .024, .046, 0, n=3, top=lambda u: lid(at(u))), 0x23140c, .013)
+        draw("glint", oval(-s * .022 + .018, .826, .013, .016, 0, n=3, rows=6, top=lambda u: lid(at(u), -.004)), 0xffffff, .016)
         ax = -np.array(P(0, .74, .67))
         ue, we = unit((s * .43, .13, .15)), None
         ue = unit(ue - ax * (ue @ ax))
@@ -436,17 +436,17 @@ if __name__ == "__main__":
         for r in range(9):
             t = r / 8
             half = .062 * math.sin(math.pi * min(1, t * .94 + .06) ** .62) * (1 - .10 * t)
-            ear.append([(-.13 + .33 * t, half * (2 * i / 6 - 1)) for i in range(7)])
+            ear.append([(-.13 + .33 * t, half * (2 * i / 4 - 1)) for i in range(5)])
         drawn("inner_" + side, s_, sn, P(s * .38, -.03, .893), ue, we, ax, ear, PINK, .005)
     # a lopsided grin with two fangs
     grin = []
-    for r in range(5):
+    for r in range(4):
         row = []
         for i in range(21):
             u = -1 + 2 * i / 20
             mid = .625 + .055 * u * u + .014 * u
             h = .034 * (1 - u ** 4) ** .8
-            row.append((u * .165, mid + h * (.9 - 1.9 * r / 4)))
+            row.append((u * .165, mid + h * (.9 - 1.9 * r / 3)))
         grin.append(row)
     drawn("mouth", s_, sn, (0, 0, 0), X, Z, B, grin, 0x4a1420, .005)
     drawn("tongue", s_, sn, (0, 0, 0), X, Z, B, oval(.02, .606, .062, .013, 4), 0xe0584a, .008)
@@ -463,5 +463,7 @@ if __name__ == "__main__":
     pw = np.cross(dn, pu)
     for nme, k, col, l in (("patchrim", 1.18, CREAM, .004), ("patch", .92, 0x5a9a30, .007)):
         drawn(nme, c_, cn, P(.13, .05, 1.02), pu, pw, dn, [[(u * k, w * k) for u, w in row] for row in pa], col, l)
-    print("toon triangles", total, "%.1fs" % (time.time() - began))
+    for o in low.objects:
+        print(o.name[4:], len(o.data.polygons), end="  ")
+    print("\ntoon triangles", total, "%.1fs" % (time.time() - began))
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "toon_low.blend"))
