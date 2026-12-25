@@ -1,6 +1,7 @@
 """Bones, weights and clips for the goblin, and the game file.
 
 blender -b out/low.blend --python rig.py
+blender -b out/toon_low.blend --python rig.py -- toon     (the cartoon one, same bones)
 Writes out/rigged.blend (clay and low mesh on one skeleton) and out/goblin.glb.
 """
 import sys, os, math
@@ -15,6 +16,8 @@ scene = bpy.context.scene
 P = lambda x, f, z: Vector((x, -f, z))
 SH, EL, WR = (.158, 0, .742), (.262, -.012, .612), (.352, .035, .482)
 HAND = (.402, .055, .395)
+TOON = "toon" in sys.argv
+NAME = "toon" if TOON else "goblin"
 HIP, KNEE, ANKLE, BALL, TOE = (.078, 0, .405), (.112, .035, .245), (.118, -.02, .085), (.124, .072, .03), (.128, .16, .02)
 
 # name: (head, tail, parent)
@@ -26,10 +29,24 @@ BONES = {
     "scarf1": ((.065, -.11, .80), (.08, -.24, .79), "chest"), "scarf2": ((.08, -.24, .79), (.09, -.38, .775), "scarf1"), "scarf3": ((.09, -.38, .775), (.09, -.57, .765), "scarf2"),
     "loinF": ((.01, .135, .47), (.01, .15, .21), "hips"), "loinB": ((-.006, -.135, .47), (-.006, -.16, .24), "hips"),
 }
+EAR = (.175, .03, 1.01), (.53, -.075, 1.105)
+NECK, FACE, EARX, EARZ = .80, .845, .175, .86           # where the head starts, and the ears
+if TOON:
+    SH, EL, WR, HAND = (.105, 0, .505), (.205, -.012, .425), (.292, .03, .335), (.345, .05, .265)
+    HIP, KNEE, ANKLE, BALL, TOE = (.066, 0, .30), (.086, .022, .185), (.092, -.012, .075), (.108, .085, .035), (.115, .17, .025)
+    EAR = (.20, .02, .805), (.60, -.11, .975)
+    NECK, FACE, EARX, EARZ = .555, .585, .205, .70
+    BONES.update({
+        "hips": ((0, 0, .32), (0, 0, .39), "root"), "spine": ((0, 0, .39), (0, 0, .455), "hips"), "chest": ((0, 0, .455), (0, 0, .55), "spine"),
+        "neck": ((0, 0, .55), (0, .01, .60), "chest"), "head": ((0, .01, .60), (0, .02, .95), "neck"),
+        "cap1": ((.01, -.17, 1.08), (.03, -.32, 1.09), "head"), "cap2": ((.03, -.32, 1.09), (.075, -.50, .85), "cap1"),
+        "scarf1": ((.08, -.13, .575), (.10, -.24, .58), "chest"), "scarf2": ((.10, -.24, .58), (.115, -.37, .57), "scarf1"), "scarf3": ((.115, -.37, .57), (.13, -.55, .59), "scarf2"),
+        "loinF": ((0, .14, .365), (0, .19, .12), "hips"), "loinB": ((0, -.14, .365), (0, -.19, .2), "hips"),
+    })
 for s, k in ((".L", 1), (".R", -1)):
     m = lambda q: (q[0] * k, q[1], q[2])
     BONES.update({
-        "ear" + s: (m((.175, .03, 1.01)), m((.53, -.075, 1.105)), "head"),
+        "ear" + s: (m(EAR[0]), m(EAR[1]), "head"),
         "arm" + s: (m(SH), m(EL), "chest"), "fore" + s: (m(EL), m(WR), "arm" + s), "hand" + s: (m(WR), m(HAND), "fore" + s),
         "thigh" + s: (m(HIP), m(KNEE), "hips"), "shin" + s: (m(KNEE), m(ANKLE), "thigh" + s), "foot" + s: (m(ANKLE), m(BALL), "shin" + s), "toe" + s: (m(BALL), m(TOE), "foot" + s),
     })
@@ -97,14 +114,14 @@ if bare.any():
     for i in np.nonzero(bare)[0]:
         W[i] = W[ok[np.argmin(((co[ok] - co[i]) ** 2).sum(1))]]
 # Face and ears: the head is hard, the ear bends from its root on.
-face = np.clip((co[:, 2] - .845) / .05, 0, 1) * (np.hypot(co[:, 0], 0) < .7)
-ears = np.clip((np.abs(co[:, 0]) - .175) / .12, 0, 1) * (co[:, 2] > .86)
+face = np.clip((co[:, 2] - FACE) / .05, 0, 1) * (np.hypot(co[:, 0], 0) < .7)
+ears = np.clip((np.abs(co[:, 0]) - EARX) / .12, 0, 1) * (co[:, 2] > EARZ)
 hard = np.zeros_like(W)
 hard[:, ix["head"]] = 1 - ears
 hard[:, ix["ear.L"]] = ears * (co[:, 0] > 0)
 hard[:, ix["ear.R"]] = ears * (co[:, 0] < 0)
 W = W * (1 - face[:, None]) + hard * face[:, None]
-W[:, ix["head"]] *= co[:, 2] > .80
+W[:, ix["head"]] *= co[:, 2] > NECK
 W /= W.sum(1, keepdims=True)
 edges = np.array([e.vertices[:] for e in proxy.data.edges])
 for _ in range(4):                               # rounder joints
@@ -144,7 +161,41 @@ def chain(q, along, stops, first):
     return out
 
 
+HEAD = ("rim", "stitches", "brows", "eye", "mouth", "tongue", "fang", "patch")
+
+
+def weigh_toon(part, q):
+    x, f, z = q[:, 0], -q[:, 1], q[:, 2]
+    pick = lambda bone: sum(one(q, bone + s) * ((x > 0) == (s == ".L"))[:, None] for s in (".L", ".R"))
+    if part.startswith(HEAD):
+        return one(q, "head")
+    if part in ("skin", "belly", "strap") or part.startswith("inner"):
+        return from_skin(q)
+    if part == "cap":
+        return chain(q, -f, ((.13, .25, "cap1"), (.30, .42, "cap2")), "head")
+    if part in ("acorn", "cup"):
+        return one(q, "cap2")
+    if part == "scarf":
+        return one(q, "chest") * .6 + one(q, "neck") * .4
+    if part == "tails":
+        return chain(q, -f, ((.12, .18, "scarf1"), (.22, .30, "scarf2"), (.34, .42, "scarf3")), "chest")
+    if part == "hide":
+        t = (ramp(-z, -.36, -.25) * .45)[:, None] * ramp(np.abs(x), .0, .06)[:, None]
+        return one(q, "hips") * (1 - t) + pick("thigh") * t
+    if part in ("flap", "belt"):
+        t = ramp(-z, -.36, -.30)[:, None]
+        return one(q, "hips") * (1 - t) + one(q, "loinF") * t
+    if part == "button":
+        return np.where((z > .4)[:, None], one(q, "chest"), one(q, "hips"))
+    if part.startswith("pouch"):
+        return one(q, "hips")
+    return {"armbands": lambda: pick("fore"), "shinbands": lambda: pick("shin"), "claws": lambda: pick("toe"), "rings": lambda: pick("ear"),
+            "blade": lambda: one(q, "hand.R"), "grip": lambda: one(q, "hand.R")}[part]()
+
+
 def weigh(part, q):
+    if TOON:
+        return weigh_toon(part, q)
     x, f, z = q[:, 0], -q[:, 1], q[:, 2]
     side = np.where(x > 0, 0, 1)
     pick = lambda bone: sum(one(q, bone + s) * (side == i)[:, None] for i, s in enumerate((".L", ".R")))
@@ -290,9 +341,10 @@ def key(M, frame):
             pb.keyframe_insert("location", frame=frame)
 
 
-STRIDE = .46                                         # seconds for both steps
+STRIDE = .36 if TOON else .46                         # seconds for both steps
 SPEED = 2.2 / .74                                    # how fast the ground goes by at this size
-DUTY = .34                                           # share of the stride a foot is down
+DUTY = .30 if TOON else .34                                           # share of the stride a foot is down
+K = .70 if TOON else 1                               # how long the legs are
 lerp = lambda a, b, t: a + (b - a) * t
 ease = lambda t: t * t * (3 - 2 * t)
 
@@ -325,7 +377,7 @@ def run(t, amount=1):
     s1 = lambda ph: math.sin(tau * (t - ph))
     travel = SPEED * STRIDE * DUTY
     # Lowest just after a landing, highest in the middle of the flight.
-    z = -.035 + .030 * math.cos(2 * tau * (t - .42))
+    z = -.035 * K + .030 * math.cos(2 * tau * (t - .42))
     moves = {"hips": P(.012 * s1(-.08), .008 * s2(.0), z)}
     lean = 21
     twist = 15 * math.cos(tau * (t - .02))                # hips go with the leading leg
@@ -353,7 +405,7 @@ def run(t, amount=1):
         u = (t - ph) % 1
         an = rest["foot" + s].translation
         x = an.x * .72 + .012 * k
-        reach = .215
+        reach = .150 if TOON else .215
         if u < DUTY:
             q = u / DUTY
             f = reach - travel * q
@@ -372,8 +424,8 @@ def run(t, amount=1):
             off = pitch(54) @ ball
             f0, h0 = reach - travel + (off.y - ball.y), an.z + ball.z - off.z
             keysf = [0, .22, .48, .74, 1]
-            fx = float(np.interp(q, np.linspace(0, 1, 60), smooth_path([(0, f0), (.18, f0 - .085), (.45, -.03), (.74, reach + .055), (1, reach)])))
-            h = float(np.interp(q, np.linspace(0, 1, 60), smooth_path([(0, h0), (.20, .245), (.45, .275), (.74, .185), (1, an.z)])))
+            fx = float(np.interp(q, np.linspace(0, 1, 60), smooth_path([(0, f0), (.18, f0 - .085 * K), (.45, -.03), (.74, reach + .055 * K), (1, reach)])))
+            h = float(np.interp(q, np.linspace(0, 1, 60), smooth_path([(0, h0), (.20, .245 * K), (.45, .275 * K), (.74, .185 * K), (1, an.z)])))
             foot = float(np.interp(q, np.linspace(0, 1, 60), smooth_path([(0, 54), (.22, 82), (.48, 38), (.76, -14), (1, -10)])))
             toe = float(np.interp(q, [0, .2, .6, 1], [-43, -4, 6, -6]))
         legs[s] = (Vector((x, -(fx + .0), h)), foot, toe, .14)
@@ -407,8 +459,8 @@ def idle(t):
     legs = {}
     for s, k, f in ((".L", 1, .06), (".R", -1, -.05)):
         an = rest["foot" + s].translation
-        legs[s] = (Vector((an.x * 1.06, -(-an.y + f) , an.z)), 0, 0, .25)
-    return turns, {"hips": P(0, -.01, -.032 + .006 * b)}, legs
+        legs[s] = (Vector((an.x * 1.06, -(-an.y + f * K), an.z)), 0, 0, .25)
+    return turns, {"hips": P(0, -.01, (-.032 + .006 * b) * K)}, legs
 
 
 arm.animation_data_create()
@@ -444,11 +496,11 @@ for o in low:
 only(*copies)
 bpy.ops.object.join()
 one_ = bpy.context.view_layer.objects.active
-one_.name = "goblin"
+one_.name = NAME
 only(one_, arm)
 common = dict(use_selection=True, export_animations=True, export_animation_mode="NLA_TRACKS", export_yup=True, export_skins=True, export_def_bones=False,
-              export_optimize_animation_size=True, export_all_influences=False, export_extras=False, export_force_sampling=True, export_apply=False)
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, "goblin.glb"), export_format="GLB", export_image_format="WEBP", export_image_quality=88, **common)
-print("triangles", len(one_.data.polygons), "bones", len(names), "file KB", os.path.getsize(os.path.join(OUT, "goblin.glb")) // 1024)
+              export_optimize_animation_size=True, export_all_influences=False, export_extras=False, export_force_sampling=True, export_apply=False, export_vertex_color="ACTIVE")
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, NAME + ".glb"), export_format="GLB", export_image_format="WEBP", export_image_quality=88, **common)
+print("triangles", len(one_.data.polygons), "bones", len(names), "file KB", os.path.getsize(os.path.join(OUT, NAME + ".glb")) // 1024)
 bpy.data.objects.remove(one_)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "rigged.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "toon_rigged.blend" if TOON else "rigged.blend"))

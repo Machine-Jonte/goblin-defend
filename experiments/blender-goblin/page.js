@@ -6,7 +6,7 @@ import { loadAll, clips, loaded } from "../../src/models/models.js";
 import { creatureModel, unitLook } from "../../src/render/looks.js";
 import { GLTFLoader } from "../../src/vendor/three/addons/loaders/GLTFLoader.js";
 import { clone } from "../../src/vendor/three/addons/utils/SkeletonUtils.js";
-import { AnimationMixer, Vector3, PerspectiveCamera, Mesh, PlaneGeometry, MeshBasicMaterial, DataTexture, RGBAFormat, LinearFilter } from "../../src/vendor/three/three.module.js";
+import { BackSide, MeshToonMaterial, SkinnedMesh, AnimationMixer, Vector3, PerspectiveCamera, Mesh, PlaneGeometry, MeshBasicMaterial, DataTexture, RGBAFormat, LinearFilter } from "../../src/vendor/three/three.module.js";
 
 const world = new World(document.getElementById("c"));
 const SCALE = unitLook("goblin").scale;
@@ -18,7 +18,7 @@ for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
 const print = new DataTexture(fade, 32, 32, RGBAFormat);
 print.magFilter = print.minFilter = LinearFilter; print.needsUpdate = true;
 const shadeMat = new MeshBasicMaterial({ color: 0x152211, map: print, transparent: true, opacity: .32, depthWrite: false });
-let actors = [], made;
+let actors = [], made, toon;
 
 // The rim light and the shade floor every unit of the game gets (src/models/unit-shader.js).
 function gameShade(material) {
@@ -33,6 +33,43 @@ function gameShade(material) {
   };
   material.customProgramCacheKey = () => "blender-unit";
 }
+// Two flat tones with a hard edge, from the game's own sun; its colour warms the lit one.
+const sunDir = { value: world.sun.position.clone().sub(world.sun.target.position).normalize() }, ink = { value: 1.7 }, tall = { value: 844 };
+window.look = { ink, sunDir };
+function cel(material) {
+  const m = new MeshToonMaterial({ vertexColors: true });
+  m.onBeforeCompile = shader => {
+    shader.uniforms.sunDir = sunDir;
+    shader.fragmentShader = "uniform vec3 sunDir;\n" + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      vec3 celSun = normalize((viewMatrix * vec4(sunDir, 0.0)).xyz), celUp = viewMatrix[1].xyz;
+      float celLit = dot(normal, celSun), celSoft = max(fwidth(celLit), .012);
+      float celDay = smoothstep(-celSoft, celSoft, celLit - .12);
+      float celRim = smoothstep(.70, .74, 1.0 - saturate(dot(normal, normalize(vViewPosition)))) * celDay * step(.99, vColor.a);
+      vec3 celDark = diffuseColor.rgb * vec3(.50, .50, .72);
+      outgoingLight = mix(celDark, diffuseColor.rgb * vec3(1.0, .985, .94), celDay) * .90 + diffuseColor.rgb * celRim * .22;
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => "cel";
+  return m;
+}
+// The ink line: the same mesh a little fatter, inside out. Never thinner than a set number of screen pixels.
+function inked() {
+  const m = new MeshToonMaterial({ vertexColors: true, side: BackSide });
+  m.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { ink, tall });
+    shader.vertexShader = "uniform float ink, tall;\n" + shader.vertexShader.replace("#include <project_vertex>", `
+      vec4 inkAt = modelViewMatrix * vec4(transformed, 1.0);
+      float inkPixel = 2.0 * -inkAt.z / (projectionMatrix[1][1] * tall) / length(modelMatrix[0].xyz);
+      transformed += normalize(objectNormal) * clamp(inkPixel * ink, .0075, .024) * color.a;
+      #include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+      if (vColor.a < .1) discard;
+      outgoingLight = diffuseColor.rgb * .10 + vec3(.012, .010, .016);
+      #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => "ink";
+  return m;
+}
 window.ready = (async () => {
   await loadAll();
   world.dress(0x3b82f6);
@@ -41,6 +78,13 @@ window.ready = (async () => {
     made = { root: gltf.scene, clips: gltf.animations };
     made.root.traverse(o => o.isMesh && gameShade(o.material));
   } catch (e) { console.warn("no goblin.glb", e.message); }
+  const t = await new GLTFLoader().loadAsync("/toon.glb");
+  toon = { root: t.scene, clips: t.animations };
+  t.scene.traverse(o => { if (o.isSkinnedMesh) o.material = cel(o.material); });
+  const body = t.scene.getObjectByProperty("isSkinnedMesh", true);
+  const line = new SkinnedMesh(body.geometry, inked());
+  line.name = "ink"; line.bind(body.skeleton, body.bindMatrix);
+  body.parent.add(line);
   return Object.keys(made || {}).length;
 })();
 function info(root) {
@@ -48,18 +92,18 @@ function info(root) {
   root.traverse(o => { if (o.isBone) bones++; if (o.isMesh) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; verts += g.attributes.position.count; } });
   return { tris, verts, meshes, bones };
 }
-window.numbers = () => ({ now: info(creatureModel("goblin", 0)), blender: made && info(made.root), clip: made?.clips.map(c => [c.name, c.duration, c.tracks.length]), current: clips("gd2-goblin").map(c => [c.name, c.duration]) });
+window.numbers = () => ({ now: info(creatureModel("goblin", 0)), blender: made && info(made.root), toon: info(toon.root), toonClips: toon.clips.map(c => [c.name, c.duration, c.tracks.length]), clip: made?.clips.map(c => [c.name, c.duration, c.tracks.length]), current: clips("gd2-goblin").map(c => [c.name, c.duration]) });
 // list: [kind, x, z, turn in degrees, phase]
 window.place = (list, clip = "Walk") => {
   for (const a of actors) world.scene.remove(a.obj, a.shade);
   actors = list.map(([kind, x, z, turn = 0, phase = 0]) => {
-    const now = kind === "now", obj = now ? creatureModel("goblin", 0) : clone(made.root);
+    const now = kind === "now", from = kind === "toon" ? toon : made, obj = now ? creatureModel("goblin", 0) : clone(from.root);
     obj.scale.setScalar(SCALE); obj.position.set(x, .07, z); obj.rotation.y = turn * Math.PI / 180;
     obj.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; m.frustumCulled = false; } });
     const shade = new Mesh(new PlaneGeometry(.9, .65).rotateX(-Math.PI / 2), shadeMat);
     shade.position.set(x, .085, z);
-    world.lightPortalMaterials(obj);
-    const mixer = new AnimationMixer(obj), all = now ? clips("gd2-goblin") : made.clips, c = all.find(c => c.name === clip) || all[0];
+    if (kind !== "toon") world.lightPortalMaterials(obj);
+    const mixer = new AnimationMixer(obj), all = now ? clips("gd2-goblin") : from.clips, c = all.find(c => c.name === clip) || all[0];
     mixer.clipAction(c).play();
     world.scene.add(obj, shade);
     return { obj, shade, mixer, phase, length: c.duration };
@@ -89,6 +133,7 @@ window.move = f => { for (const a of actors) { f(a.obj); a.shade.position.x = a.
 window.snap = async (name, o = {}) => {
   const w = o.w || 390, h = o.h || 844, ratio = o.ratio || 2, r = world.renderer;
   world.w = w; world.h = h; world.frame = { top: 60, bottom: 150 };
+  tall.value = (o.crop ? o.crop.size[1] : h) * ratio;
   r.setPixelRatio(ratio); r.setSize(w, h, false); world.fit();
   let camera = world.camera;
   if (o.eye) { camera = new PerspectiveCamera(o.fov || 24, w / h, .05, 200); camera.position.set(...o.eye); camera.lookAt(new Vector3(...o.at)); }
