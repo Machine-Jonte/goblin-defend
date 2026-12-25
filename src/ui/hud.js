@@ -686,7 +686,6 @@ export const Hud = class {
       return;
     }
     let s = TOWERS[t.type],
-      a = s.lv[t.lvl],
       o = s.lv[t.lvl + 1],
       c = sellValue(t);
     i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell slab red">${t.type === "mine" ? "Remove mine" : `Sell +${c}`}</button>`;
