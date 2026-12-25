@@ -135,7 +135,8 @@ const creepFromSnap = r => ({
   key: r[2],
   hp: r[3],
   dying: !!r[4],
-  status: r[10] || 0
+  status: r[10] || 0,
+  look: r[11] || 0
 });
 export const capitalize = r => r.charAt(0).toUpperCase() + r.slice(1);
 const escapeText = r => String(r).replace(/[&<>"']/g, e => ({

@@ -1,10 +1,10 @@
 // Which model, colours and pose each tower level and creature uses.
 import { Group } from "../vendor/three/three.module.js";
 import { TOWERS, UNITS, waveSpec } from "../rules/config.js";
-import { clips, make } from "../models/models.js";
+import { readLook } from "../rules/training.js";
+import { clips, dress, make } from "../models/models.js";
 const UNIT_FALLBACK_MODEL = {
   wg: "ghoul",
-  ws: "slime",
   wo: "orc",
   wk: "skeleton"
 };
@@ -67,6 +67,10 @@ function baseLook(r) {
     scale: 1
   };
 }
-export function creatureModel(key, look = unitLook(key)) {
-  return make(look.model);
+// `look` is the number that travels with a creature: how it is trained (rules/training.js).
+export function creatureModel(key, look = 0) {
+  return dressUnit(make(unitLook(key).model), key, look);
 }
+export const dressUnit = (object, key, look) => dress(object, unitLook(key).model, readLook(key, look));
+// Training for health makes a creature bigger too.
+export const lookScale = (key, look) => 1 + .02 * (readLook(key, look).health || 0);

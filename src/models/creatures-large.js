@@ -1,6 +1,6 @@
 // The middle of the shop: troll, golem, necromancer, death knight.
 import { biped, METAL, GLOSS, GLOW } from "./kit.js";
-import { body, legs, arms, eyes, sword, shaft, held, mix, add } from "./parts.js";
+import { body, legs, arms, eyes, sword, shaft, held, mix, add, shingles, leaf, branch, PLANKS, BARK, HEARTWOOD, ROPE, LICHEN } from "./parts.js";
 
 const RAD = Math.PI / 180;
 export function crystal(k, color, at, to, r, o = {}) {
@@ -43,11 +43,53 @@ export function troll() {
   k.ball(0xa9bb6a, [0, .55, .13], [.24, .2, .17], { tip: 0xc3d083 });
   // A back like a forest floor.
   for (const [x, y, z, r] of [[-.12, .9, -.14, .17], [.13, .88, -.15, .15], [0, .76, -.25, .17], [-.24, .74, -.14, .12], [.25, .72, -.16, .13]]) k.ball(moss, [x, y, z], [r, r * .72, r], { rough: .22, tip: 0x79a83a });
-  for (const [x, y, z, r] of [[-.13, 1.0, -.15, .095], [.02, .95, -.27, .07], [.17, .97, -.14, .062], [-.03, 1.02, -.09, .05]]) {
-    k.tube(0xf1e4c6, [[x, y - .1, z], [x, y + .02, z]], [.032, .024], { n: 5 });
-    k.loft(0xd1302a, [[y - .005, r], [y + r * .5, r * .82], [y + r * .85, r * .3]], { n: 7, at: [x, 0, z], tip: 0xf4583e });
+  const mushroom = ([x, y, z, r], cap, tip, mat) => {
+    k.on("chest").tube(0xf1e4c6, [[x, y - .1, z], [x, y + .02, z]], [r * .34, r * .26], { n: 5 });
+    k.loft(cap, [[y - .005, r], [y + r * .5, r * .82], [y + r * .85, r * .3]], { n: 7, at: [x, 0, z], tip, mat });
     for (const a of [.4, 2.5, 4.4]) k.ball(0xfff3dc, [x + Math.sin(a) * r * .6, y + r * .58, z + Math.cos(a) * r * .6], r * .17, { detail: 0 });
-  }
+  };
+  // Regrowth: more and bigger grows on it, until it glows.
+  k.gear("regrowth", 1, () => { for (const m of [[-.14, 1.0, -.15, .12], [.16, .97, -.14, .085]]) mushroom(m, 0xd1302a, 0xf4583e); });
+  k.gear("regrowth", 2, () => { for (const m of [[.02, .95, -.28, .13], [-.27, .86, -.13, .08], [-.02, 1.02, -.08, .06]]) mushroom(m, 0xe08a2a, 0xffc25e); });
+  k.gear("regrowth", 3, () => { for (const m of [[.27, .85, -.19, .1], [-.17, .86, -.33, .1], [.17, .8, -.35, .08]]) mushroom(m, 0x6dff7a, 0xc8ff9e, GLOW); });
+  // Armour: bark on the shoulders, logs lashed over the chest, a tree stump for a helmet,
+  // hollow logs on the limbs, and then it all grows branches and thorns.
+  k.gear("armor", 1, () => k.both((s, side) => {
+    shingles(k.on("arm" + side), [s * .36, .79, .03], .18, [.16, .06, .38], [s * -14, s * 28, s * 68, s * 108]);
+    for (const z of [-.08, .14]) k.tube(ROPE, [-16, 28, 68, 108].map(a => [s * (.36 + Math.sin(a * RAD) * .218), .79 + Math.cos(a * RAD) * .218, z]), .016, { n: 4 });
+    for (const [x, y, z, r] of [[.44, .98, -.08, .09], [.53, .92, .1, .065]]) k.ball(moss, [s * x, y, z], [r, r * .5, r], { rough: .25, tip: LICHEN });
+  }));
+  k.gear("armor", 2, () => {
+    const logs = [[.44, .3, .255, .02], [.5, .345, .3, .03], [.56, .335, .29, .035], [.565, .335, .29, .035], [.635, .395, .33, .02], [.7, .37, .29, .01], [.705, .37, .29, .01], [.77, .395, .31, 0], [.84, .3, .24, -.02]];
+    logs.slice(1).forEach(([y, w, d, z], i) => { const [y0, w0, d0, z0] = logs[i], [color, tip] = PLANKS[(i / 3 | 0) % 3]; if (y - y0 > .01) k.on("chest").loft(color, [[y0, w0, d0, 0, z0], [y, w, d, 0, z]], { n: 10, tip, jitter: .07 }); });
+    k.both(s => k.tube(ROPE, [[s * .14, .85, .22], [s * .16, .77, .305], [s * .165, .635, .345], [s * .15, .5, .32], [s * .13, .43, .26]], .02, { n: 4 }));
+  });
+  k.gear("armor", 3, () => {
+    k.on("head").loft(BARK, [[1.0, .235, .235, 0, .18], [1.08, .215, .215, 0, .17], [1.2, .2, .2, 0, .16]], { n: 10, tip: 0x8d683d, jitter: .1 });
+    [[HEARTWOOD, .175], [0x9c7440, .125], [HEARTWOOD, .095], [0x9c7440, .045]].forEach(([color, r], i) => k.loft(color, [[1.195, r], [1.208 + i * .006, r]], { n: 10, at: [0, 0, .16] }));
+    for (const a of [30, 100, 170, 245, 320]) k.tube(BARK, [[Math.sin(a * RAD) * .2, 1.07, .17 + Math.cos(a * RAD) * .2], [Math.sin(a * RAD) * .28, .99, .17 + Math.cos(a * RAD) * .28]], [.05, .02], { n: 5, tip: 0x8d683d });
+    k.both(s => branch(k, [s * .17, 1.12, .15], [s * .4, 1.3, .16], .045, .15, { bare: s < 0, tip: 0x8d683d }));
+  });
+  k.gear("armor", 4, () => k.both((s, side) => {
+    k.on("fore" + side).tube(BARK, [[s * .47, .54, .055], [s * .47, .36, .145]], [.16, .15], { n: 8, tip: 0x8d683d, jitter: .1 });
+    for (const t of [.25, .75]) k.ring(ROPE, mix([s * .47, .54, .055], [s * .47, .36, .145], t), .16, .022, { n: 9, m: 4, rot: [26, 0, 0] });
+    k.on("shin" + side).tube(BARK, [[s * .175, .22, .03], [s * .18, .08, -.02]], [.135, .13], { n: 7, tip: 0x8d683d, jitter: .1 });
+    k.ring(ROPE, [s * .178, .15, .005], .138, .02, { n: 9, m: 4 });
+  }));
+  k.gear("armor", 5, () => {
+    k.both((s, side) => {
+      k.on("arm" + side);
+      branch(k, [s * .42, .96, -.06], [s * .62, 1.24, -.1], .05, .18, { tip: 0x8d683d });
+      for (const [z, h] of [[.06, .24], [.18, .19]]) k.tube(0xb39a6c, [[s * .44, .95, z], [s * .57, 1.02, z], [s * .62, 1.02 + h, z + .02]], [.058, .048, .004], { n: 5, tip: 0xf6ecd0 });
+      k.ball(moss, [s * .36, .99, .02], [.13, .05, .17], { rough: .25, tip: LICHEN });
+      k.on("fore" + side); for (const a of [40, 90, 140]) k.spike(bone_, [s * (.47 + Math.sin(a * RAD) * .14), .45 + Math.cos(a * RAD) * .06, .1 + Math.cos(a * RAD) * .12], [s * (.47 + Math.sin(a * RAD) * .27), .47 + Math.cos(a * RAD) * .1, .1 + Math.cos(a * RAD) * .2], .04, { n: 5 });
+    });
+    k.on("head"); for (const [x, z, turn, size] of [[-.03, .15, 200, .2], [.03, .17, 60, .22], [0, .13, 310, .18]]) leaf(k, [x, 1.21, z], [40, turn, 0], size);
+    k.tube(0x6f8f35, [[0, 1.2, .16], [.02, 1.36, .15]], [.02, .012], { n: 4 });
+  });
+  // Health: a necklace of teeth, a studded club, skulls it has taken.
+  k.gear("health", 3, () => { for (const a of [-56, -28, 0, 28, 56]) { const x = Math.sin(a * RAD), z = Math.cos(a * RAD); k.on("chest").spike(bone_, [x * .3, .82, z * .26], [x * .37, .68, z * .33], .042, { n: 5 }); } });
+  k.gear("health", 9, () => k.on("hips").both(s => { k.ball(bone_, [s * .25, .36, .13], [.085, .09, .08], { tip: 0xfffbe8 }); for (const x of [-.03, .03]) k.ball(0x231512, [s * .27 + x, .37, .2], .02, { detail: 0 }); }));
   arms(k, skin, [.14, .115, .1, .13], { tip: light, claws: bone_ });
   k.both((s, side) => {
     k.on("arm" + side).ball(moss, [s * .37, .88, .02], [.16, .09, .15], { rough: .2, tip: 0x79a83a });
@@ -57,7 +99,7 @@ export function troll() {
   const grip = [-.47, .29, .2], rot = [58, 14, 0], up = shaft(k, 0x7a4c2b, grip, rot, .2, .3, .042);
   k.loft(0x7f8580, [[.24, .11, .11], [.32, .165, .155], [.52, .19, .175], [.64, .15, .14], [.68, .07, .07]], { n: 8, at: grip, rot, tip: 0xb3b8ae, jitter: .13 });
   k.ring(0x4a2c1a, up([0, .3, 0]), .155, .024, { n: 8, m: 4, rot: [58 + 90, 14, 0], at: up([0, .3, 0]) });
-  for (const [a, y] of [[0, .42], [1.6, .47], [3.1, .4], [4.7, .5], [.8, .58], [3.9, .58]]) k.spike(bone_, up([Math.sin(a) * .15, y, Math.cos(a) * .14]), up([Math.sin(a) * .28, y + .03, Math.cos(a) * .27]), .035, { n: 4 });
+  k.gear("health", 6, () => { k.on("foreR"); for (const y of [.36, .6]) k.ring(ROPE, up([0, y, 0]), .185, .03, { n: 9, m: 4, rot: [58 + 90, 14, 0] }); for (const [a, y] of [[0, .42], [1.6, .47], [3.1, .4], [4.7, .5], [.8, .58], [3.9, .58]]) k.spike(bone_, up([Math.sin(a) * .15, y, Math.cos(a) * .14]), up([Math.sin(a) * .28, y + .03, Math.cos(a) * .27]), .035, { n: 4 }); });
   k.on("head").ball(skin, [0, .95, .2], [.205, .19, .2], { tip: light, rough: .06 });
   k.box(light, [0, .85, .31], [.29, .13, .2], { chamfer: .045, tip: skin });
   k.tube(0x7b9a45, [[0, 1.0, .36], [0, .95, .43], [0, .885, .44]], [.045, .065, .05], { n: 6 });
@@ -69,7 +111,7 @@ export function troll() {
   eyes(k, 0xffc233, [.083, 1.0, .355], .04, { brow: moss, angry: 14, squint: .7 });
   k.ball(moss, [0, 1.09, .16], [.16, .07, .15], { rough: .25, tip: 0x79a83a });
   return k.creature("gd2-troll", 1.3, biped({
-    speed: 1.3 / 1.35, step: .38, duty: .64, lift: .1, bob: .035, sway: .05, lean: 10, twist: 9, roll: 7, swing: 17, heavy: 1.25, death: "front", idle: 2.8, look: 10,
+    speed: 1.1 / 1.45, step: .38, duty: .64, lift: .1, bob: .035, sway: .05, lean: 10, twist: 9, roll: 7, swing: 17, heavy: 1.25, death: "front", idle: 2.8, look: 10,
     arms: { both: { arm: [2, 0, 6], fore: [-10, 0, 0] } }
   }));
 }

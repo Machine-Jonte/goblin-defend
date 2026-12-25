@@ -73,33 +73,20 @@ const sendingRoster = {
     tint: null,
     scale: 1
   },
-  runner: {
-    name: "Runner",
-    description: "Quick and frail. Slows bite it harder than anyone.",
+  goblin: {
+    name: "Goblin",
+    description: "A quick, frail pack. Towers that shoot one at a time cannot keep up; splash stops it, and slows bite it harder than anyone.",
     model: "ghoul",
-    cost: 20,
-    hp: 130,
-    speed: 3,
+    cost: 30,
+    hp: 90,
+    speed: 2.6,
     armor: 0,
     lives: 1,
-    n: 1,
-    tint: 0xffd34d,
-    scale: .8,
-    slowed: 1.5
-  },
-  slime: {
-    name: "Slime Swarm",
-    description: "Many small ones: towers that shoot one creature at a time cannot keep up. Splash stops them.",
-    model: "slime",
-    cost: 40,
-    hp: 120,
-    speed: 2,
-    armor: 0,
-    lives: 1,
-    n: 4,
+    n: 3,
     close: .6,
     tint: null,
-    scale: .62
+    scale: .74,
+    slowed: 1.5
   },
   orc: {
     name: "Orc",
@@ -114,6 +101,20 @@ const sendingRoster = {
     tint: null,
     scale: 1,
     resist: 0.5
+  },
+  troll: {
+    name: "Troll",
+    description: "Huge, slow and dear. Its wounds close when it is left alone for a while: keep hitting it, or let it burn.",
+    model: "orc",
+    cost: 80,
+    hp: 1000,
+    speed: 1.1,
+    armor: 2,
+    lives: 5,
+    n: 1,
+    tint: null,
+    scale: 1.45,
+    regrowth: .03
   },
   skeleton: {
     name: "Skeleton",
@@ -150,18 +151,6 @@ const sendingRoster = {
     n: 1,
     tint: 0x80d8e6,
     scale: 1.1
-  },
-  troll: {
-    name: "Forest Troll",
-    model: "orc",
-    cost: 2500,
-    hp: 12000,
-    speed: 1.3,
-    armor: 28,
-    lives: 4,
-    n: 1,
-    tint: 0x749646,
-    scale: 1.35
   },
   golem: {
     name: "Stone Golem",

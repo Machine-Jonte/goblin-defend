@@ -138,7 +138,7 @@ function progressionChecks() {
       damage+=hp-creep.hp;
     };
     field.T=(round-1)*30; field.round=round;
-    field.receiveWave([["orc",4],["slime",4]],2);
+    field.receiveWave([["orc",4],["goblin",4]],2);
     for (let i=0;i<6000 && (field.creeps.length || field.queue.length);i++) field.step();
     assert.equal(field.creeps.length+field.queue.length,0);
     return {round,level:level+1,spent,kills:field.kills,leaks:field.leaked,damage:Math.round(damage)};
@@ -168,8 +168,8 @@ function run() {
   progressionChecks();
   const rows = [];
   for (const seed of [19,37,73]) {
-    const early = scenario("slime","siege",1,200,80,seed);
-    const earlyBase = scenario("slime","siege",0,200,80,seed);
+    const early = scenario("goblin","siege",1,200,80,seed);
+    const earlyBase = scenario("goblin","siege",0,200,80,seed);
     assert(early.kills >= earlyBase.kills);
     rows.push(earlyBase,early);
     const mid = scenario("skeleton","archer",2,1300,160,seed);
@@ -197,7 +197,7 @@ function run() {
   assert(knight.leaks <= knightBase.leaks);
   rows.push(starter,imp,golem,knight);
   for (const [unit,type,level,budget,time,support] of [
-    ["runner","watch",1,225,60,[]],
+    ["goblin","watch",1,225,60,[]],
     ["orc","archer",2,525,100,[]],
     ["wraith","sniper",2,3650,120,[["mage",0]]],
     ["troll","sniper",3,5100,180,[["mage",0]]],

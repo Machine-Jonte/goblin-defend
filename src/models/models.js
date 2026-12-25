@@ -33,7 +33,7 @@ const MODELS = {
 for (const name in CREATURES) MODELS["gd2-" + name] = {
   build: CREATURES[name],
   // Its height for the health bar and the portals.
-  size: name === "slime" ? .85 : 1.3,
+  size: 1.3,
   walk: "Walk",
   die: "Death",
   idle: "Idle"
@@ -148,6 +148,12 @@ export function make(r) {
 export function prop(r) {
   let n = loaded.get("gd2props").root.getObjectByName(r).clone(!0);
   return n.position.set(0, 0, 0), n;
+}
+// Puts the gear of a look on a made creature; `levels` as readLook gives them.
+export function dress(object, name, levels) {
+  const shape = loaded.get(name).dress?.(levels);
+  if (shape) object.traverse(mesh => { if (mesh.isSkinnedMesh) mesh.geometry = shape; });
+  return object;
 }
 function tint(r, e, t = .6) {
   if (e == null) return;

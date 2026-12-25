@@ -6,7 +6,7 @@
 // order, the order the game ran in when it was a single script; nothing
 // depends on it today, but the list keeps it that way when imports change.
 import * as models from "./src/models/models.js";
-import { TOWER_KEYS, UNIT_KEYS, TOWERS } from "./src/rules/config.js";
+import { TOWER_KEYS, TOWERS } from "./src/rules/config.js";
 import { loadAll } from "./src/models/models.js";
 import "./src/rules/grid.js";
 import { World } from "./src/render/world.js";
@@ -67,7 +67,6 @@ async function boot() {
   world.portalMaterialsReady = true;
   let e = renderThumbnails(world, {
       towers: TOWER_KEYS,
-      units: UNIT_KEYS,
       portraits: SEAT_COLORS.map(n => [n, n])
     }),
     t = new ArenaView(world);

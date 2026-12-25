@@ -2,9 +2,10 @@
 // lives and the end screen.
 import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue } from "../rules/config.js";
 import { playerPortrait } from "../render/portraits.js";
+import { unitPicture } from "../render/unit-portrait.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
-import { SEND_KEYS, SPELLS, SPELL_KEYS, SPELL_COST, TRAINING, packSize, spellAmount, trainedLevel, trainingCost, unitStats } from "../rules/training.js";
+import { SEND_KEYS, SPELLS, SPELL_KEYS, SPELL_COST, TRAINING, lookOf, packSize, spellAmount, trainedLevel, trainingCost, unitStats } from "../rules/training.js";
 import { soloWave, waveCounts } from "../rules/waves.js";
 import { RESEARCH, RESEARCH_BRANCHES, towerUnlocked } from "../rules/research.js";
 import { interpolateCreeps } from "../net/snapshot.js";
@@ -203,6 +204,15 @@ const HUD_CSS = `
 #training .who b { font:400 14px/1.05 var(--title); }
 #training .skills { display:flex; gap:6px; }
 #training .skill { position:relative; flex:1 1 0; min-width:0; height:58px; padding:2px 1px 3px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; font:800 11px/1.1 var(--plain); color:var(--paper-ink); cursor:pointer; background:#e8cfa0; border:2px solid var(--ink); border-radius:8px; box-shadow:inset 0 -3px 0 #0002; }
+#training .spells + .skills { grid-column:1 / -1; }
+#training .spells .skill { height:88px; }
+#training .skill img { width:100%; height:42px; flex:none; object-fit:contain; }
+#training .looks { grid-row:1 / span 3; display:flex; align-items:center; gap:3px; }
+#training .looks img { width:52px; height:58px; object-fit:contain; }
+#training .looks i { border:6px solid transparent; border-left-color:var(--gold); border-right:0; }
+#training .about { grid-template-columns:auto minmax(0,1fr) auto; }
+#training .about p, #training .about h3 { grid-column:2; }
+#training .about .slab { grid-column:3; min-width:92px; }
 #training .skill span { flex:1; display:flex; align-items:center; text-align:center; letter-spacing:-.2px; }
 #training .skill em { display:flex; align-items:center; gap:3px; font:400 13px/1 var(--title); }
 #training .skill .coin { transform:scale(.8); margin:-2px; }
@@ -338,7 +348,7 @@ export const Hud = class {
     this.q(".wave .again").onclick = () => this.h.repeatWave();
     this.q("#watching").onclick = () => this.h.watch(null), this.makeCards(), this.seatEls = new Map();
     this.studySel = "mage";
-    this.trainSel = "slime.count";
+    this.trainSel = "goblin.count";
     this.makeTree();
     this.q("#research > .cross").onclick = () => this.showResearch(false);
     this.q("#training > .cross").onclick = () => this.showTraining(false);
@@ -586,11 +596,11 @@ export const Hud = class {
         i.classList.add("train");
         i.innerHTML = `<img src="${this.thumbs.towers.training}"><div class="nm">Training Ground</div><div class="cost"></div>`;
       } else if (this.solo) {
-        i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${UNITS[n].name}</div><div class="cost"></div><div class="n"></div>`;
+        i.innerHTML = `<img alt=""><div class="nm">${UNITS[n].name}</div><div class="cost"></div><div class="n"></div>`;
       } else {
         let s = UNITS[n];
         i.setAttribute("aria-label", `${s.name}: ${s.cost} send gold. ${s.description}`);
-        i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div><div class="n"></div>`;
+        i.innerHTML = `<img alt=""><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div><div class="n"></div>`;
       }
       if (n !== "training") this.bindTip(i, n);
       i.onclick = s => {
@@ -700,6 +710,7 @@ export const Hud = class {
         const text = t.building(d) ? "Open" : "Build";
         if (f.dataset.text !== text) f.dataset.text = f.querySelector(".cost").textContent = text;
       } else {
+        picture(f.querySelector("img"), d, t.trained);
         const locked = d === "shaman" && !t.trained.spell, count = packSize(d, t.trained);
         f.classList.toggle("locked", locked);
         f.classList.toggle("poor", !locked && t.sendGold < UNITS[d].cost);
@@ -717,6 +728,7 @@ export const Hud = class {
   waveCard(unit, card, round) {
     if (card.dataset.round === String(round)) return;
     card.dataset.round = round;
+    picture(card.querySelector("img"), unit, this.army.trained);
     const count = waveCounts(soloWave(round)).get(unit), health = shortNumber(unitStats(unit, this.army.trained, this.army.T).hp);
     card.hidden = !count;
     card.querySelector(".n").textContent = "\xD7" + count;
@@ -788,24 +800,23 @@ export const Hud = class {
   train(field) {
     if (!this.trainingOpen) return;
     const { trained, sendGold } = field, T = this.army.T;
-    // The choice of a spell is over once one is known.
-    if (trained.spell && this.trainSel.startsWith("spell.")) this.trainSel = "shaman.power";
     const key = JSON.stringify([trained, sendGold, field.dead, field.round, this.trainSel, !!field.building("training"), field.gold < TOWERS.training.lv[0].cost]);
     if (key === this.trainKey) return;
     this.trainKey = key;
-    const skill = (id, name, level, most) => {
+    const wearing = (unit, change) => `<img src="${unitPicture(unit, lookOf(unit, { ...trained, ...change }))}" alt="">`;
+    const skill = (id, name, level, most, image = "") => {
       const cost = trainingCost(trained, id), full = cost === null;
-      return `<button type="button" class="skill${full ? " full" : sendGold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? "fully trained" : cost + " send gold"}"><span>${name}</span>` +
+      return `<button type="button" class="skill${full ? " full" : sendGold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? most ? "fully trained" : "known" : cost + " send gold"}">${image}<span>${name}</span>` +
         (most ? `<div class="pips">${'<i class="has"></i>'.repeat(level)}${"<i></i>".repeat(most - level)}</div>` : "") +
-        `<em>${full ? "Full" : `<span class="coin s"></span>${cost}`}</em></button>`;
+        `<em>${full ? most ? "Full" : "Known" : `<span class="coin s"></span>${cost}`}</em></button>`;
     };
     const roster = this.q("#training .roster"), focused = roster.contains(document.activeElement) && document.activeElement.dataset.train;
     roster.innerHTML = SEND_KEYS.map(unit => {
-      const { hp } = unitStats(unit, trained, T), choosing = unit === "shaman" && !trained.spell;
-      const about = choosing ? "Teach one spell for good" : unit === "shaman" ? SPELLS[trained.spell].name : `${packSize(unit, trained) > 1 ? packSize(unit, trained) + " \xD7 " : ""}${shortNumber(hp)} health`;
-      return `<div class="troop"><div class="who"><img src="${this.thumbs.units[unit]}" alt=""><b>${UNITS[unit].name}</b>${about}</div><div class="skills">` +
-        (choosing ? SPELL_KEYS.map(spell => skill(`spell.${spell}`, SPELLS[spell].name)) :
-          Object.entries(TRAINING[unit]).map(([what, { name, costs }]) => skill(`${unit}.${what}`, name, trainedLevel(trained, `${unit}.${what}`), costs.length))).join("") + "</div></div>";
+      const { hp } = unitStats(unit, trained, T);
+      const about = unit === "shaman" ? trained.spell ? SPELLS[trained.spell].name : "Needs a spell" : `${packSize(unit, trained) > 1 ? packSize(unit, trained) + " \xD7 " : ""}${shortNumber(hp)} health`;
+      return `<div class="troop"><div class="who">${wearing(unit)}<b>${UNITS[unit].name}</b>${about}</div>` +
+        (unit === "shaman" ? `<div class="skills spells">${SPELL_KEYS.map(spell => skill(`spell.${spell}`, SPELLS[spell].name, 0, 0, wearing(unit, { spell }))).join("")}</div>` : "") +
+        `<div class="skills">${Object.entries(TRAINING[unit]).map(([what, { name, costs }]) => skill(`${unit}.${what}`, name, trainedLevel(trained, `${unit}.${what}`), costs.length)).join("")}</div></div>`;
     }).join("");
     for (const button of roster.querySelectorAll("[data-train]")) button.onclick = () => {
       this.trainSel = button.dataset.train;
@@ -816,13 +827,17 @@ export const Hud = class {
     const cost = trainingCost(trained, this.trainSel), why = field.whyNotTrain(this.trainSel);
     const { name, text } = spell ? SPELLS[what] : TRAINING[unit][what];
     const say = words => escapeHtml(words[0].toUpperCase() + words.slice(1));
-    this.q("#training .about").innerHTML = `<h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
-      (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))} The Shaman can never learn another.</p>` :
+    // The unit as it looks now, and as it will.
+    const looks = spell ? wearing("shaman", { spell: what }) : wearing(unit) + (cost === null ? "" : `<i></i>${wearing(unit, { [this.trainSel]: level + 1 })}`);
+    this.q("#training .about").innerHTML = `<div class="looks">${looks}</div><h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
+      (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))}${trained.spell && cost !== null ? ` Your next Shamans cast it instead of ${SPELLS[trained.spell].name}.` : ""}</p>` :
         `${level ? `<p>Now: ${escapeHtml(text(level))}.</p>` : ""}${cost === null ? "" : `<p>${level ? "Next: " + escapeHtml(text(level + 1)) : say(text(1))}.</p>`}`) +
-      (cost === null ? "<p><b>Fully trained.</b></p>" : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? "Teach" : "Train"}</small></button>`);
+      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`);
     this.bindBuilding("#training", "training", field);
     const begin = this.q("#training .begin");
     if (begin) begin.onclick = () => this.h.train(this.trainSel);
+    // The text below may have grown over what was picked.
+    if (this.trainShown !== this.trainSel) this.trainShown = this.trainSel, roster.querySelector(`[data-train="${this.trainSel}"]`)?.scrollIntoView({ block: "nearest" });
   }
   get researchOpen() { return !this.q("#research").hidden; }
   placeHubSign(point) {
@@ -892,7 +907,7 @@ export const Hud = class {
     this.waveKey = key;
     const units = this.q(".wave .units");
     if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = "<p>Pick units: when the round ends they set out in the order you picked. Send gold you do not use is lost.</p>");
-    units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back."><img src="${this.thumbs.units[unit]}" alt="">\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join("");
+    units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back."><img src="${unitPicture(unit, lookOf(unit, field.trained))}" alt="">\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join("");
     for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
     // The newest is at the end; keep it in view.
     const count = field.outboxCount;
@@ -1055,14 +1070,22 @@ function buildTip(key) {
 }
 // A unit as it would set out now, training and round included.
 function unitTip(key, trained, T) {
-  const unit = UNITS[key], { hp, speed, armor, lives, resist, slowed, spell } = unitStats(key, trained, T), count = packSize(key, trained);
+  const unit = UNITS[key], { hp, speed, armor, lives, resist, slowed, regrowth, spell } = unitStats(key, trained, T), count = packSize(key, trained);
   const facts = [["Health", shortNumber(hp)], ["Speed", +speed.toFixed(2)], ["Armour", armor], ["Lives per escape", lives]];
   if (count > 1) facts.unshift(["Count", count]);
   if (resist) facts.push(["Splash damage", `\u2212${Math.round(resist * 100)}%`]);
   if (slowed) facts.push(["Slows on it", `+${Math.round((slowed - 1) * 100)}%`]);
+  if (regrowth) facts.push(["Heals when left alone", `${Math.round(regrowth * 100)}% a second`]);
   if (spell) facts.push(["Casts", `every ${spell.every.toFixed(1)}s`]);
   const words = [unit.description, spell && `${SPELLS[spell.key].name}: ${SPELLS[spell.key].blurb(spell.amount)}`].filter(Boolean);
   return `<div class="h txt">${unit.name}</div>${words.map(line => `<div class="st">${escapeHtml(line)}</div>`).join("")}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;
+}
+// A unit in what its training gives it to wear.
+function picture(image, unit, trained) {
+  const look = String(lookOf(unit, trained));
+  if (image.dataset.look === look) return;
+  image.dataset.look = look;
+  image.src = unitPicture(unit, +look);
 }
 export function escapeHtml(r) {
   return String(r).replace(/[&<>"']/g, e => ({

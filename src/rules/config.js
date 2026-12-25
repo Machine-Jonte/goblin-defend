@@ -73,9 +73,9 @@ export function waveSpec(r) {
       return {
         ...n,
         kind: e,
-        model: "slime",
+        model: "ghoul",
         tint: 10084474,
-        scale: .9,
+        scale: .7,
         hp: Math.round(t * .6),
         speed: 2.4
       };

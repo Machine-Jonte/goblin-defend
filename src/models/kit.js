@@ -27,6 +27,21 @@ export class Kit {
     this.parts = [];
     this.bone = 0;
     this.seed = 7;
+    this.worn = [];
+    this.gears = [];
+  }
+  // What `build` adds is only worn at some looks: gear("armor", 2, ...) from the second
+  // level of armour on, gear("armor", [0, 2], ...) up to it, gear("spell", "ward", ...)
+  // with that spell. Gear inside gear needs both.
+  gear(what, when, build) {
+    this.worn.push([what, when]);
+    this.gears.push([...this.worn]);
+    const outer = this.wearing;
+    this.wearing = this.gears.length;
+    build();
+    this.wearing = outer;
+    this.worn.pop();
+    return this;
   }
   random() {
     this.seed = this.seed * 16807 % 2147483647;
@@ -60,7 +75,7 @@ export class Kit {
     const middle = p.reduce((s, a) => s.add(a), new Vector3()).divideScalar(p.length), a = new Vector3(), b = new Vector3(), c = new Vector3();
     for (const t of tris) volume += a.subVectors(p[t[0]], middle).dot(b.subVectors(p[t[1]], middle).cross(c.subVectors(p[t[2]], middle)));
     if (volume < 0) for (const t of tris) t.reverse();
-    this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, bone: this.bone, p, tris, middle, flat: o.flat, jitter: o.jitter ?? .05 });
+    this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, bone: this.bone, p, tris, middle, flat: o.flat, jitter: o.jitter ?? .05, gear: this.wearing || 0 });
     return this;
   }
   // Rings stacked up the y axis: [y, half width, half depth, x, z].
@@ -153,7 +168,8 @@ export class Kit {
   // neighbouring parts, all baked into the vertices: phones pay nothing for it.
   bake(ids = null, ground = true) {
     const parts = ids ? this.parts.filter(p => ids.includes(p.bone)) : this.parts, balls = [];
-    for (const part of this.parts) {
+    // What is not always there casts no shade on what is.
+    for (const part of this.parts) if (!part.gear) {
       const q = part.p, m = part.middle, axis = new Vector3();
       let far = 0;
       for (const a of q) { const d = a.distanceToSquared(m); if (d > far) far = d, axis.subVectors(a, m); }
@@ -166,7 +182,7 @@ export class Kit {
       if (part.mat !== GLOW) for (let i = 0; i < count; i++) balls.push({ part, r: wide * .95, at: m.clone().addScaledVector(axis, count === 1 ? 0 : (i / (count - 1) * 2 - 1) * (long - wide * .8)) });
     }
     const total = parts.reduce((s, p) => s + p.tris.length, 0);
-    const position = new Float32Array(total * 9), normal = new Float32Array(total * 9), color = new Float32Array(total * 12), bone = new Uint8Array(total * 3);
+    const position = new Float32Array(total * 9), normal = new Float32Array(total * 9), color = new Float32Array(total * 12), bone = new Uint8Array(total * 3), gear = new Uint8Array(total);
     const n = new Vector3(), e = new Vector3(), base = new Color(), tip = new Color(), shade = new Color(), cool = new Color(0x26345e), warm = new Color(0xfff0c8);
     let at = 0;
     for (const part of parts) {
@@ -201,9 +217,10 @@ export class Kit {
           bone[at] = part.bone;
           at++;
         }
+        gear[at / 3 - 1] = part.gear;
       }
     }
-    return { position, normal, color, bone, count: at };
+    return { position, normal, color, bone, gear, count: at };
   }
   // Everything built so far as one still shape.
   still(ground = true) { return this.geometry(this.bake(null, ground)); }
@@ -259,10 +276,11 @@ export class Kit {
   }
 
   // One skinned mesh standing on the ground, `height` tall, with its clips.
+  // With gear it stands there bare; dress(levels) gives the shape of another look.
   creature(name, height, motion) {
-    const b = this.bake();
+    const b = this.bake(), bare = this.wears({});
     let low = Infinity, high = -Infinity;
-    for (let i = 1; i < b.position.length; i += 3) low = Math.min(low, b.position[i]), high = Math.max(high, b.position[i]);
+    for (let i = 1; i < b.position.length; i += 3) if (bare[b.gear[Math.floor(i / 9)]]) low = Math.min(low, b.position[i]), high = Math.max(high, b.position[i]);
     const scale = height / (high - low), g = this.geometry(b, scale, [0, -low * scale, 0]);
     const index = new Uint16Array(b.count * 4), weight = new Float32Array(b.count * 4);
     for (let i = 0; i < b.count; i++) index[i * 4] = b.bone[i], weight[i * 4] = 1;
@@ -277,17 +295,46 @@ export class Kit {
       return bone;
     });
     this.bones.forEach((j, i) => j.parent && made[this.bones.findIndex(k => k.name === j.parent)].add(made[i]));
-    const mesh = new SkinnedMesh(g, unitMaterial()), root = new Group(), rig = new Group();
+    const dress = this.gears.length ? this.wardrobe(g, b.gear) : null, shape = dress ? dress({}) : g;
+    const mesh = new SkinnedMesh(shape, unitMaterial()), root = new Group(), rig = new Group();
     mesh.name = name; rig.name = name + "_rig"; root.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
     rig.add(made[0], mesh); root.add(rig);
     root.updateMatrixWorld(true);
     mesh.bind(new Skeleton(made));
-    const body = new Rig(this.bones, made, rest, scale, g, b.bone);
-    return { root, clips: motion(body), stride: body.stride, skinned: true, triangles: b.count / 3 };
+    const body = new Rig(this.bones, made, rest, scale, shape, dress ? shape.attributes.skinIndex.array.filter((_, i) => i % 4 === 0) : b.bone);
+    return { root, clips: motion(body), stride: body.stride, skinned: true, dress, triangles: shape.attributes.position.count / 3 };
+  }
+  // Which gear is worn at a look; 0 is the body itself.
+  wears(levels) {
+    const fits = ([what, when]) => what === "spell" ? (levels.spell || null) === when :
+      Array.isArray(when) ? (levels[what] || 0) >= when[0] && (levels[what] || 0) <= when[1] : (levels[what] || 0) >= when;
+    return [true, ...this.gears.map(all => all.every(fits))];
+  }
+  // One shape for each look asked for; the least used go when there are many.
+  wardrobe(whole, gear) {
+    const made = new Map();
+    return levels => {
+      const worn = this.wears(levels), key = worn.map(Number).join("");
+      let g = made.get(key);
+      if (!g) {
+        const keep = [];
+        gear.forEach((id, i) => worn[id] && keep.push(i));
+        g = new BufferGeometry();
+        for (const [name, a] of Object.entries(whole.attributes)) {
+          const n = a.itemSize * 3, out = new a.array.constructor(keep.length * n);
+          keep.forEach((from, to) => out.set(a.array.subarray(from * n, from * n + n), to * n));
+          g.setAttribute(name, new BufferAttribute(out, a.itemSize));
+        }
+        g.computeBoundingBox();
+      }
+      made.delete(key), made.set(key, g);
+      if (made.size > WARDROBE) { const [oldest, shape] = made.entries().next().value; made.delete(oldest), shape.dispose(); }
+      return g;
+    };
   }
 }
-const tipShade = new Color();
+const tipShade = new Color(), WARDROBE = 24;
 
 // Turns pose functions into clips. A pose is {bone: [rx, ry, rz, px, py, pz, s]}
 // in degrees and model units, added to the rest pose.

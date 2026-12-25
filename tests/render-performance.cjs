@@ -124,6 +124,7 @@ deathView.frameMatrix = {compose() {}};
 deathView.framePosition = {copy() { return this; }};
 deathView.frameScale = {setScalar() { return this; }};
 deathView.statusDots = {count:0};
+deathView.buffs = {frame() {}};
 deathView.contactShadows = {setMatrixAt() {}, instanceMatrix:{}};
 deathView.barBg = {instanceMatrix:{}};
 deathView.barFg = {instanceMatrix:{}};

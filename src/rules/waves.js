@@ -1,29 +1,31 @@
 // The waves of a solo game: wave n is what one opponent could send in round n,
 // out of the same send gold. Every solo game gets the same waves, so scores compare.
 import { UNITS, WAVE_LIMIT, sendAllowance } from "./config.js";
-import { SPELL_COST, TRAINING_KEYS, trainedLevel, trainingCost, packSize } from "./training.js";
+import { TRAINING_KEYS, trainedLevel, trainingCost, packSize } from "./training.js";
 
 // They take turns. `units` are bought over and over in this order, and what is
-// left buys runners; `trains` is what the wave's training goes into. A shaman
+// left buys goblins; `trains` is what the wave's training goes into. A shaman
 // walks in the middle.
 const THEMES = [
-  { name: "Slime swarm", tip: "Splash stops them.", units: ["slime"], trains: ["slime"] },
+  { name: "Goblins", tip: "Splash and slows stop them.", units: ["goblin"], trains: ["goblin"] },
   { name: "Orcs", tip: "Strong single shots stop them.", units: ["orc"], trains: ["orc"] },
-  { name: "Runners", tip: "Slow them down.", units: ["runner"], trains: ["runner"] },
-  { name: "Runners and orcs", tip: "The quick ones come first.", units: ["runner", "runner", "orc"], trains: ["runner", "orc"] },
-  { name: "Slimes and runners", tip: "Splash and slows together.", units: ["slime", "runner"], trains: ["spell", "slime", "runner"] },
-  { name: "The whole camp", tip: "All its gold went into creatures.", units: ["slime", "runner", "orc", "runner"], shaman: true, trains: [] },
+  { name: "Goblins and orcs", tip: "The quick ones come first.", units: ["goblin", "goblin", "orc"], trains: ["goblin", "orc"] },
+  { name: "Trolls", tip: "Never let go of one, or it heals.", units: ["troll"], trains: ["troll"] },
+  { name: "Goblins around a shaman", tip: "Bring down the shaman.", units: ["goblin"], shaman: true, trains: ["spell", "goblin"] },
+  { name: "The whole camp", tip: "All its gold went into creatures.", units: ["goblin", "orc", "troll"], shaman: true, trains: [] },
   { name: "Orcs with a shaman", tip: "Bring down the shaman.", units: ["orc"], shaman: true, trains: ["orc"] },
-  { name: "A crowd around a shaman", tip: "Bring down the shaman.", units: ["slime", "orc"], shaman: true, trains: ["shaman", "slime", "orc"] }
+  { name: "Trolls with a shaman", tip: "Bring down the shaman.", units: ["troll", "goblin"], shaman: true, trains: ["shaman", "troll"] }
 ];
-const SPELL = "shield";
+// The shaman of each turn through the themes knows another spell.
+const SPELLS_IN_TURN = ["shield", "haste", "heal", "ward"];
 const FIRST_TRAINING = 3;
 const TRAINING_SHARE = .3;
 
 const waves = [];
-function train(trained, units, gold) {
+function train(trained, units, gold, round) {
   let spent = 0;
-  if (units.includes("spell") && !trained.spell) trained.spell = SPELL, spent += SPELL_COST;
+  const spell = SPELLS_IN_TURN[Math.floor((round - 1) / THEMES.length) % SPELLS_IN_TURN.length];
+  if (units.includes("spell") && trained.spell !== spell) spent += trainingCost(trained, `spell.${spell}`), trained.spell = spell;
   // The cheapest first, which keeps the levels of a unit close together.
   for (;;) {
     let best = null;
@@ -38,8 +40,9 @@ function train(trained, units, gold) {
 function nextWave(round, before) {
   const { name, tip, units, shaman, trains } = THEMES[(round - 1) % THEMES.length], trained = {...before};
   let gold = sendAllowance(round);
-  if (round >= FIRST_TRAINING) gold -= train(trained, trains, gold * TRAINING_SHARE);
   if (shaman) gold -= UNITS.shaman.cost;
+  // Never so much that the wave could not hold what it is named after.
+  if (round >= FIRST_TRAINING) gold -= train(trained, trains, Math.min(sendAllowance(round) * TRAINING_SHARE, gold - UNITS[units[0]].cost), round);
   const order = [];
   let creatures = shaman ? 1 : 0;
   const buy = unit => {
@@ -49,7 +52,7 @@ function nextWave(round, before) {
     return true;
   };
   for (let i = 0, missed = 0; missed < units.length; i++) missed = buy(units[i % units.length]) ? 0 : missed + 1;
-  while (buy("runner"));
+  while (buy("goblin"));
   if (shaman) order.splice(Math.ceil(order.length / 2), 0, "shaman");
   const groups = [];
   for (const unit of order) {

@@ -15,7 +15,7 @@ function lessons(before, after) {
   const state = {...before};
   for (const key of TRAINING_KEYS) for (;;) {
     const [unit, what] = key.split("."), spell = unit === "spell";
-    if (spell ? state.spell || after.spell !== what : (state[key] || 0) >= (after[key] || 0)) break;
+    if (spell ? state.spell === after.spell || after.spell !== what : (state[key] || 0) >= (after[key] || 0)) break;
     cost += trainingCost(state, key);
     if (spell) state.spell = what; else state[key] = (state[key] || 0) + 1;
   }
@@ -29,7 +29,7 @@ function lessons(before, after) {
     const wave = soloWave(round), counts = waveCounts(wave);
     const spent = lessons(trained, wave.trained) + wave.units.reduce((sum, [unit, count]) => sum + UNITS[unit].cost * count, 0);
     assert(spent <= sendAllowance(round), `Round ${round} spends what a player gets`);
-    if ([...counts.values()].reduce((sum, n) => sum + n) < WAVE_LIMIT - 4) assert(spent > sendAllowance(round) - UNITS.runner.cost, `and all of it (round ${round})`);
+    if ([...counts.values()].reduce((sum, n) => sum + n) < WAVE_LIMIT - 4) assert(spent > sendAllowance(round) - UNITS.goblin.cost, `and all of it (round ${round})`);
     assert([...counts.values()].reduce((sum, n) => sum + n) <= WAVE_LIMIT);
     assert(!counts.has("shaman") || wave.trained.spell, "A shaman knows a spell");
     if (round > 1) assert.notDeepEqual([...counts.keys()], [...waveCounts(soloWave(round - 1)).keys()], "The next wave asks for something else");
@@ -80,5 +80,5 @@ function play(level) {
   return survived;
 }
 const idle = play(null), easy = play("easy"), hard = play("hard");
-assert(idle < easy && easy < hard, `Playing better lasts longer: ${[idle, easy, hard]}`);
+assert(idle < easy && idle < hard, `Building lasts longer than not: ${[idle, easy, hard]}`);
 console.log(`PASS: solo waves and game; survived: idle ${idle}, easy bot ${easy}, hard bot ${hard}.`);

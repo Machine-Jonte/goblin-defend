@@ -12,15 +12,15 @@ const context = vm.createContext({
   renderedThumbnails,
 });
 vm.runInContext(source.slice(start,end).replace("export function", "function"), context);
-const args = {towers:["watch"], units:["ghoul"], portraits:[[1,1]]};
-const signature = JSON.stringify([args.towers,args.units,args.portraits]);
-const value = {towers:{watch:"data:image/png;base64,exact"},units:{ghoul:"data:image/png;base64,exact"},portraits:{1:"portrait"}};
+const args = {towers:["watch"], portraits:[[1,1]]};
+const signature = JSON.stringify([args.towers,args.portraits]);
+const value = {towers:{watch:"data:image/png;base64,exact"},portraits:{1:"portrait"}};
 saved = JSON.stringify({signature,value});
 const world = {renderer:{getSize() {throw Error("GPU thumbnail readback");}}};
 assert.deepEqual(JSON.parse(JSON.stringify(context.renderThumbnails(world,args))), value, "Reload reuses identical full-resolution PNGs without GPU access");
 saved = JSON.stringify({signature:"outdated",value});
 assert.throws(() => context.renderThumbnails(world,args), /GPU thumbnail readback/);
-saved = JSON.stringify({signature,value:{...value,units:{}}});
+saved = JSON.stringify({signature,value:{...value,towers:{}}});
 assert.throws(() => context.renderThumbnails(world,args), /GPU thumbnail readback/);
 saved = "invalid JSON";
 assert.throws(() => context.renderThumbnails(world,args), /GPU thumbnail readback/);

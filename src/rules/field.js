@@ -5,7 +5,7 @@ import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, SEND_SPACING, TICK,
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
 import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
-import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, packSize, trainingCost, trainingGrowth, unitStats } from "./training.js";
+import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, lookOf, packSize, trainingCost, trainingGrowth, unitStats } from "./training.js";
 import { comboOf, footprint, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
@@ -25,8 +25,10 @@ const EVENT_FIELDS = {
 export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "cast"].includes(kind) ? .4 : 2;
 // What towers and shamans have done to a creature, as bits in its snapshot row
 // (which holds one byte of them).
-export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128};
+export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256};
 const COMBO_NOTICE = .6;
+// How long a troll has to be left alone before its wounds close.
+const REGROWTH_REST = 2;
 export const hpPercent = (hp, maxHp) => Math.round(hp / maxHp * 1000) / 10;
 const place = ({x, y}) => ({x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100});
 const milli = value => typeof value === "number" ? Math.round(value * 1000) / 1000 : value;
@@ -320,7 +322,7 @@ export const Field = class {
     if (this.dead) return "you are out";
     if (!this.building("training")) return "build a Training Ground first";
     const cost = trainingCost(this.trained, key);
-    if (cost === null) return key.startsWith("spell.") ? "the Shaman knows its spell already" : "fully trained";
+    if (cost === null) return key.startsWith("spell.") ? "the Shaman knows this spell" : "fully trained";
     return this.sendGold < cost ? "not enough send gold" : null;
   }
   // Counts for every unit that has not set out yet, those in the queue included.
@@ -383,7 +385,7 @@ export const Field = class {
   // The creatures one unit is made of when it sets out at time T.
   unitSpecs(key, from, T, trained) {
     const unit = UNITS[key];
-    return Array.from({length: packSize(key, trained)}, () => ({unit: key, model: unit.model, tint: unit.tint, scale: unit.scale, ...unitStats(key, trained, T), from}));
+    return Array.from({length: packSize(key, trained)}, () => ({unit: key, model: unit.model, tint: unit.tint, scale: unit.scale, look: lookOf(key, trained), ...unitStats(key, trained, T), from}));
   }
   receive(key, from, T = this.T, trained = {}) {
     if (this.readOnly || !UNITS[key] || this.dead) return;
@@ -433,7 +435,7 @@ export const Field = class {
     while (t >= (this.round - 1) * ROUND_SECONDS) this.endRound();
     this.study();
     for (; this.queue.length && this.queue[0].at <= t;) this.spawn(this.queue.shift().spec);
-    this.castSpells(), this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
+    this.castSpells(), this.regrow(e), this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
   }
   spawn(e) {
     if (this.readOnly) return;
@@ -476,8 +478,15 @@ export const Field = class {
     const until = this.T + SPELLS[spell].lasts;
     if (spell === "haste") creep.haste = Math.max(this.has(creep, "haste") ? creep.haste : 0, amount), creep.hasteUntil = until;
     else if (spell === "shield") creep.shield = Math.max(this.has(creep, "shield") ? creep.shield : 0, creep.maxHp * amount), creep.shieldUntil = until;
-    else if (spell === "heal") creep.hp = Math.min(creep.maxHp, creep.hp + creep.maxHp * amount);
+    else if (spell === "heal") {
+      if (creep.hp < creep.maxHp) creep.mendUntil = this.T + SPELLS.heal.shows;
+      creep.hp = Math.min(creep.maxHp, creep.hp + creep.maxHp * amount);
+    }
     else creep.slowUntil = creep.poisonSlowUntil = 0, creep.wardUntil = this.T + amount;
+  }
+  // Wounds of a troll close while nothing hurts it.
+  regrow(e) {
+    for (const creep of this.creeps) if (creep.regrowth && !creep.dying && !creep.gone && creep.hp < creep.maxHp && this.T >= (creep.hurtAt || 0) + REGROWTH_REST) creep.hp = Math.min(creep.maxHp, creep.hp + creep.maxHp * creep.regrowth * e);
   }
   // A shaman keeps up with the fastest of its companions.
   paceOf(creep) {
@@ -528,7 +537,7 @@ export const Field = class {
   }
   has(creep, status) {
     const until = {frost: creep.slowUntil, poison: creep.poisonUntil, burn: creep.burnUntil, curse: creep.curseUntil, stun: creep.stunUntil,
-      haste: creep.hasteUntil, shield: creep.shieldUntil, ward: creep.wardUntil}[status];
+      haste: creep.hasteUntil, shield: creep.shieldUntil, ward: creep.wardUntil, heal: creep.mendUntil}[status];
     return this.T < (until || 0);
   }
   statusBits(creep) {
@@ -732,6 +741,7 @@ export const Field = class {
       e.shield -= taken, s -= taken;
       if (!e.shield) e.shieldUntil = 0;
     }
+    e.hurtAt = this.T;
     e.hp -= s, n.slow && !warded && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && !e.dying && (e.hp = 0, e.dying = 1e-6, this.kills++, this.emit("kill", e));
   }
   // The poison still to come goes off at once, over everyone close by. The slow
@@ -794,7 +804,7 @@ export const Field = class {
       tv: this.tv,
       w: this.waves
     };
-    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creeps.filter(i => !i.gone).map(i => [i.x, i.y, i.unit || (i.model === "skeleton" ? "wk" : "w" + i.model[0]), i.hp / i.maxHp * 100, i.dying ? 1 : 0, i.id, i.tc, i.tr, i.hp, i.maxHp, this.statusBits(i)]), t && (n.full = {
+    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creepRows(), t && (n.full = {
       gold: this.gold,
       waves: this.waves,
       nextId: this.nextId,
@@ -993,7 +1003,7 @@ Field.prototype.layoutKey = function () {
 Field.prototype.shotRows = function () { return this.shots.map(shotRow); };
 Field.prototype.creepRows = function () {
   return this.creeps.filter(creep => !creep.gone).map(creep => [creep.x, creep.y,
-    creep.unit || (creep.model === "skeleton" ? "wk" : "w" + creep.model[0]), creep.hp / creep.maxHp * 100, creep.dying ? 1 : 0, creep.id, creep.tc, creep.tr, creep.hp, creep.maxHp, this.statusBits(creep)]);
+    creep.unit || (creep.model === "skeleton" ? "wk" : "w" + creep.model[0]), creep.hp / creep.maxHp * 100, creep.dying ? 1 : 0, creep.id, creep.tc, creep.tr, creep.hp, creep.maxHp, this.statusBits(creep), creep.look || 0]);
 };
 const baseFieldSnapshot = Field.prototype.snapshot;
 Field.prototype.snapshot = function (towers, full = false) {
