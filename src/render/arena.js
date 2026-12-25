@@ -1,6 +1,7 @@
 // Draws one Field: towers, creatures, projectiles, health bars and effects,
 // interpolated between the host's snapshots.
 import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Color, ShapeGeometry, Shape, Vector2, InstancedMesh, MeshBasicMaterial, Mesh, PlaneGeometry, RingGeometry, CircleGeometry, Quaternion, AnimationMixer, LoopOnce, IcosahedronGeometry, Box3, BufferGeometry, Float32BufferAttribute, DataTexture, RGBAFormat, LinearFilter } from "../vendor/three/three.module.js";
+import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { TOWERS, UNITS } from "../rules/config.js";
 import { footprint } from "../rules/towers.js";
@@ -557,15 +558,15 @@ export const ArenaView = class {
   }
   setCheckpoints(cells) {
     if (this.checkpoints) this.root.remove(this.checkpoints);
-    this.checkpoints = new Group();
-    this.checkpoints.name = "checkpoints";
-    cells.forEach((cell, i) => {
-      const mark = prop("checkpoint-" + (i + 1));
-      mark.position.set(colX(cell % 11), .07, rowZ(Math.floor(cell / 11)));
-      mark.traverse(mesh => { if (mesh.isMesh) mesh.receiveShadow = true; });
-      this.checkpoints.add(mark);
-    });
-    this.root.add(this.checkpoints);
+    this.checkpoints = null;
+    if (cells.length) {
+      // One mesh for all of them, so a board's checkpoints are one draw.
+      const marks = cells.map((cell, i) => prop("checkpoint-" + (i + 1)));
+      this.checkpoints = new Mesh(mergeGeometries(marks.map((mark, i) => mark.geometry.clone().translate(colX(cells[i] % 11), .07, rowZ(Math.floor(cells[i] / 11))))), marks[0].material);
+      this.checkpoints.name = "checkpoints";
+      this.checkpoints.receiveShadow = true;
+      this.root.add(this.checkpoints);
+    }
     this.world.shadowDirty = this.world.staticDirty = true;
   }
   setObstacles(cells) {

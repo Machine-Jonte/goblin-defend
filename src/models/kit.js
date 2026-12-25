@@ -13,7 +13,7 @@ const clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 // Sides of something round of this radius, on a creature that is drawn fine.
 const sides = r => clamp(Math.round(4.5 + r * 42), 5, 16);
 // A smooth curve through points of any size, with one more between each two.
-function through(points) {
+export function through(points) {
   if (points.length < 3) return points;
   const out = [], apart = (a, b) => Math.max(1e-4, Math.sqrt(Math.hypot(...a.map((v, i) => v - b[i]))));
   points.forEach((b, i) => {
@@ -97,7 +97,8 @@ export class Kit {
     let volume = 0;
     const middle = p.reduce((s, a) => s.add(a), new Vector3()).divideScalar(p.length), a = new Vector3(), b = new Vector3(), c = new Vector3();
     for (const t of tris) volume += a.subVectors(p[t[0]], middle).dot(b.subVectors(p[t[1]], middle).cross(c.subVectors(p[t[2]], middle)));
-    if (volume < 0) for (const t of tris) t.reverse();
+    // Something flat has no inside: it keeps the winding it came with.
+    if (volume < -1e-9) for (const t of tris) t.reverse();
     this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, bone: this.bone, p, tris, middle, flat: o.flat, jitter: o.jitter ?? .05, gear: this.wearing || 0, smooth: this.fine && !o.facets, paint: o.paint && points.map((a, i) => o.paint(...a, i)) });
     return this;
   }
