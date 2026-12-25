@@ -1,6 +1,7 @@
 """The game version: a low mesh for every piece, one atlas, colour and normals baked from the clay.
 
 blender -b out/high.blend --python low.py -- [atlas size, 1024 by default]
+blender -b out/reforged_high.blend --python low.py -- 1024 reforged     (the Reforged-style one)
 Writes out/colour.png, out/normal.png and out/low.blend (clay and low mesh).
 """
 import sys, os, time, heapq
@@ -17,6 +18,10 @@ say = lambda *a: print("%.1fs" % (time.time() - began), *a, flush=True)
 LOW = {"face": ("skin", 1750, 1.7), "body": ("skin", 1950, .95), "cap": ("cap", 900, 1.35), "acorn": ("acorn", 80, .9), "scarf": ("scarf", 420, 1.0),
        "tails": ("tails", 300, .85), "hide": ("hide", 420, .95), "belt": ("belt", 460, .9), "strap": ("strap", 220, 1.0), "buckle": ("buckle", 60, 1.0),
        "pouch": ("pouch", 140, .8), "toggle": ("toggle", 24, .8), "limbs": ("limbs", 560, .95), "horn": ("horn", 600, .9), "eyes": ("eyes", 150, 2.4), "blade": ("blade", 170, 1.0), "grip": ("grip", 150, .9)}
+if "reforged" in ARGS:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from reforged import LOW
+TAG = "reforged_" if "reforged" in ARGS else ""
 SPLIT = .785  # the face and the body part inside the scarf
 
 scene = bpy.context.scene
@@ -41,8 +46,9 @@ for name, (src, tris, _) in LOW.items():
     for f in bm.faces:
         z = f.calc_center_median().z
         c_ = f.calc_center_median()
+        split = .825 if TAG == "reforged_" and abs(c_.x) > .13 else SPLIT                            # above the bare shoulder
         neck = name in ("face", "body") and .69 < z < .90 and abs(c_.x) < .125 and c_.y > -.16      # the neck shows when the head lifts
-        if (all(v[lay] for v in f.verts) and not neck) or (LOW[name][0] == "cap" and f.normal.z < -.75 and f.calc_center_median().z > .98 and np.hypot(f.calc_center_median().x / .215, (f.calc_center_median().y + .036) / .225) < 1) or (name == "face" and z < SPLIT) or (name == "body" and z >= SPLIT):
+        if (all(v[lay] for v in f.verts) and not neck) or (LOW[name][0] == "cap" and f.normal.z < -.75 and f.calc_center_median().z > .98 and np.hypot(f.calc_center_median().x / .215, (f.calc_center_median().y + .036) / .225) < 1) or (name == "face" and z < split) or (name == "body" and z >= split):
             gone.append(f)
     bmesh.ops.delete(bm, geom=gone, context="FACES")
     # Crumbs left between two buried parts.
@@ -61,7 +67,7 @@ for name, (src, tris, _) in LOW.items():
                     if h.index not in seen:
                         seen.add(h.index)
                         pile.append(h)
-        if len(isle) < (60 if name != "horn" else 25):
+        if len(isle) < (60 if name not in ("horn", "iron") else 25):
             crumbs += isle
     bmesh.ops.delete(bm, geom=crumbs, context="FACES")
     bmesh.ops.triangulate(bm, faces=bm.faces)
@@ -273,7 +279,7 @@ def finish(im, kind):
     o = bpy.data.images.new(kind, SIZE, SIZE, alpha=False)
     o.colorspace_settings.name = "sRGB" if kind == "colour" else "Non-Color"
     o.pixels.foreach_set(np.concatenate([np.clip(c, 0, 1), np.ones((SIZE, SIZE, 1))], -1).astype(np.float32).ravel())
-    o.filepath_raw = os.path.join(OUT, kind + ".png")
+    o.filepath_raw = os.path.join(OUT, TAG + kind + ".png")
     o.file_format = "PNG"
     o.save()
     o.pack()
@@ -302,4 +308,4 @@ for o in high.values():
     hc.objects.link(o)
     scene.collection.objects.unlink(o)
 print("triangles", sum(len(o.data.polygons) for o in obs))
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "low.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, TAG + "low.blend"))

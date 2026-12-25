@@ -2,6 +2,7 @@
 
 blender -b out/low.blend --python rig.py
 blender -b out/toon_low.blend --python rig.py -- toon     (the cartoon one, same bones)
+blender -b out/reforged_low.blend --python rig.py -- reforged     (the Reforged-style one, same bones and clips)
 Writes out/rigged.blend (clay and low mesh on one skeleton) and out/goblin.glb.
 """
 import sys, os, math
@@ -17,7 +18,8 @@ P = lambda x, f, z: Vector((x, -f, z))
 SH, EL, WR = (.158, 0, .742), (.262, -.012, .612), (.352, .035, .482)
 HAND = (.402, .055, .395)
 TOON = "toon" in sys.argv
-NAME = "toon" if TOON else "goblin"
+REFORGED = "reforged" in sys.argv
+NAME = "toon" if TOON else "reforged" if REFORGED else "goblin"
 HIP, KNEE, ANKLE, BALL, TOE = (.078, 0, .405), (.112, .035, .245), (.118, -.02, .085), (.124, .072, .03), (.128, .16, .02)
 
 # name: (head, tail, parent)
@@ -193,9 +195,41 @@ def weigh_toon(part, q):
             "blade": lambda: one(q, "hand.R"), "grip": lambda: one(q, "hand.R")}[part]()
 
 
+def weigh_reforged(part, q):
+    """The gear only this one has; None for what it shares with the first."""
+    x, f, z = q[:, 0], -q[:, 1], q[:, 2]
+    pick = lambda bone: sum(one(q, bone + s) * ((x > 0) == (s == ".L"))[:, None] for s in (".L", ".R"))
+    plate = one(q, "chest") * .55 + one(q, "arm.R") * .45
+    if part == "jerkin":
+        return from_skin(q)
+    if part == "shoulder":
+        return plate
+    if part == "belt":                           # its loose end swings with the cloth
+        t = ramp(-z, -.455, -.375)[:, None] * (f > .12)[:, None]
+        return one(q, "hips") * (1 - t) + one(q, "loinF") * t
+    if part == "flap":
+        t = ramp(-z, -.455, -.375)[:, None]
+        return one(q, "hips") * (1 - t) + one(q, "loinF") * t
+    if part == "skirt":
+        t = (ramp(-z, -.45, -.31) * .55)[:, None] * ramp(np.abs(x), .0, .07)[:, None]
+        return one(q, "hips") * (1 - t) + pick("thigh") * t
+    if part == "bracers":
+        return pick("fore")
+    if part == "shins":
+        return pick("shin")
+    if part == "iron":
+        out = one(q, "hips")
+        for where, w in ((z > .60, one(q, "chest")), ((x < -.10) & (z > .62), plate), (z > .95, one(q, "head")), ((np.abs(x) > .235) & (z < .70), pick("fore"))):
+            out = np.where(where[:, None], w, out)
+        return out
+    return None
+
+
 def weigh(part, q):
     if TOON:
         return weigh_toon(part, q)
+    if REFORGED and weigh_reforged(part, q) is not None:
+        return weigh_reforged(part, q)
     x, f, z = q[:, 0], -q[:, 1], q[:, 2]
     side = np.where(x > 0, 0, 1)
     pick = lambda bone: sum(one(q, bone + s) * (side == i)[:, None] for i, s in enumerate((".L", ".R")))
@@ -503,4 +537,4 @@ common = dict(use_selection=True, export_animations=True, export_animation_mode=
 bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, NAME + ".glb"), export_format="GLB", export_image_format="WEBP", export_image_quality=88, **common)
 print("triangles", len(one_.data.polygons), "bones", len(names), "file KB", os.path.getsize(os.path.join(OUT, NAME + ".glb")) // 1024)
 bpy.data.objects.remove(one_)
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "toon_rigged.blend" if TOON else "rigged.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "rigged.blend" if NAME == "goblin" else NAME + "_rigged.blend"))
