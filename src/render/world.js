@@ -227,21 +227,23 @@ export const World = class {
       topColors = [],
       faces = [],
       rings = 18;
-    const grass = new Color(0x9fd37a),
-      dark = new Color(0x86c066),
-      light = new Color(0xb9e394),
-      earth = new Color(0xc9b184),
-      ash = new Color(0x8d7a86),
-      cinder = new Color(0x74616f);
+    const grass = new Color(0x63874a),
+      dark = new Color(0x4d713f),
+      light = new Color(0x789a55),
+      earth = new Color(0x8a7650),
+      ash = new Color(0x665a48),
+      cinder = new Color(0x51473a);
     const paint = (x, z) => {
       const g = Math.sin(x * 0.45 + Math.sin(z * 0.3) * 2) * 0.5 + Math.sin(z * 0.52 - x * 0.2) * 0.5;
       color.copy(grass).lerp(g > 0 ? light : dark, Math.min(1, Math.abs(g)) * 0.8);
-      // Burnt and grey where the goblins come from, brightest by the keep.
+      // Trodden bare where the goblins come from.
       const speck = Math.sin(x * 3.1 + Math.sin(z * 2.3) * 1.7) * Math.sin(z * 2.7 + x * 0.6);
       const burnt = Math.max(0, Math.min(1, (-z - 6.1 + g * 0.7 + speck * 0.35) / 2.4));
       color.lerp(light, Math.max(0, z - 6) * 0.07).multiplyScalar(1 + speck * 0.05);
       color.lerp(speck > 0.1 ? cinder : ash, burnt * 0.88);
       const edge = Math.max(Math.abs(x) - 5.8, Math.abs(z) - 7.8);
+      // The forest floor falls into shade away from the board.
+      color.multiplyScalar(1 - Math.max(0, Math.min(1, (edge - 0.6) / 2)) * 0.28);
       if (edge > 0 && edge < 1.2) color.lerp(earth, (1 - edge / 1.2) * 0.45 * (1 - burnt * 0.7));
       topColors.push(color.r, color.g, color.b);
     };
