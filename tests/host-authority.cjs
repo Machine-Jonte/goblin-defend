@@ -349,7 +349,7 @@ function invalidChecks() {
   room.drain();
   assert.equal(field.sendGold, gold);
   assert.equal(field.outboxCount, count);
-  assert.equal(count, 1);
+  assert.equal(count, UNITS.goblin.n);
   const outBefore = field.snapshot(true, true);
   host.seatOf(2).out = 4;
   host.onMessage({...send, id: id + 1}, 2);
@@ -508,7 +508,7 @@ async function migrationChecks() {
   assert.equal(oldHost.send("goblin"), null);
   room.drain();
   room.settle();
-  assert.equal(guest.authoritativeFields.get(1).outboxCount, 1, "Demoted host submits intents to the new host");
+  assert.equal(guest.authoritativeFields.get(1).outboxCount, UNITS.goblin.n, "Demoted host submits intents to the new host");
   const checkpoint = oldHost.checkpoint;
   oldHost.onMessage({...checkpoint, seq: checkpoint.seq - 1}, 2);
   assert.equal(oldHost.checkpoint, checkpoint);

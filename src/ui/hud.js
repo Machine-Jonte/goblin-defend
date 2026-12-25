@@ -836,6 +836,8 @@ export const Hud = class {
     this.bindBuilding("#training", "training", field);
     const begin = this.q("#training .begin");
     if (begin) begin.onclick = () => this.h.train(this.trainSel);
+    // The text below may have grown over what was picked.
+    if (this.trainShown !== this.trainSel) this.trainShown = this.trainSel, roster.querySelector(`[data-train="${this.trainSel}"]`)?.scrollIntoView({ block: "nearest" });
   }
   get researchOpen() { return !this.q("#research").hidden; }
   placeHubSign(point) {
