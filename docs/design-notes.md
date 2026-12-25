@@ -147,6 +147,12 @@ Nothing can be built on a checkpoint, and a build that cuts one off is
 refused. The map is undirected, so the exit reaching the start, every
 checkpoint and every creature is enough to know that each leg exists.
 
+A checkpoint is a deck of dark planks with its number in pale paint
+(`checkpoint()` in src/models/props.js, about 450 triangles). The number is
+flat geometry cut at the gaps between planks, not a texture, so it shares the
+one unit material; `setCheckpoints` in arena.js merges a board's decks into one
+mesh, one draw.
+
 ## Look of the interface
 
 `src/ui/theme.js` holds the shared look: wood frames, hanging signs, rope,
