@@ -1,6 +1,6 @@
 // Which model, colours and pose each tower level and creature uses.
 import { Group } from "../vendor/three/three.module.js";
-import { UNITS, waveSpec } from "../rules/config.js";
+import { TOWERS, UNITS, waveSpec } from "../rules/config.js";
 import { clips, make } from "../models/models.js";
 const UNIT_FALLBACK_MODEL = {
   wg: "ghoul",
@@ -8,8 +8,11 @@ const UNIT_FALLBACK_MODEL = {
   wo: "orc",
   wk: "skeleton"
 };
-export function towerModel(type) {
-  return make("gd2-tower-" + type);
+// A large building carries the look of every stage; those still to come go.
+export function towerModel(type, stage = 0) {
+  const model = make("gd2-tower-" + type);
+  if (TOWERS[type]?.grows) for (let i = stage + 1; i < TOWERS[type].lv.length; i++) model.getObjectByName("stage" + i).removeFromParent();
+  return model;
 }
 const TOWER_AIM = {
   watch: ["watch_bow"],

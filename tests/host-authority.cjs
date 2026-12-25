@@ -313,9 +313,11 @@ function invalidChecks() {
   rejected("upgrade", {c: 4, r: 7}, "not enough gold");
   field.gold = 100000;
   guest.upgrade(4, 7), room.drain();
-  rejected("upgrade", {c: 4, r: 7}, "research Stone Keep first");
+  rejected("upgrade", {c: 4, r: 7}, "research Stonework first");
   rejected("research", {k: "toString"}, "unknown research");
-  rejected("research", {k: "level4"}, "research Stone Keep first");
+  rejected("research", {k: "level3"}, "build an Engineering Hub first");
+  guest.build(8, 2, "hub"), room.drain();
+  rejected("research", {k: "level4"}, "research Stonework first");
   for (const key of ["level3", "level4", "level5"]) field.researched.add(key);
   for (let level = 1; level < 4; level++) { guest.upgrade(4, 7); room.drain(); }
   rejected("upgrade", {c: 4, r: 7}, "already fully upgraded");

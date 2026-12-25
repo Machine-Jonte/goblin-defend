@@ -122,12 +122,30 @@ export const Bot = class {
     if (f.researching) return false;
     const next = this.nextResearch();
     if (!next) return false;
+    if (!f.building("hub")) return this.buildHub() && false;
     let earned = 0;
     for (let round = 1; round <= f.round; round++) earned += buildAllowance(round);
     const { cost } = RESEARCH[next];
     if (this.studied + cost > earned * RESEARCH_SHARE) return false;
     if (f.gold < cost) return true;
     if (f.research(next, now)) this.studied += cost;
+    return false;
+  }
+  // The Hub goes half into a wall, by a side of the board and away from the wall's
+  // gap: the lane beside it is two wide, so the maze keeps its length.
+  buildHub() {
+    const f = this.f;
+    if (f.gold < TOWERS.hub.lv[0].cost) return false;
+    for (const side of [0, 1, 2]) for (const n of [2, 1, 3, 0]) {
+      const wall = WALL_ROWS[n], c = n % 2 ? 9 - side : side;
+      // `lane` is what stays free of the lane it narrows; a rock there would shut it.
+      for (const [r, lane] of [[wall, wall + 2], [wall - 1, wall - 2]]) {
+        if ([c - 1, c, c + 1, c + 2].some(x => x >= 0 && x < 11 && f.obstacles[cellIndex(x, lane)])) continue;
+        if (f.build(c, r, "hub")) return true;
+      }
+    }
+    // No such place on this map: anywhere it fits.
+    for (let r = 12; r > 1; r--) for (const c of [0, 9]) if (f.build(c, r, "hub")) return true;
     return false;
   }
   nextResearch() {

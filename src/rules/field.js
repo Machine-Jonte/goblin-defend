@@ -4,8 +4,8 @@
 import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, SEND_SPACING, TICK, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
-import { RESEARCH, isResearch, topLevel, towerUnlocked } from "./research.js";
-import { comboOf, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
+import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
+import { comboOf, footprint, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
 // Whole towers and shots kept for ~24 s once made up over 90% of each snapshot
@@ -61,7 +61,7 @@ export const Field = class {
     this.rockRemoval = t.rockRemoval !== false;
     this.removedRocks = new Set();
     this.rockRemovals = 0;
-    // What the Stronghold has found out, and what it is working on: [key, done at].
+    // What the Engineering Hub has found out, and what it is working on: [key, done at].
     this.researched = new Set(t.researched || []);
     this.researching = null;
     for (let cell of t.obstacles || []) this.obstacles[cell] = 1;
@@ -102,10 +102,14 @@ export const Field = class {
     if (!Number.isInteger(e) || !Number.isInteger(t) || e < 0 || t < 0 || e >= 11 || t >= 15) return "off the field";
     if (n && n !== "rockRemover" && !Object.prototype.hasOwnProperty.call(TOWERS, n)) return "unknown tower";
     if (TOWERS[n]?.buildable === false) return "that tower is no longer available";
-    if (e === START.c && t === START.r || e === GOAL.c && t === GOAL.r) return "keep the gate clear";
-    if (n && !towerUnlocked(this.researched, n)) return "research it in the Stronghold first";
-    let i = cellIndex(e, t);
-    if (this.checkpoints.includes(i)) return "keep the checkpoint clear";
+    const { size = 1, single } = n && TOWERS[n] || {};
+    if (e + size > 11 || t + size > 15) return "off the field";
+    const cells = footprint(n, e, t);
+    if (cells.includes(cellIndex(START.c, START.r)) || cells.includes(cellIndex(GOAL.c, GOAL.r))) return "keep the gate clear";
+    if (n && !towerUnlocked(this.researched, n)) return "research it in the Engineering Hub first";
+    if (single && this.building(n)) return `you can have only one ${TOWERS[n].name}`;
+    let i = cells[0];
+    if (cells.some(cell => this.checkpoints.includes(cell))) return "keep the checkpoint clear";
     if (n === "rockRemover") {
       if (!this.rockRemoval) return "rocks stay in this game";
       if (this.rockRemovals >= 5) return "all five rock removers used";
@@ -113,14 +117,17 @@ export const Field = class {
       if (this.gold < 50) return "not enough gold";
       return null;
     }
-    if (this.obstacles[i]) return "a rock is there";
-    if (this.canReplace(i, n)) return this.gold + sellValue(this.towers.get(i)) < buildSpec(n).lv[0].cost ? "not enough gold" : null;
-    if (this.blocked[i]) return "already built";
-    if (n && this.gold < buildSpec(n).lv[0].cost) return "not enough gold";
-    for (let a of this.creeps) if (!a.dying && (Math.floor(a.x) === e && Math.floor(a.y) === t || a.tc === e && a.tr === t)) return "a creep is there";
-    this.blocked[i] = 1;
+    if (cells.some(cell => this.obstacles[cell])) return "a rock is there";
+    // What is walled already may be built over only where a barricade stands.
+    const open = cells.filter(cell => !this.canReplace(cell, n));
+    if (open.some(cell => this.blocked[cell])) return "already built";
+    if (n && this.gold + this.replaceValue(cells, n) < buildSpec(n).lv[0].cost) return "not enough gold";
+    if (!open.length) return null;
+    for (let a of this.creeps) if (!a.dying && (open.includes(cellIndex(Math.floor(a.x), Math.floor(a.y))) || open.includes(cellIndex(a.tc, a.tr)))) return "a creep is there";
+    for (const cell of open) this.blocked[cell] = 1;
     let s = distanceField(this.blocked);
-    if (this.blocked[i] = 0, s[cellIndex(START.c, START.r)] >= FAR) return "that would block the path";
+    for (const cell of open) this.blocked[cell] = 0;
+    if (s[cellIndex(START.c, START.r)] >= FAR) return "that would block the path";
     // Walking works both ways, so whatever still reaches the exit can also be
     // reached: one distance field covers every leg of the route.
     if (this.checkpoints.some(cell => s[cell] >= FAR)) return "that would cut off a checkpoint";
@@ -130,6 +137,37 @@ export const Field = class {
   // A tower may go straight onto a barricade: the maze stays as it is.
   canReplace(cell, type) {
     return !!type && type !== "rockRemover" && type !== "barricade" && this.towers.get(cell)?.type === "barricade";
+  }
+  replaceValue(cells, type) {
+    return cells.reduce((sum, cell) => sum + (this.canReplace(cell, type) ? sellValue(this.towers.get(cell)) : 0), 0);
+  }
+  // The first building of a type, for those a player has one of.
+  building(type) {
+    for (const tower of this.towers.values()) if (tower.type === type) return tower;
+    return null;
+  }
+  // Whatever stands on a cell; a large building is listed under its top left one.
+  towerAt(c, r) {
+    for (const [x, y] of [[c, r], [c - 1, r], [c, r - 1], [c - 1, r - 1]]) {
+      const tower = x >= 0 && y >= 0 && this.towers.get(cellIndex(x, y));
+      if (tower && footprint(tower.type, x, y).includes(cellIndex(c, r))) return tower;
+    }
+    return null;
+  }
+  // Puts a new building on its cells, on top of any barricades.
+  place(tower) {
+    const cells = footprint(tower.type, tower.c, tower.r);
+    this.gold += this.replaceValue(cells, tower.type) - tower.spent;
+    for (const cell of cells) this.towers.delete(cell), this.blocked[cell] = 1;
+    if (TOWERS[tower.type].grows) tower.lvl = topLevel(this.researched) - FIRST_LEVELS;
+    this.towers.set(tower.i, tower);
+  }
+  // Takes one away for its price. The Hub gives back what it had not finished.
+  remove(tower) {
+    this.gold += sellValue(tower);
+    this.towers.delete(tower.i);
+    for (const cell of footprint(tower.type, tower.c, tower.r)) this.blocked[cell] = 0;
+    if (tower.type === "hub" && this.researching) this.gold += RESEARCH[this.researching[0]].cost, this.researching = null;
   }
   build(e, t, n) {
     if (this.readOnly || this.dead || this.whyNot(e, t, n) || !buildSpec(n)) return null;
@@ -161,17 +199,16 @@ export const Field = class {
         aim: 0,
         fired: -9
       };
-    if (this.canReplace(s, n)) this.gold += sellValue(this.towers.get(s));
-    return this.gold -= i, this.towers.set(s, a), this.blocked[s] = 1, this.reroute(), this.tv++, this.emit("build", a), a;
+    return this.place(a), this.reroute(), this.tv++, this.emit("build", a), a;
   }
   upgradeCost(e) {
     let t = TOWERS[e.type].lv;
-    return e.lvl + 1 < t.length ? t[e.lvl + 1].cost : null;
+    return !TOWERS[e.type].grows && e.lvl + 1 < t.length ? t[e.lvl + 1].cost : null;
   }
-  // The Stronghold research a tower's next level waits for, if any.
+  // The research a tower's next level waits for, if any.
   upgradeNeeds(e) {
     const level = e.lvl + 2;
-    return level > topLevel(this.researched) && level <= TOWERS[e.type].lv.length ? "level" + level : null;
+    return !TOWERS[e.type].grows && level > topLevel(this.researched) && level <= TOWERS[e.type].lv.length ? "level" + level : null;
   }
   whyNotUpgrade(e) {
     const cost = this.upgradeCost(e);
@@ -184,7 +221,8 @@ export const Field = class {
     if (!isResearch(key)) return "unknown research";
     if (this.dead) return "you are out";
     if (this.researched.has(key)) return "already researched";
-    if (this.researching) return "the Stronghold is busy";
+    if (!this.building("hub")) return "build an Engineering Hub first";
+    if (this.researching) return "the Engineering Hub is busy";
     const { needs, cost } = RESEARCH[key];
     if (needs && !this.researched.has(needs)) return `research ${RESEARCH[needs].name} first`;
     return this.gold < cost ? "not enough gold" : null;
@@ -204,6 +242,8 @@ export const Field = class {
     const [key] = this.researching;
     this.researched.add(key);
     this.researching = null;
+    const hub = this.building("hub"), level = topLevel(this.researched) - FIRST_LEVELS;
+    if (hub && hub.lvl !== level) hub.lvl = level, this.tv++;
     this.emit("research", {key});
   }
   upgrade(e, t) {
@@ -219,7 +259,7 @@ export const Field = class {
     if (this.readOnly || !Number.isInteger(e) || !Number.isInteger(t) || e < 0 || e >= 11 || t < 0 || t >= 15) return false;
     let n = cellIndex(e, t),
       i = this.towers.get(n);
-    return !i || this.dead ? false : (this.gold += sellValue(i), this.towers.delete(n), this.blocked[n] = 0, this.reroute(), this.tv++, this.emit("sell", i), true);
+    return !i || this.dead ? false : (this.remove(i), this.reroute(), this.tv++, this.emit("sell", i), true);
   }
   // The whole way in, through every checkpoint, to the exit.
   route() {
@@ -758,7 +798,8 @@ export const Field = class {
         fired: -9,
         ...simulationCopy(n),
         i
-      }), this.blocked[i] = 1;
+      });
+      for (const cell of footprint(n.type, n.c, n.r)) this.blocked[cell] = 1;
     }
     this.reroute(), this.creeps = t.creeps.map(n => ({
       slowUntil: 0,
@@ -817,7 +858,7 @@ export const Field = class {
         }
       }
       this.blocked.set(this.obstacles);
-      for (const i of this.towers.keys()) this.blocked[i] = 1;
+      for (const {type, c, r} of this.towers.values()) for (const cell of footprint(type, c, r)) this.blocked[cell] = 1;
       this.reroute();
     }
     this.creeps = (s.c || []).map(c => ({
@@ -850,12 +891,8 @@ Field.prototype.predict = function (action) {
     if (this.initialObstacles.includes(i)) this.removedRocks.add(i);
     this.obstacles[i] = this.blocked[i] = 0;
   } else if (action.op === "build") {
-    if (this.canReplace(i, action.k)) this.gold += sellValue(tower);
-    else if (tower || this.blocked[i]) return false;
-    const cost = buildSpec(action.k).lv[0].cost;
-    this.gold -= cost;
-    this.towers.set(i, {c: action.c, r: action.r, i, id: i, type: action.k, lvl: 0, aim: 0, fired: -9, spent: cost});
-    this.blocked[i] = 1;
+    if (footprint(action.k, action.c, action.r).some(cell => this.blocked[cell] && !this.canReplace(cell, action.k))) return false;
+    this.place({c: action.c, r: action.r, i, id: i, type: action.k, lvl: 0, aim: 0, fired: -9, spent: buildSpec(action.k).lv[0].cost});
   } else if (action.op === "upgrade") {
     if (!tower || tower.type !== action.type || tower.lvl !== action.lvl) return false;
     const cost = this.upgradeCost(tower);
@@ -865,9 +902,7 @@ Field.prototype.predict = function (action) {
     tower.lvl++;
   } else if (action.op === "sell") {
     if (!tower || tower.type !== action.type) return false;
-    this.gold += sellValue(tower);
-    this.towers.delete(i);
-    this.blocked[i] = 0;
+    this.remove(tower);
   } else return false;
   if (action.op !== "upgrade") {
     this.reroute();

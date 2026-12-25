@@ -1,14 +1,13 @@
-// What has to be found out in the Stronghold before it can be built. Paid from
-// build gold, one thing at a time. A branch runs from left to right; the
-// Stronghold's own line opens the later levels of every tower, and the castle
-// grows with it.
+// What has to be found out in the Engineering Hub before it can be built. Paid
+// from build gold, one thing at a time. A branch runs from left to right; the
+// Hub's own line opens the later levels of every tower, and the Hub grows with it.
 import { TOWERS } from "./towers.js";
 
 const entry = (needs, cost, time, unlocks) => ({needs, cost, time, ...unlocks});
 export const RESEARCH = {
-  level3: entry(null, 120, 25, {name: "Stone Keep", level: 3}),
-  level4: entry("level3", 500, 40, {name: "Royal Keep", level: 4}),
-  level5: entry("level4", 1500, 60, {name: "Grand Citadel", level: 5}),
+  level3: entry(null, 120, 25, {name: "Stonework", level: 3}),
+  level4: entry("level3", 500, 40, {name: "Steelwork", level: 4}),
+  level5: entry("level4", 1500, 60, {name: "Masterwork", level: 5}),
   mage: entry(null, 40, 15, {tower: "mage"}),
   chain: entry("mage", 110, 30, {tower: "chain"}),
   prism: entry("chain", 220, 45, {tower: "prism"}),
@@ -25,7 +24,7 @@ export const RESEARCH = {
 };
 for (const item of Object.values(RESEARCH)) item.name ||= TOWERS[item.tower].name;
 export const RESEARCH_KEYS = Object.keys(RESEARCH);
-// The branches as the Stronghold shows them, its own line first.
+// The branches as the Hub shows them, its own line first.
 export const RESEARCH_BRANCHES = RESEARCH_KEYS.filter(key => !RESEARCH[key].needs).map(key => {
   const branch = [key];
   for (let next = key; next = RESEARCH_KEYS.find(other => RESEARCH[other].needs === next);) branch.push(next);
