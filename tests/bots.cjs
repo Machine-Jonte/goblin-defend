@@ -11,10 +11,11 @@ function match(levels, seed, end = 1800) {
   const rocks = obstacles(1000 + seed);
   const fields = levels.map((_, i) => new Field(i + 1, {obstacles: rocks}));
   const bots = fields.map((field, i) => new Bot(field, {level: levels[i], seed: 11 + i * 7 + seed * 31}));
-  const sent = fields.map(() => 0);
+  const sent = fields.map(() => 0), launches = [];
+  fields.forEach((field, i) => field.launch = units => launches.push([i, units]));
+  const queue = i => key => fields[i].queueUnit(key) && (sent[i] += UNITS[key].cost, true);
   let cpu = 0;
-  for (let t = -60; t < 0; t += .25) bots.forEach(bot => bot.defend());
-  fields.forEach(field => field.awardSetupGold());
+  for (let t = -60; t < 0; t += .25) bots.forEach((bot, i) => bot.prepare(queue(i)));
   const setupTowers = fields.map(field => field.towers.size);
   let T = 0;
   for (; T < end && fields.filter(field => !field.dead).length > 1; T += .25) fields.forEach((field, i) => {
@@ -22,13 +23,9 @@ function match(levels, seed, end = 1800) {
     field.advance(T);
     if (field.dead) return;
     const started = performance.now();
-    bots[i].think(key => {
-      if (!field.paySend(key)) return false;
-      sent[i] += UNITS[key].cost;
-      fields.forEach((other, j) => j !== i && !other.dead && other.receive(key, i + 1, T));
-      return true;
-    });
+    bots[i].think(queue(i));
     cpu += performance.now() - started;
+    for (const [from, units] of launches.splice(0)) fields.forEach((other, j) => j !== from && !other.dead && other.receiveWave(units, from + 1));
   });
   return {fields, bots, sent, setupTowers, T, cpu};
 }
@@ -60,7 +57,7 @@ for (const seed of [1, 2, 3]) {
 {
   const field = new Field(1, {obstacles: obstacles(1001)});
   const bot = new Bot(field, {level: "hard", seed: 5});
-  bot.bank = 42, bot.skip = [3, 4];
+  bot.sentRound = 42, bot.skip = [3, 4];
   const copy = new Bot(field);
   copy.restore(JSON.parse(JSON.stringify(bot.state())));
   assert.deepEqual(copy.state(), bot.state());

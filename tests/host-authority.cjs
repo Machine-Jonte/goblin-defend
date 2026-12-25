@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const {Match} = require("../src/net/match.js");
 const {Field} = require("../src/rules/field.js");
-const {UNITS, TOWERS, START_LIVES, INCOME_PERIOD} = require("../src/rules/config.js");
+const {UNITS, TOWERS, START_LIVES, ROUND_SECONDS, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 const {interpolateCreeps} = require("../src/net/snapshot.js");
 
 // These checks read the plain updates that tabs from before packed updates
@@ -98,10 +98,8 @@ function authorityChecks() {
   assert.equal(guest.field.advance(50), 0);
   guest.field.step();
   assert.equal(guest.field.T, 0);
-  assert.equal(guest.field.paySend("ghoul"), false);
+  assert.equal(guest.field.queueUnit("ghoul"), false);
   assert.equal(guest.field.build(4, 7, "watch"), null);
-  assert.equal(host.send("ghoul"), "build setup - sends unlock at 0:00");
-  assert.equal(guest.send("ghoul"), "build setup - sends unlock at 0:00");
   assert.equal(guest.build(4, 7, "watch"), null);
   assert.equal(guest.field.towers.get(81).type, "watch", "Your own build shows before the host answers");
   assert.equal(guest.field.gold, 200 - TOWERS.watch.lv[0].cost);
@@ -160,24 +158,41 @@ function authorityChecks() {
   guest.tick();
   assert.equal(guest.T, room.T, "Guest live clock follows the host");
   room.T = 0;
-  for (const field of host.authoritativeFields.values()) field.gold = 1000;
+  host.botFields.clear();
+  for (const field of host.authoritativeFields.values()) field.gold = field.sendGold = 1000, field.outbox = [];
   const sentBefore = room.sent.length;
   assert.equal(guest.send("ghoul"), null);
-  assert.equal(authoritative.gold, 1000, "Guest send cannot charge locally");
+  assert.equal(guest.send("orc"), null);
+  assert.equal(guest.unsend("orc"), null);
+  assert.equal(authoritative.sendGold, 1000, "Guest send cannot charge locally");
   assert.equal(host.send("slime"), null);
   room.drain();
-  assert.equal(authoritative.gold, 990);
+  assert.equal(authoritative.sendGold, 990);
+  assert.equal(authoritative.gold, 1000, "Units never cost build gold");
+  assert.deepEqual(authoritative.outbox, [["ghoul", 1]]);
+  assert.equal(guest.unsend("orc"), null);
+  room.drain();
+  assert.equal(room.results(2).at(-1).error, "not in the wave");
+  assert.deepEqual(guest.field.outbox, [["ghoul", 1]]);
+  assert.equal(host.field.sendGold, 800);
+  assert.equal(host.authoritativeFields.get(3).queue.length, 0, "Nobody walks before the round ends");
+  for (const field of host.authoritativeFields.values()) field.endRound();
+  host.deliverWaves();
+  host.broadcastFields(false);
+  room.drain();
   assert.equal(authoritative.sent, 1);
-  assert.equal(authoritative.income, 11);
-  assert.equal(host.field.gold, 800);
   assert.equal(host.field.sent, 4);
+  assert.equal(authoritative.sendGold, sendAllowance(2), "Send gold starts over");
+  assert.equal(authoritative.gold, 1000 + buildAllowance(2), "Build gold carries over");
+  assert.equal(guest.repeatWave(), null);
+  room.drain();
+  assert.deepEqual(authoritative.outbox, [["ghoul", 1]]);
   assert.equal(host.authoritativeFields.get(1).queue.length, 1);
   assert.equal(host.authoritativeFields.get(2).queue.length, 4);
   assert.equal(host.authoritativeFields.get(3).queue.length, 5);
   assert.equal(host.authoritativeFields.get(4).queue.length, 5);
   assert.equal(room.sent.slice(sentBefore).filter(packet => packet.message.t === "U").length, 0);
   assert.deepEqual(host.seatOf(2).sentByType, {ghoul: 1});
-  assert.equal(host.seatOf(2).income, authoritative.income);
   assert.equal(room.peers.get(2).events.filter(([event, payload]) => event === "event" && payload[0] === "incoming").length, 1);
   host.broadcastFields(true);
   room.drain();
@@ -192,16 +207,16 @@ function authorityChecks() {
   const echoed = host.field;
   host.onMessage({t: "F", gen: host.gen, epoch: host.epoch, seq: 99999, seat: 1, s: {T: 900, g: 1e9}}, 1);
   assert.equal(host.field, echoed);
-  assert.equal(host.field.gold, 800);
+  assert.equal(host.field.gold, 1000 + buildAllowance(2));
   room.advance(.1);
   assert(host.authoritativeFields.get(3).T > 0, "Host advances every human arena");
   assert(guest.field.creeps.length > 0, "Own guest arena receives creatures as snapshots");
   assert.equal(guest.field.T, authoritative.T);
   const botSent = host.authoritativeFields.get(4).sent;
-  assert.equal(host.route(4, "ghoul"), null, "Bots use the same pay-and-route path");
+  assert.equal(host.route(4, "ghoul"), null, "Bots use the same queue");
   room.drain();
-  assert.equal(host.authoritativeFields.get(4).sent, botSent + 1);
-  assert.equal(host.seatOf(4).income, host.authoritativeFields.get(4).income);
+  assert.deepEqual(host.authoritativeFields.get(4).outbox, [["ghoul", 1]]);
+  assert.equal(host.authoritativeFields.get(4).sent, botSent);
   return room;
 }
 
@@ -216,7 +231,7 @@ function pathAndPilotChecks() {
     guest.build(c, r, "barricade");
     room.drain();
   }
-  field.spawn({...UNITS.ghoul, unit: "ghoul", bounty: 1, from: 1});
+  field.spawn({...UNITS.ghoul, unit: "ghoul", from: 1});
   Object.assign(field.creeps[0], {x: 9.5, y: 7.5, tc: 9, tr: 7});
   guest.build(10, 7, "barricade");
   room.drain();
@@ -245,7 +260,7 @@ function combatEventChecks() {
     const tower = field.build(4, 7, type);
     assert(tower, type);
     for (let index = 0; index < 3; index++) {
-      field.spawn({...UNITS.ghoul, hp: 1e9, speed: 0, unit: "ghoul", bounty: 1, from: 2});
+      field.spawn({...UNITS.ghoul, hp: 1e9, speed: 0, unit: "ghoul", from: 2});
       Object.assign(field.creeps[index], {x: 5.5 + index * .1, y: 7.5, tc: 5, tr: 7, left: 1});
     }
     field.advance(2);
@@ -261,7 +276,7 @@ function combatEventChecks() {
     clone.restore(snapshot);
     for (let step = 0; step < 25; step++) { field.step(); clone.step(); }
     assert.deepEqual(clone.snapshot(true, true), field.snapshot(true, true), `${type} combat survives a full checkpoint`);
-    for (let index = 0; index < 300; index++) field.emit("income", index);
+    for (let index = 0; index < 300; index++) field.emit("round", index);
     assert.equal(field.snapshot().ev.length, 256);
     assert(field.snapshot().ev[0][0] > 1);
   }
@@ -288,7 +303,8 @@ function invalidChecks() {
   rejected("sell", {c: 4, r: 7}, "no tower there");
   field.gold = 0;
   rejected("build", {c: 4, r: 7, k: "watch"}, "not enough gold");
-  rejected("send", {k: "ghoul"}, "not enough gold");
+  field.sendGold = 0;
+  rejected("send", {k: "ghoul"}, "not enough send gold");
   field.gold = 1000;
   assert.equal(guest.build(4, 7, "watch"), null);
   room.drain();
@@ -316,15 +332,16 @@ function invalidChecks() {
   host.onMessage({t: "F", gen: host.gen, epoch: host.epoch, seat: 2, s: {T: 900, g: 1e12}}, 2);
   assert.deepEqual(field.snapshot(true, true), before, "Forged fields cannot change host state");
   room.advance(1.01, false);
+  field.sendGold = 1000;
   const id = lastId + 1;
   const send = {t: "I", gen: host.gen, id, seat: 2, op: "send", k: "ghoul"};
   host.onMessage(send, 2);
-  const gold = field.gold, count = host.field.queue.length;
+  const gold = field.sendGold, count = field.outboxCount;
   host.onMessage(send, 2);
   room.drain();
-  assert.equal(field.gold, gold);
-  assert.equal(host.field.queue.length, count);
-  assert.equal(field.sent, 1);
+  assert.equal(field.sendGold, gold);
+  assert.equal(field.outboxCount, count);
+  assert.equal(count, 1);
   const outBefore = field.snapshot(true, true);
   host.seatOf(2).out = 4;
   host.onMessage({...send, id: id + 1}, 2);
@@ -349,7 +366,7 @@ function snapshotChecks() {
   const cell = Array.from({length: 165}, (_, i) => i).find(i => !field.whyNot(i % 11, Math.floor(i / 11), "chain"));
   guest.build(cell % 11, Math.floor(cell / 11), "chain");
   room.drain();
-  for (let n = 0; n < 125; n++) field.spawn({...UNITS.ghoul, unit: "ghoul", from: 1, bounty: 1});
+  for (let n = 0; n < 125; n++) field.spawn({...UNITS.ghoul, unit: "ghoul", from: 1});
   field.creeps.forEach((creep, index) => {
     creep.x = 5.123456 + index / 10000;
     creep.y = 1.234567;
@@ -420,12 +437,13 @@ function economyDeathChecks() {
   room.play();
   const host = room.hostMatch(), guest = room.peers.get(2).match;
   host.botFields.clear();
-  room.advance(INCOME_PERIOD + .1);
-  assert.equal(guest.field.gold, 210);
-  assert.equal(guest.field.income, 10);
-  assert(room.peers.get(2).events.some(([kind, event]) => kind === "event" && event[0] === "income"));
+  room.advance(ROUND_SECONDS + .2);
+  assert.equal(guest.field.round, 3);
+  assert.equal(guest.field.gold, 200 + buildAllowance(2) + buildAllowance(3));
+  assert.equal(guest.field.sendGold, sendAllowance(3));
+  assert(room.peers.get(2).events.some(([kind, event]) => kind === "event" && event[0] === "round"));
   const field = host.authoritativeFields.get(2);
-  field.spawn({...UNITS.ghoul, unit: "ghoul", from: 1, bounty: 4});
+  field.spawn({...UNITS.ghoul, unit: "ghoul", from: 1});
   field.hurt(field.creeps[0], 1e9, {kind: "bolt"});
   assert.equal(field.kills, 1);
   field.leak({id: 9000, unit: "ghoul", lives: 1, x: 5.5, y: 16});
@@ -482,7 +500,7 @@ async function migrationChecks() {
   assert.equal(oldHost.send("ghoul"), null);
   room.drain();
   room.settle();
-  assert.equal(guest.authoritativeFields.get(1).sent, 1, "Demoted host submits intents to the new host");
+  assert.equal(guest.authoritativeFields.get(1).outboxCount, 1, "Demoted host submits intents to the new host");
   const checkpoint = oldHost.checkpoint;
   oldHost.onMessage({...checkpoint, seq: checkpoint.seq - 1}, 2);
   assert.equal(oldHost.checkpoint, checkpoint);
@@ -540,7 +558,7 @@ function chunkOrderingChecks() {
   assert.equal(guest.gen, 1, "An oversized L can establish a new generation");
   assert.equal(guest.seatOf(1).name, host.seatOf(1).name);
   room.play();
-  for (let index = 0; index < 125; index++) host.field.spawn({...UNITS.ghoul, unit: "ghoul", bounty: 1, from: 2});
+  for (let index = 0; index < 125; index++) host.field.spawn({...UNITS.ghoul, unit: "ghoul", from: 2});
   host.broadcastFields(true);
   const groups = room.queue.filter(packet => packet.to === 2 && packet.message.t === "X" && packet.message.stream === "F:1");
   room.queue = room.queue.filter(packet => !groups.includes(packet));

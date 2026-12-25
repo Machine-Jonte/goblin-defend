@@ -40,7 +40,7 @@ function fight(unit,top) {
     for(let i=0;i<3+(index<top);i++) assert(field.upgrade(c,r));
   });
   const spent=1000000-field.gold;
-  field.T=480;field.ticks=48;
+  field.T=480;field.round=17;
   let damage=0;
   const hurt=field.hurt.bind(field);
   field.hurt=(creep,amount,shot)=>{
@@ -60,16 +60,10 @@ for(const key of keys) {
   const unit=units[key];
   const previous=units[UNIT_KEYS[UNIT_KEYS.indexOf(key)-1]];
   assert(unit.cost>previous.cost && unit.hp>previous.hp && unit.armor>previous.armor && unit.lives>previous.lives);
-  assert(unit.inc/unit.cost<previous.inc/previous.cost);
   const field=new Field(1);
-  field.gold=unit.cost*2;
-  assert(field.paySend(key));assert(field.paySend(key));
-  assert.equal(field.gold,0);
-  assert.equal(field.income,10+unit.inc*2);
-  const locked=new Field(1,{canSend:()=>false});
-  locked.gold=unit.cost;
-  assert.equal(locked.paySend(key),false);
-  assert.equal(locked.gold,unit.cost);
+  field.sendGold=unit.cost*2;
+  assert(field.queueUnit(key));assert(field.queueUnit(key));
+  assert.equal(field.sendGold,0);
   field.receive(key,2,480);
   field.step();
   const snapshot=field.snapshot(true,true);
@@ -89,20 +83,24 @@ const match=Object.create(Match.prototype);
 match.net={isHost:true};
 match.closedReason=null;match.phase="play";match.gen=1;
 match.hostT=()=>480;
-match.seats=[1,2,3,4].map(seat=>({seat,out:seat===4?10:null,income:10,sentByType:{}}));
+match.seats=[1,2,3,4].map(seat=>({seat,out:seat===4?10:null,sentByType:{}}));
 match.authoritativeFields=new Map(match.seats.map(({seat})=>[seat,new Field(seat)]));
-match.authoritativeFields.get(1).gold=100000;
+match.launches=[];
+match.authoritativeFields.get(1).launch=units=>match.launches.push([1,units]);
+match.authoritativeFields.get(1).sendGold=100000;
 match.broadcastFields=()=>{};
 for(const [seat,field] of match.authoritativeFields) {
-  const receive=field.receive.bind(field);
-  field.receive=(k,from,T)=>{routed.push({k,to:seat});receive(k,from,T);};
+  const receive=field.receiveWave.bind(field);
+  field.receiveWave=(units,from,T)=>{for(const [k] of units)routed.push({k,to:seat});receive(units,from,T);};
 }
 for(const key of keys) assert.equal(match.route(1,key),null);
+assert.equal(match.authoritativeFields.get(1).sendGold,100000-keys.reduce((sum,key)=>sum+units[key].cost,0));
+assert.deepEqual(routed,[]);
+match.authoritativeFields.get(1).endRound();
+match.deliverWaves();
 assert.deepEqual(routed.map(({k,to})=>[k,to]),
-  keys.flatMap(key=>[[key,2],[key,3]]));
+  [2,3].flatMap(seat=>keys.map(key=>[key,seat])));
 assert.deepEqual(match.seats[0].sentByType,{colossus:1,revenant:1,sovereign:1});
-assert.equal(match.seats[0].income,3290);
-assert.equal(match.authoritativeFields.get(1).gold,100000-keys.reduce((sum,key)=>sum+units[key].cost,0));
 assert(keys.every(key=>rows.find(row=>row.unit===key&&row.top===0).leaks>0));
 assert(keys.slice(0,2).every(key=>rows.find(row=>row.unit===key&&row.top===16).leaks===0));
 assert(rows.filter(row=>row.unit==="sovereign").every(row=>row.leaks===20&&row.kills===0&&row.damage===0));

@@ -65,8 +65,7 @@ class HomepageBattleDemo {
       hp: 75 + this.field.nextId % 3 * 30,
       speed: 1.6,
       armor: 0,
-      lives: 0,
-      bounty: 0
+      lives: 0
     });
     const creep = this.field.creeps[this.field.creeps.length - 1];
     if (offset === 0) return;

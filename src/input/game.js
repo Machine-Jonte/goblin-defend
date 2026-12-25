@@ -97,31 +97,12 @@ export const Game = class {
           this.hud.pop(a.x, a.y, COMBOS[t.key].name + "!", COMBOS[t.key].color);
         }
         break;
-      case "kill":
-        if (i) {
-          let a = s(t.x, t.y);
-          this.hud.pop(a.x, a.y, "+" + t.bounty);
-        }
-        break;
       case "leak":
         {
           if (i) {
             let a = s(t.x, 15 - 0.3);
             this.hud.pop(a.x, a.y, "-" + t.lives + " \u2665", "#ff6b5e");
           }
-          break;
-        }
-      case "income":
-        break;
-      case "wave":
-        {
-          let a = {
-            boss: "Boss wave!",
-            fast: "Fast wave",
-            armored: "Armoured wave",
-            plain: "Wave"
-          };
-          this.hud.banner(`${a[t.kind]} ${t.kind === "plain" ? t.n : ""}`.trim(), t.kind === "boss" ? "Big and tough - costs 5 lives" : null, 1400);
           break;
         }
       case "incoming":
@@ -183,13 +164,10 @@ export const Game = class {
           this.select(this.buildType === t ? null : t);
           return;
         }
-        let i = n.send(t);
-        if (i) {
-          this.hud.hint(capitalize(i)), this.sound && this.sound.no();
-          return;
-        }
-        this.sound && this.sound.send();
+        this.waveChanged(n.send(t));
       },
+      unsend: (key, at) => this.waveChanged(this.match.unsend(key, at)),
+      repeatWave: () => this.waveChanged(this.match.repeatWave()),
       tab: () => {
         this.select(null), this.closePopup(), this.hud.hint("");
       },
@@ -209,6 +187,11 @@ export const Game = class {
         else this.sound && this.sound.sell(), this.closePopup();
       }
     };
+  }
+  waveChanged(error) {
+    this.hud.hint(error ? capitalize(error) : "");
+    if (error) this.sound && this.sound.no();
+    else this.sound && this.sound.send();
   }
   select(e) {
     if (this.buildType = e, this.hud.select(e), this.ghostCell = null, this.view.showGhost(null), e) {
@@ -434,7 +417,7 @@ export const Game = class {
         T: t.T,
         field: s,
         phase: t.phase
-      }), this.hud.income(t), this.hud.maps(t, n), this.hud.lives(t, a => this.livesOf(a), n, t.mySeat ? this.sendsTo() : null);
+      }), this.hud.maps(t, n), this.hud.lives(t, a => this.livesOf(a), n, t.mySeat ? this.sendsTo() : null);
     }
     this.popupTower && (!s || !s.towers.has(this.popupTower.i)) && this.closePopup();
     if (this.popupTower) {

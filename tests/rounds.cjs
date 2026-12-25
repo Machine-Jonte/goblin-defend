@@ -1,0 +1,97 @@
+const assert = require("node:assert/strict");
+
+// Rounds: what they pay, how waves are queued and set out, and building while
+// creatures walk.
+const {Field} = require("../src/rules/field.js");
+const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
+
+{
+  const waves = [];
+  const field = new Field(1, {launch: units => waves.push([field.T, units])});
+  assert.deepEqual([field.round, field.gold, field.sendGold], [1, buildAllowance(1), sendAllowance(1)]);
+  for (let r = 1; r < 40; r++) assert(buildAllowance(r + 1) > (r > 1 ? buildAllowance(r) : 0) && sendAllowance(r + 1) > sendAllowance(r), "Rounds pay more and more");
+  // The building time's queue sets out as the clock starts.
+  assert(field.queueUnit("ghoul") && field.queueUnit("ghoul"));
+  assert(field.unqueueUnit("ghoul"));
+  assert.equal(field.unqueueUnit("orc"), false);
+  assert.equal(field.sendGold, sendAllowance(1) - UNITS.ghoul.cost, "Taking a unit back returns its gold");
+  const saved = field.gold;
+  field.advance(1);
+  assert.deepEqual(waves.map(([, units]) => units), [[["ghoul", 1]]]);
+  assert.equal(field.round, 2);
+  assert.equal(field.gold, saved + buildAllowance(2), "Build gold carries over");
+  assert.equal(field.sendGold, sendAllowance(2), "Send gold does not");
+  // An empty queue sends nothing and keeps the last wave for repeating.
+  field.advance(ROUND_SECONDS + 1);
+  assert.equal(field.round, 3);
+  assert.equal(waves.length, 1);
+  assert(field.repeatWave());
+  assert.deepEqual(field.outbox, [["ghoul", 1]]);
+  field.advance(ROUND_SECONDS * 2 + 1);
+  assert.equal(waves.length, 2);
+  assert(Math.abs(waves[1][0] - ROUND_SECONDS * 2) <= TICK * 2, "On time");
+  // A wave has a limit.
+  field.sendGold = 1e6;
+  for (let i = 0; i < 100; i++) field.queueUnit("slime");
+  assert.equal(field.outboxCount, WAVE_LIMIT);
+  assert.equal(field.whyNotSend("ghoul"), "this wave is full");
+  // A later host carries on with the same queue and round.
+  const copy = new Field(1);
+  copy.restore(JSON.parse(JSON.stringify(field.snapshot(true, true))));
+  assert.deepEqual([copy.round, copy.sendGold, copy.outbox, copy.lastWave], [field.round, field.sendGold, field.outbox, field.lastWave]);
+}
+{
+  // The order bought is the order they come out, one after the other.
+  const waves = [], sender = new Field(1, {launch: units => waves.push(units)}), field = new Field(2);
+  sender.sendGold = field.lives = 1e6;
+  for (const key of ["orc", "ghoul", "ghoul", "slime", "orc", "runner"]) assert(sender.queueUnit(key));
+  assert.deepEqual(sender.outbox, [["orc", 1], ["ghoul", 2], ["slime", 1], ["orc", 1], ["runner", 1]]);
+  sender.unqueueUnit("orc", 0), sender.queueUnit("orc");
+  assert.deepEqual(sender.outbox, [["ghoul", 2], ["slime", 1], ["orc", 1], ["runner", 1], ["orc", 1]], "Taken back from the tapped group");
+  sender.unqueueUnit("runner");
+  assert.deepEqual(sender.outbox, [["ghoul", 2], ["slime", 1], ["orc", 2]], "Neighbours of a kind join up");
+  sender.queueUnit("ghoul");
+  sender.advance(1), field.advance(1);
+  field.receiveWave(waves[0], 1);
+  const order = ["ghoul", "ghoul", ...Array(UNITS.slime.n).fill("slime"), "orc", "orc", "ghoul"];
+  assert.deepEqual(field.queue.map(({spec}) => spec.unit), order);
+  field.queue.forEach(({at, spec}, i, queue) => i && assert(Math.abs((at - queue[i - 1].at) * queue[i - 1].spec.speed - WAVE_GAP) < 1e-9, "Room between creatures"));
+}
+{
+  // Whole waves come through the gate before the next one is due, from several
+  // players at once.
+  const field = new Field(1);
+  field.lives = 1e6;
+  field.advance(1);
+  const start = field.T;
+  for (const from of [2, 3, 4]) field.receiveWave([["ghoul", 20], ["slime", 5]], from);
+  assert.equal(field.queue.length, 120);
+  field.advance(start + WAVE_SPREAD + 1);
+  assert.equal(field.queue.length, 0);
+  assert(WAVE_SPREAD + 1 < ROUND_SECONDS);
+}
+{
+  // Building and selling stay open while a wave walks. Whatever gets built,
+  // every creature can still reach the exit.
+  const field = new Field(1, {checkpoints: [5 * 11 + 2, 10 * 11 + 8]});
+  field.gold = field.lives = 1e6;
+  field.advance(1);
+  let seed = 7, built = 0, sold = 0, refused = 0;
+  const random = n => (seed = seed * 16807 % 2147483647) % n;
+  field.receiveWave([["ghoul", 20], ["runner", 10]], 2);
+  for (const creep of field.queue) creep.spec.hp = 1e9;
+  while (field.queue.length || field.creeps.length) {
+    assert(field.T < 600, "Every creature gets out");
+    field.step();
+    const c = random(11), r = random(15), tower = field.towers.get(r * 11 + c);
+    if (tower && random(12) === 0) field.sell(c, r), sold++;
+    else if (!tower) {
+      const why = field.whyNot(c, r, "barricade");
+      if (why) refused++;
+      else field.build(c, r, "barricade"), built++;
+    }
+  }
+  assert.equal(field.leaked, 30);
+  assert(built > 40 && sold > 10 && refused > 40);
+}
+console.log("PASS: round allowances, queue/undo/repeat, wave limit and spacing, restored queue, building and selling while a wave walks.");

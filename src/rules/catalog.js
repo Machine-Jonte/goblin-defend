@@ -185,7 +185,6 @@ const sendingRoster = {
     name: "Death Knight",
     model: "skeleton",
     cost: 8000,
-    inc: 600,
     hp: 42000,
     speed: 1.8,
     armor: 80,
@@ -198,7 +197,6 @@ const sendingRoster = {
     name: "Ghoul Lord",
     model: "ghoul",
     cost: 10000,
-    inc: 700,
     hp: 62000,
     speed: 1.4,
     armor: 90,
@@ -211,7 +209,6 @@ const sendingRoster = {
     name: "Infernal Colossus",
     model: "orc",
     cost: 15000,
-    inc: 900,
     hp: 130000,
     speed: 1.5,
     armor: 130,
@@ -224,7 +221,6 @@ const sendingRoster = {
     name: "Frost Revenant",
     model: "skeleton",
     cost: 22000,
-    inc: 1100,
     hp: 155000,
     speed: 1.7,
     armor: 170,
@@ -239,7 +235,6 @@ const sendingRoster = {
     description: "Unstoppable: immune to all damage, slows and stuns. Follows the maze and costs 20 lives on escape.",
     model: "ghoul",
     cost: 32000,
-    inc: 1280,
     hp: 240000,
     speed: 1.9,
     armor: 220,
@@ -249,14 +244,8 @@ const sendingRoster = {
     scale: 1.95
   }
 };
-Object.keys(UNITS).forEach(key => delete UNITS[key]);
-Object.entries(sendingRoster).forEach(([key, unit]) => {
-  UNITS[key] = {
-    ...unit,
-    inc: unit.inc ?? unit.cost / 10
-  };
-});
-UNIT_KEYS.splice(0, UNIT_KEYS.length, ...Object.keys(sendingRoster));
+Object.assign(UNITS, sendingRoster);
+UNIT_KEYS.push(...Object.keys(sendingRoster));
 export const simulationCopy = value => JSON.parse(JSON.stringify(value));
 const rockRemoverSpec = {
   name: "Rock Remover",

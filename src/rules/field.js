@@ -1,7 +1,7 @@
 // One player's arena: towers, creatures, gold, lives, sends and combat. It is
 // pure (no three.js, no DOM, no clock of its own), so the host runs every
 // arena, clients replay snapshots of it, and tests/ drive it directly.
-import { START_LIVES, START_GOLD, SETUP_GOLD, START_INCOME, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, BOUNTY_SHARE, SEND_SPACING, TICK, INCOME_PERIOD } from "./config.js";
+import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, SEND_SPACING, TICK, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
 import { comboOf, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
@@ -14,7 +14,7 @@ const EVENT_FIELDS = {
   hit: ["type", "lvl", "x", "y", "sx", "sy"],
   chain: ["from", "to", "n"],
   combo: ["key", "x", "y"],
-  kill: ["id", "unit", "model", "x", "y", "bounty"],
+  kill: ["id", "unit", "model", "x", "y"],
   leak: ["id", "unit", "model", "x", "y", "lives"],
   incoming: ["kind", "from", "n"]
 };
@@ -47,8 +47,9 @@ export const Field = class {
     this.readOnly = !!t.readOnly;
     this.eventSequence = 0;
     this.eventLog = [];
-    this.canSend = t.canSend || (() => true);
-    this.id = e, this.lives = START_LIVES, this.gold = START_GOLD, this.income = START_INCOME, this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.arcs = [], this.queue = [], this.nextId = 1, this.ticks = 0, this.waves = 0, this.tv = 0, this.events = t.events || null;
+    // Takes this player's queue, [[unit, count], ...], when a round ends.
+    this.launch = t.launch || null;
+    this.id = e, this.lives = START_LIVES, this.gold = buildAllowance(1), this.sendGold = sendAllowance(1), this.round = 1, this.outbox = [], this.lastWave = [], this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.arcs = [], this.queue = [], this.nextId = 1, this.waves = 0, this.tv = 0, this.events = t.events || null;
     // Chance (lightning) is drawn from here, so a restored arena rolls the same.
     this.luck = (t.seed ?? e) >>> 0;
     this.comboAt = {};
@@ -80,7 +81,7 @@ export const Field = class {
     for (let leg = this.checkpoints.length - 1; leg >= 0; leg--) this.legTail[leg] = this.legTail[leg + 1] + this.legDist[leg + 1][this.checkpoints[leg]];
   }
   emit(e, t) {
-    if (["fire", "hit", "chain", "kill", "leak", "income", "dead", "incoming"].includes(e)) {
+    if (["fire", "hit", "chain", "kill", "leak", "round", "dead", "incoming"].includes(e)) {
       const payload = e === "dead" ? {id: this.id, lives: this.lives, T: this.T} : eventPayload(e, t);
       this.eventLog.push([++this.eventSequence, this.T, e, payload]);
       if (this.eventLog.length > 256) this.eventLog.shift();
@@ -156,7 +157,7 @@ export const Field = class {
         fired: -9
       };
     if (this.canReplace(s, n)) this.gold += sellValue(this.towers.get(s));
-    return this.gold -= i, this.income += TOWERS[n].lv[0].income || 0, this.towers.set(s, a), this.blocked[s] = 1, this.reroute(), this.tv++, this.emit("build", a), a;
+    return this.gold -= i, this.towers.set(s, a), this.blocked[s] = 1, this.reroute(), this.tv++, this.emit("build", a), a;
   }
   upgradeCost(e) {
     let t = TOWERS[e.type].lv;
@@ -168,9 +169,7 @@ export const Field = class {
     if (!n || this.dead) return false;
     let i = this.upgradeCost(n);
     if (i === null || this.gold < i) return false;
-    const oldIncome = TOWERS[n.type].lv[n.lvl].income || 0;
     this.gold -= i, n.spent += i, n.lvl++;
-    this.income += (TOWERS[n.type].lv[n.lvl].income || 0) - oldIncome;
     this.tv++, this.emit("upgrade", n);
     return true;
   }
@@ -178,7 +177,7 @@ export const Field = class {
     if (this.readOnly || !Number.isInteger(e) || !Number.isInteger(t) || e < 0 || e >= 11 || t < 0 || t >= 15) return false;
     let n = cellIndex(e, t),
       i = this.towers.get(n);
-    return !i || this.dead ? false : (this.gold += sellValue(i), this.income -= TOWERS[i.type].lv[i.lvl].income || 0, this.towers.delete(n), this.blocked[n] = 0, this.reroute(), this.tv++, this.emit("sell", i), true);
+    return !i || this.dead ? false : (this.gold += sellValue(i), this.towers.delete(n), this.blocked[n] = 0, this.reroute(), this.tv++, this.emit("sell", i), true);
   }
   // The whole way in, through every checkpoint, to the exit.
   route() {
@@ -210,38 +209,88 @@ export const Field = class {
     }
     return this.pathSteps.get(key(start));
   }
-  whyNotSend(e) {
-    if (!this.canSend()) return "build setup - sends unlock at 0:00";
-    if (!Object.prototype.hasOwnProperty.call(UNITS, e)) return "unknown";
-    let t = UNITS[e];
-    return t ? this.dead ? "you are out" : this.gold < t.cost ? "not enough gold" : null : "unknown";
+  // Units wait in the outbox, paid from send gold, until the round ends.
+  get outboxCount() {
+    return this.outbox.reduce((sum, [key, count]) => sum + count * UNITS[key].n, 0);
   }
-  paySend(e) {
-    if (this.readOnly || this.whyNotSend(e)) return false;
-    let t = UNITS[e];
-    return this.gold -= t.cost, this.income += t.inc, this.sent += t.n, true;
+  whyNotSend(key) {
+    if (!Object.prototype.hasOwnProperty.call(UNITS, key)) return "unknown";
+    if (this.dead) return "you are out";
+    if (this.sendGold < UNITS[key].cost) return "not enough send gold";
+    if (this.outboxCount + UNITS[key].n > WAVE_LIMIT) return "this wave is full";
+    return null;
   }
-  receive(e, t, n = this.T) {
-    let i = UNITS[e];
-    if (this.readOnly || !i || this.dead) return;
-    let s = unitHpScale(n);
-    for (let a = 0; a < i.n; a++) this.enqueue({
-      unit: e,
-      model: i.model,
-      tint: i.tint,
-      scale: i.scale,
-      hp: Math.round(i.hp * s),
-      speed: i.speed,
-      armor: i.armor,
-      lives: i.lives,
-      bounty: Math.max(1, Math.round(i.cost * BOUNTY_SHARE / i.n)),
-      from: t
+  // The queue keeps the order units were bought in: [unit, how many in a row].
+  putInQueue(key) {
+    const entry = this.outbox.at(-1);
+    if (entry?.[0] === key) entry[1]++;
+    else this.outbox.push([key, 1]);
+    this.sendGold -= UNITS[key].cost;
+    return true;
+  }
+  // Takes one back from the group at `index`, or from the last group of its kind.
+  takeFromQueue(key, index) {
+    if (this.outbox[index]?.[0] !== key) index = this.outbox.findLastIndex(([unit]) => unit === key);
+    if (index < 0) return false;
+    if (!--this.outbox[index][1]) {
+      this.outbox.splice(index, 1);
+      const before = this.outbox[index - 1], after = this.outbox[index];
+      if (before && before[0] === after?.[0]) before[1] += after[1], this.outbox.splice(index, 1);
+    }
+    this.sendGold += UNITS[key].cost;
+    return true;
+  }
+  // As much of the last wave again as the send gold allows.
+  fillFromLastWave() {
+    let added = false;
+    for (const [key, count] of this.lastWave) for (let i = 0; i < count && !this.whyNotSend(key); i++) added = this.putInQueue(key);
+    return added;
+  }
+  queueUnit(key) { return !this.readOnly && !this.whyNotSend(key) && this.putInQueue(key); }
+  unqueueUnit(key, index) { return !this.readOnly && !this.dead && this.takeFromQueue(key, index); }
+  repeatWave() { return !this.readOnly && !this.dead && this.fillFromLastWave(); }
+  // Everything queued leaves together, and the next round pays.
+  endRound() {
+    this.round++;
+    if (this.outbox.length) {
+      this.sent += this.outboxCount;
+      this.lastWave = this.outbox;
+      this.outbox = [];
+      this.launch?.(this.lastWave);
+    }
+    const build = buildAllowance(this.round), send = sendAllowance(this.round);
+    this.gold += build;
+    this.sendGold = send;
+    this.emit("round", {n: this.round, build, send});
+  }
+  // What one unit is made of when it sets out at time T.
+  unitSpecs(key, from, T) {
+    const unit = UNITS[key], hp = Math.round(unit.hp * unitHpScale(T));
+    return Array.from({length: unit.n}, () => ({unit: key, model: unit.model, tint: unit.tint, scale: unit.scale,
+      hp, speed: unit.speed, armor: unit.armor, lives: unit.lives, from}));
+  }
+  receive(key, from, T = this.T) {
+    if (this.readOnly || !UNITS[key] || this.dead) return;
+    for (const spec of this.unitSpecs(key, from, T)) this.enqueue(spec);
+    this.emit("incoming", {kind: key, from, n: UNITS[key].n});
+  }
+  // A whole wave from one player, in the order it was bought. Each creature gets
+  // a little way ahead before the next comes out; a big wave closes up, so that it
+  // is through the gate in time. Several players' waves come in between each other.
+  receiveWave(units, from, T = this.T) {
+    if (this.readOnly || this.dead) return;
+    const specs = units.flatMap(([key, count]) => Array.from({length: count}, () => this.unitSpecs(key, from, T)).flat());
+    if (!specs.length) return;
+    const gaps = specs.map(spec => WAVE_GAP / spec.speed);
+    const squeeze = Math.min(1, WAVE_SPREAD / gaps.reduce((sum, gap) => sum + gap, 0));
+    const others = new Set(this.queue.map(({spec}) => spec.from)).size;
+    let at = this.T + gaps[0] * squeeze * others / (others + 1);
+    specs.forEach((spec, i) => {
+      this.queue.push({at, spec});
+      at += gaps[i] * squeeze;
     });
-    this.emit("incoming", {
-      kind: e,
-      from: t,
-      n: i.n
-    });
+    this.queue.sort((a, b) => a.at - b.at);
+    for (const [key, count] of units) this.emit("incoming", {kind: key, from, n: count * UNITS[key].n});
   }
   enqueue(e) {
     let t = this.queue.length ? this.queue[this.queue.length - 1].at : this.T - SEND_SPACING;
@@ -265,7 +314,7 @@ export const Field = class {
       this.creeps.length = 0, this.shots.length = 0, this.arcs.length = 0;
       return;
     }
-    for (; t >= (this.ticks + 1) * INCOME_PERIOD;) this.ticks++, this.gold += this.income, this.emit("income", this.income);
+    while (t >= (this.round - 1) * ROUND_SECONDS) this.endRound();
     for (; this.queue.length && this.queue[0].at <= t;) this.spawn(this.queue.shift().spec);
     this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
   }
@@ -529,7 +578,7 @@ export const Field = class {
       e.curseUntil = this.T + n.curseT;
     }
     if (n.stunT) e.stunUntil = Math.max(e.stunUntil || 0, this.T + n.stunT);
-    e.hp -= s, n.slow && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && !e.dying && (e.hp = 0, e.dying = 1e-6, this.gold += e.bounty, this.kills++, this.emit("kill", e));
+    e.hp -= s, n.slow && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && !e.dying && (e.hp = 0, e.dying = 1e-6, this.kills++, this.emit("kill", e));
   }
   // The poison still to come goes off at once, over everyone close by. The slow
   // it brought stays.
@@ -578,7 +627,10 @@ export const Field = class {
       T: this.T,
       l: this.lives,
       g: this.gold,
-      i: this.income,
+      sg: this.sendGold,
+      rd: this.round,
+      q: this.outbox.map(entry => [...entry]),
+      lw: this.lastWave.map(entry => [...entry]),
       s: this.sent,
       k: this.kills,
       d: this.dead ? 1 : 0,
@@ -587,8 +639,6 @@ export const Field = class {
     };
     return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creeps.filter(i => !i.gone).map(i => [i.x, i.y, i.unit || (i.model === "skeleton" ? "wk" : "w" + i.model[0]), i.hp / i.maxHp * 100, i.dying ? 1 : 0, i.id, i.tc, i.tr, i.hp, i.maxHp, this.statusBits(i)]), t && (n.full = {
       gold: this.gold,
-      setupGoldAwarded: !!this.setupGoldAwarded,
-      ticks: this.ticks,
       waves: this.waves,
       nextId: this.nextId,
       leaked: this.leaked,
@@ -604,7 +654,6 @@ export const Field = class {
         speed: d,
         armor: f,
         lives: g,
-        bounty: x,
         from: m,
         x: p,
         y: _,
@@ -624,7 +673,6 @@ export const Field = class {
         speed: d,
         armor: f,
         lives: g,
-        bounty: x,
         from: m,
         x: p,
         y: _,
@@ -646,22 +694,15 @@ export const Field = class {
       }))
     }), n;
   }
-  awardSetupGold() {
-    if (this.readOnly || this.setupGoldAwarded) return false;
-    this.gold += SETUP_GOLD;
-    this.setupGoldAwarded = true;
-    return true;
-  }
   restore(e) {
     if (this.readOnly || !e.full) return;
     let t = e.full;
-    this.setupGoldAwarded = !!t.setupGoldAwarded;
     this.obstacles.fill(0);
     for (const cell of this.initialObstacles) this.obstacles[cell] = 1;
     this.removedRocks = new Set(e.rm || t.removedRocks || []);
     this.rockRemovals = e.rc ?? t.rockRemovals ?? this.removedRocks.size;
     for (const cell of this.removedRocks) this.obstacles[cell] = 0;
-    this.T = e.T, this.lives = e.l, this.income = e.i, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.ticks = t.ticks, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
+    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = simulationCopy(e.q), this.lastWave = simulationCopy(e.lw), this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
     this.blocked.set(this.obstacles);
     for (let n of t.towers) {
       let i = cellIndex(n.c, n.r);
@@ -698,7 +739,10 @@ export const Field = class {
     this.T = s.T;
     this.gold = s.g;
     this.lives = s.l;
-    this.income = s.i;
+    this.sendGold = s.sg;
+    this.round = s.rd;
+    this.outbox = simulationCopy(s.q || []);
+    this.lastWave = simulationCopy(s.lw || []);
     this.dead = !!s.d;
     this.sent = s.s;
     this.kills = s.k;
@@ -747,13 +791,9 @@ export const Field = class {
 // already holds the change.
 Field.prototype.predict = function (action) {
   if (!this.readOnly) return false;
-  if (action.op === "send") {
-    const unit = UNITS[action.k];
-    this.gold -= unit.cost;
-    this.income += unit.inc;
-    this.sent += unit.n;
-    return true;
-  }
+  if (action.op === "send") return this.whyNotSend(action.k) ? false : this.putInQueue(action.k);
+  if (action.op === "unsend") return this.takeFromQueue(action.k, action.i);
+  if (action.op === "repeat") return this.fillFromLastWave();
   const i = cellIndex(action.c, action.r), tower = this.towers.get(i);
   if (action.op === "build" && action.k === "rockRemover") {
     if (!this.obstacles[i]) return false;
@@ -821,8 +861,6 @@ Field.prototype.snapshot = function (towers, full = false) {
   if (this.visualEvents?.length) result.vfx = this.visualEvents.filter(event => this.T - event[1] < 1);
   if (full) result.full = simulationCopy({
     gold: this.gold,
-    setupGoldAwarded: !!this.setupGoldAwarded,
-    ticks: this.ticks,
     waves: this.waves,
     nextId: this.nextId,
     leaked: this.leaked,

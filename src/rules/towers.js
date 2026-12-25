@@ -68,8 +68,8 @@ export const TOWERS = {
     cost: [75, 165, 390, 1050, 2400], dmg: 0, cd: 0, range: [3, 3, 3.3, 3.6, 4], damageBoost: [.25, .3, .35, .42, .5]
   }, {role: "Support"}),
   // Kept so that games saved with a mine still load; it cannot be built.
-  mine: tower("Gold Mine", "Economy", 0xf2d35e, "Pays income while it stands. No resale value.", {
-    cost: [120, 360, 900, 2250, 5400], dmg: 0, cd: 0, range: 0, income: [8, 33, 96, 254, 632]
+  mine: tower("Gold Mine", "Economy", 0xf2d35e, "From older games. No resale value.", {
+    cost: [120, 360, 900, 2250, 5400], dmg: 0, cd: 0, range: 0
   }, {role: "Economy", buildable: false})
 };
 export const TOWER_KEYS = Object.keys(TOWERS).filter(key => TOWERS[key].buildable !== false);
@@ -118,7 +118,6 @@ export function towerFacts(type, lvl = 0) {
   if (level.ramp) facts.push(["Grows to", `${number(level.rampCap)}x`]);
   if (level.attackSpeed) facts.push(["Attack speed", `+${percent(level.attackSpeed)}`]);
   if (level.damageBoost) facts.push(["Tower damage", `+${percent(level.damageBoost)}`]);
-  if (level.income) facts.push(["Income", `+${level.income}`]);
   return facts;
 }
 // The combinations a tower takes part in, from either side.

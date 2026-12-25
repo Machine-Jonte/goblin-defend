@@ -25,11 +25,11 @@ const {seatIdentity, savedGame, rememberGame, forgetGame} = require("../src/net/
   room.drain();
   assert.equal(host.seatClaims.get(2).hash, identity.hash);
   room.start();
-  room.T = 0;
+  room.T = .1;
   host.tick();
   room.drain();
   room.settle();
-  assert.equal(host.authoritativeFields.get(2).gold,250);
+  assert.equal(host.authoritativeFields.get(2).gold,265);
   const original = host.authoritativeFields.get(2);
   original.build(4, 7, "watch");
   original.gold = 456;
@@ -48,8 +48,6 @@ const {seatIdentity, savedGame, rememberGame, forgetGame} = require("../src/net/
   assert.equal(host.authoritativeFields.get(2), original);
   assert.equal(original.gold, 456);
   assert.equal(returned.field.gold, 456);
-  assert.equal(original.setupGoldAwarded,true);
-  assert.equal(original.awardSetupGold(),false,"Reconnect cannot repeat setup reward");
   assert.equal(original.gold,456);
   assert.equal(returned.field.creeps.length, original.creeps.length);
   assert.equal(returned.field.towers.size, 1);
