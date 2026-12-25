@@ -62,14 +62,14 @@ sides. The earlier third-party models and their credits are gone.
 ## Portals
 
 src/models/portals.js builds gate-entrance (a horned beast's skull in basalt,
-with fire in the cracks) and gate-exit (the Stronghold: an arch between two
+with fire in the cracks) and gate-exit (the castle: an arch between two
 towers with braziers, a courtyard, and a great keep under blue shingles). makePortal in world.js clones one onto each portal and lays the magic
 and its light on the ground. Both are built round the same opening:
 0.84 to each side, straight to 1.62, then a half circle. Keep it clear, as
 creatures walk through it and are cut off at the magic. The banner, shields and
 flag of the exit take the colour of the watched player (setKeepColor). The magic
 is computed in its shader from low frequencies only: finer threads turned
-to grain at the size a gate has on a phone. The upper Stronghold is a mesh of its
+to grain at the size a gate has on a phone. The upper castle is a mesh of its
 own that casts no shadow: it stands south of the board, so its shade would lie
 over cells people build on. The keep behind the gate is tilted well back, since
 the camera looks down and an upright castle would be nothing but roofs; it must
@@ -187,25 +187,36 @@ and a new host carries on with them.
 First allowances were set with bots playing each other: matches last about 10
 to 15 minutes, and Hard beats Easy.
 
-## Research in the Stronghold
+## Large buildings
+
+A tower entry with `size: 2` stands on 2 by 2 cells and is kept in `towers` under
+its top left one; `footprint()` lists its cells and `Field.towerAt` finds it from
+any of them. `single` allows one per player, and `grows` means its level is not
+bought but follows what was researched (each level adds a `stageN` joint of the
+model). It may be built over barricades, which are paid back. Their models live in
+`src/models/buildings.js` and share a yard and a hall, so they look like a family.
+
+## Research in the Engineering Hub
 
 A match starts with the barricade, the watchtower, the crossbow and tower levels
-1 and 2. Everything else is opened in the Stronghold, from the build pot
+1 and 2. Everything else is opened in the Engineering Hub, a
+large building each player places first, from the build pot
 (`src/rules/research.js` holds costs, times and what needs what):
 
-- Levels: Stone Keep (3), Royal Keep (4), Grand Citadel (5), one after the other.
-  The castle itself grows a stage with each.
+- Levels: Stonework (3), Steelwork (4), Masterwork (5), one after the other.
+  The Hub itself grows a stage with each.
 - Towers, each needing the one before: Frost Keep, Chain Lightning, Prism; Poison
   Tower, Flame, Curse; Siege Tower, Cannon, Earthquake; Sniper, Executioner;
   War Drum, Power Totem.
 
 One thing is researched at a time, at any moment of the match, the building time
-included. It cannot be cancelled. The host decides, as it does for building; the
+included. Selling the Hub cancels it and pays it back; what was found out stays. The host decides, as it does for building; the
 snapshot carries `rs` (what is researched) and `rn` (what is under way and when it
 is ready, on the match clock, which runs below zero during the building time).
 
-The panel opens from the castle, the sign beside it, or a locked tower's card.
-Bots follow one of three research orders, picked by their seed.
+The panel opens from the Hub, the sign on it, or a locked tower's card. Without a
+Hub its button picks the Hub's card, and the Base tab glows.
+Bots place a Hub first, then follow one of three research orders, picked by their seed.
 
 ## Compact game bar
 

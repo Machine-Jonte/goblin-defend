@@ -179,7 +179,7 @@ export function ruin() {
   for (let i = 0; i < 6; i++) k.ball(0xff6a1e, [(k.random() - .5) * 1.1, 1.62, (k.random() - .5) * 1.1], .09, { mat: GLOW, detail: 0 });
   return k;
 }
-// The Stronghold on the ridge: the castle at the end of the board (models/portals.js) seen
+// The keep on the ridge: the castle at the end of the board (models/portals.js) seen
 // from far away at dusk, with its open gate towers, its great keep and its blue cones.
 export function keep() {
   const k = new Kit(), S = 0x20264a, T = 0x3d4478, ROOF = 0x254a86, WOOD = 0x3a2738;

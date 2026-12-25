@@ -2,12 +2,12 @@
 // that ticks the Match, updates the HUD and asks the views to draw.
 import { Vector3 } from "../vendor/three/three.module.js";
 import { TOWERS, GOAL } from "../rules/config.js";
-import { COMBOS } from "../rules/towers.js";
+import { COMBOS, footprint } from "../rules/towers.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
 import { unitIcon } from "../render/arena.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
-import { RESEARCH, FIRST_LEVELS, topLevel } from "../rules/research.js";
+import { RESEARCH } from "../rules/research.js";
 import { capitalize, interpolateCreeps, interpolateShots } from "../net/snapshot.js";
 const hexColor = r => "#" + r.toString(16).padStart(6, "0");
 export const Game = class {
@@ -210,6 +210,8 @@ export const Game = class {
   }
   openPopup(e) {
     this.popupTower = e;
+    // The Hub is all about its research.
+    if (e.type === "hub") return this.popupTower = null, void this.hud.showResearch(true);
     let t = this.world.toScreen(new Vector3(colX(e.c), 1.2, rowZ(e.r)));
     this.hud.popup(t, e, this.match.field), this.view.showGhost({
       c: e.c,
@@ -241,7 +243,7 @@ export const Game = class {
         t: performance.now()
       };
     }), e.addEventListener("pointermove", n => {
-      n.pointerType !== "mouse" || !this.buildType || !this.mineShown() || this.hover(this.world.pick(n.clientX, n.clientY));
+      n.pointerType !== "mouse" || !this.buildType || !this.mineShown() || this.hover(this.pickSpot(n));
     }), e.addEventListener("pointerout", n => {
       n.pointerType === "mouse" && this.buildType && (this.ghostCell = null, this.view.showGhost(null));
     }), e.addEventListener("pointerup", n => {
@@ -251,8 +253,12 @@ export const Game = class {
       }
       if (!t) return;
       let i = Math.hypot(n.clientX - t.x, n.clientY - t.y);
-      t = null, !(i > 14) && this.tap(this.world.pick(n.clientX, n.clientY), n.pointerType === "mouse", this.world.onKeep(n.clientX, n.clientY));
+      t = null, !(i > 14) && this.tap(this.world.pick(n.clientX, n.clientY), n.pointerType === "mouse", this.pickSpot(n));
     }), e.addEventListener("contextmenu", n => n.preventDefault());
+  }
+  // Where the chosen building would go: a large one lies round the pointer.
+  pickSpot(pointer) {
+    return this.world.pick(pointer.clientX, pointer.clientY, TOWERS[this.buildType]?.size);
   }
   mineShown() {
     let e = this.match;
@@ -268,14 +274,12 @@ export const Game = class {
     const spec = buildSpec(this.buildType);
     this.view.showGhost(e, this.buildType === "rockRemover" ? null : this.buildType, !n, spec.lv[0].range), this.hud.hint(n ? capitalize(n) : `${spec.name} \xB7 ${spec.lv[0].cost} gold${this.buildType === "rockRemover" ? ` \xB7 ${5 - t.rockRemovals} of 5 left` : ""}`);
   }
-  tap(e, t, onKeep) {
+  tap(e, t, spot = e) {
     let n = this.match;
     if (!n || !this.mineShown()) return;
-    // The Stronghold opens its research; the last row of the board stays free to build on.
     if (this.hud.researchOpen) return void this.hud.showResearch(false);
-    if (onKeep && (!e || e.r === GOAL.r && e.c === GOAL.c)) return void this.hud.showResearch(true);
     let i = n.field,
-      s = e && i.towers.get(e.r * 11 + e.c);
+      s = e && i.towerAt(e.c, e.r);
     if (s && !i.canReplace(s.i, this.buildType)) {
       this.select(null), this.openPopup(s);
       return;
@@ -288,7 +292,9 @@ export const Game = class {
       e || this.select(null);
       return;
     }
-    let a = this.ghostCell && this.ghostCell.c === e.c && this.ghostCell.r === e.r;
+    // A second tap anywhere on what is shown builds it there.
+    let a = this.ghostCell && footprint(this.buildType, this.ghostCell.c, this.ghostCell.r).includes(e.r * 11 + e.c);
+    e = !t && a ? this.ghostCell : spot;
     if (!t && !a) {
       this.hover(e);
       return;
@@ -327,8 +333,13 @@ export const Game = class {
     this.world.frame.right = e.right;
     this.world.frame.left = e.left;
     this.world.frame.top = e.top + 4, this.world.frame.bottom = e.bottom + 4, this.world.fit();
-    this.hud.placeKeepSign(this.world.toScreen(new Vector3(colX(GOAL.c) + 4.1, 0, rowZ(GOAL.r) + 1.75)));
+    this.placeHubSign();
     if (this.popupTower) this.positionPopup();
+  }
+  // The sign hangs on the front edge of the Hub.
+  placeHubSign() {
+    const hub = this.match?.field?.building("hub");
+    if (hub) this.hud.placeHubSign(this.world.toScreen(new Vector3(colX(hub.c) + .5, 0, rowZ(hub.r) + 1.45)));
   }
   positionPopup() {
     const tower = this.popupTower;
@@ -356,7 +367,7 @@ export const Game = class {
       let a = t.field;
       a.tv !== this.shownTv && (this.shownTv = a.tv, this.view.setObstacles(arenaRockCells(t.obstacles, {
         rm: [...a.removedRocks]
-      })), this.view.syncTowers([...a.towers.values()]), this.view.setRoute(a.route()), this.buildType && this.ghostCell && this.hover(this.ghostCell));
+      })), this.view.syncTowers([...a.towers.values()]), this.view.setRoute(a.route()), this.placeHubSign(), this.buildType && this.ghostCell && this.hover(this.ghostCell));
       const track = t.track?.(n);
       if (track?.entries.length) this.syncTrack(track, t.now(), e);
       else this.syncVisualCreeps(a.creeps.map(o => ({
@@ -392,7 +403,7 @@ export const Game = class {
           const rocks = arenaRockCells(t.obstacles, own ? {rm: own.removedRocks} : a.cur);
           this.view.setObstacles(rocks);
           for (let cell of rocks) this.scratch.blocked[cell] = 1;
-          for (let c of o) this.scratch.blocked[c.r * 11 + c.c] = 1;
+          for (let c of o) for (const cell of footprint(c.type, c.c, c.r)) this.scratch.blocked[cell] = 1;
           this.scratch.checkpoints = t.checkpoints, this.scratch.reroute(), this.view.setRoute(this.scratch.route());
           if (n === t.mySeat && this.buildType && this.ghostCell) this.hover(this.ghostCell);
         }
@@ -415,8 +426,6 @@ export const Game = class {
         this.view.syncShots([]);
       }
     }
-    const researched = n === t.mySeat && t.field ? t.field.researched : new Set(t.snaps.get(n)?.cur.rs);
-    this.world.setKeepLevel(topLevel(researched) - FIRST_LEVELS);
     this.view.frame(e, this.world.camera, elapsed);
   }
   frame(e) {

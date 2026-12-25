@@ -9,9 +9,14 @@ const tower = (name, category, color, blurb, stats, rest = {}) => ({
 });
 export const TOWERS = {
   // Only blocks: no attack, no upgrades. It replaced the rock players could build.
-  barricade: tower("Barricade", "Walls", 0x9b6a3c, "Only blocks. Build a tower on it later.", {
+  barricade: tower("Barricade", "Base", 0x9b6a3c, "Only blocks. Build a tower on it later.", {
     cost: [4], dmg: 0, range: 0
   }, {kind: "none", role: "Wall", refund: .5, levels: 1}),
+  // Where research is done: two tiles by two, one each. It is never upgraded by
+  // hand; its four looks follow the levels it has found out (`grows`).
+  hub: tower("Engineering Hub", "Base", 0x4fa3c7, "Build it to research new towers and tower levels. You can have one.", {
+    cost: [30, 0, 0, 0], dmg: 0, range: 0
+  }, {kind: "none", role: "Research", levels: 4, size: 2, single: true, grows: true}),
   watch: tower("Watchtower", "Damage", 0xd9593c, "Cheap arrows. Weak against armour.", {
     cost: [8, 30, 68, 450, 1350], dmg: [10, 47, 124, 540, 1400], cd: [.9, .85, .8, .65, .5], range: [2.4, 2.6, 2.8, 3, 3.2]
   }, {kind: "arrow"}),
@@ -72,6 +77,12 @@ export const TOWERS = {
     cost: [120, 360, 900, 2250, 5400], dmg: 0, cd: 0, range: 0
   }, {role: "Economy", buildable: false})
 };
+// The cells a building stands on; c and r are its top left one.
+export function footprint(type, c, r) {
+  const size = type && TOWERS[type]?.size || 1, cells = [];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) cells.push((r + y) * 11 + c + x);
+  return cells;
+}
 export const TOWER_KEYS = Object.keys(TOWERS).filter(key => TOWERS[key].buildable !== false);
 
 // A chain never runs longer than this many jumps, however lucky.
@@ -101,7 +112,8 @@ const number = value => String(Math.round(value * 100) / 100);
 const seconds = value => `${number(value)}s`;
 // What a tooltip lists for one level: [label, text] in reading order.
 export function towerFacts(type, lvl = 0) {
-  const level = TOWERS[type].lv[lvl], facts = [];
+  const level = TOWERS[type].lv[lvl], { size } = TOWERS[type], facts = [];
+  if (size) facts.push(["Size", `${size} by ${size} tiles`]);
   if (level.dmg) facts.push(["Damage", number(level.dmg)]);
   if (level.cd) facts.push(["Fires every", seconds(level.cd)]);
   if (level.range) facts.push(["Range", `${number(level.range)} tiles`]);

@@ -1,5 +1,5 @@
 // The two gates: the horned skull the goblins come out of, and the gate
-// of the Stronghold they must not reach. Both are built round the same opening, which
+// of the castle they must not reach. Both are built round the same opening, which
 // stays clear: .84 to each side, straight to 1.62 and a half circle above that.
 import { Group, Mesh, MeshStandardMaterial } from "../vendor/three/three.module.js";
 import { Kit, unitMaterial, METAL, GLOSS, GLOW } from "./kit.js";
@@ -58,11 +58,10 @@ export function skullGate() {
   return k;
 }
 
-// The Stronghold: the exit arch is its gate, and the castle stands behind it.
-// `glow` holds what shines in the colour of its owner; `stages` is what each
-// level of its own research adds.
+// The castle at the exit: the arch is its gate. `glow` holds what shines in the
+// colour of its owner.
 const WALL = 0xa79f97, WALLTIP = 0xd2cabd, TIMBER = 0x7a4c38, TIMBERTIP = 0xb07a52, SLATE = 0x2f6fc4, SLATETIP = 0x7db4ee, LAMP = 0xffc65c;
-export function stronghold() {
+export function castle() {
   let k = new Kit(), glow = new Kit();
   k.seed = 23;
   // A round tower: a battered foot, courses of stone, a timber gallery and a shingled cone.
@@ -132,7 +131,7 @@ export function stronghold() {
   merlons(6, [-.78, 2.2, 1.98], [.78, 2.2, 1.98]);
   tower(0, 1.36, .58, 2.7, { roof: 1.1, flag: true, lights: [-.5, .5] });
   k.both(s => { tower(s * 1.86, 1.86, .4, 1.55, { roof: 1.0, lights: [0] }); ivy(s * 1.44, 1.2, 2.06, 8, .34); });
-  // Its back door, a lamp on either side, and the study above where new things are found out.
+  // Its back door, a lamp on either side, and a round window above.
   k.plate(TIMBER, [[-.3, -.42], [.3, -.42], [.3, .2], [0, .46], [-.3, .2]], .08, { at: [0, .42, 2.2], tip: TIMBERTIP });
   k.both(s => { k.box(LAMP, [s * .5, .62, 2.16], [.13, .19, .13], { mat: GLOW, jitter: 0 }); k.spike(TIMBER, [s * .5, .74, 2.16], [s * .5, .9, 2.16], .11, { n: 4 }); });
   k.ring(TIMBER, [0, 1.42, 2.16], .24, .05, { n: 12, m: 5, tip: TIMBERTIP }); k.ball(0x7fe0c0, [0, 1.42, 2.13], [.2, .2, .07], { mat: GLOW, jitter: 0 });
@@ -140,40 +139,18 @@ export function stronghold() {
   lean(k, mine), lean(glow, lit);
   k.on("gate");
   k.box(0xc4bcae, [0, -.16, 2.42], [1.3, .1, .5], { chamfer: .04, tip: WALLTIP });
-  const base = { k, glow }, stage = (seed, build) => {
-    k = new Kit(), glow = new Kit(), k.seed = seed;
-    build(), lean(k, 0), lean(glow, 0);
-    return { k, glow };
-  };
-  const wing = (s, from, to, z, h) => {
-    k.box(WALL, [s * (from + to) / 2, h / 2, z], [to - from, h, .4], { tip: WALLTIP, jitter: .06 });
-    merlons(4, [s * (from + .12), h + .12, z + .1], [s * (to - .12), h + .12, z + .1]);
-  };
-  const stages = [
-    // Stone Keep: a wing with a tower of its own on either side.
-    stage(31, () => k.both(s => { wing(s, 2.1, 2.9, 1.7, 1.1); tower(s * 3.1, 1.75, .44, 1.75, { roof: 1.05, flag: true }); })),
-    // Royal Keep: the walls reach further, and end in towers with braziers.
-    stage(37, () => k.both(s => { wing(s, 3.5, 4.3, 1.85, .95); tower(s * 4.5, 1.9, .5, 1.35, { roof: 0 }); })),
-    // Grand Citadel: a golden spire round the old keep.
-    stage(41, () => { tower(0, 1.3, .74, 3.3, { roof: 1.7, flag: true, gold: true, lights: [-.5, .5] }); k.both(s => tower(s * 1.02, 1.62, .3, 2.7, { roof: .9, gold: true })); })
-  ];
-  return { ...base, stages };
+  return { k, glow };
 }
 
 export function portals() {
   const root = new Group();
   const entrance = group("gate-entrance", new Mesh(skullGate().still(), unitMaterial()));
-  const { k, glow, stages } = stronghold();
+  const { k, glow } = castle();
   const lamp = new MeshStandardMaterial({ color: 0x1a2030, emissive: 0x1f7dff, roughness: .35 });
   const shine = new Mesh(glow.still(), lamp);
   shine.name = "gate-exit-glow";
   const [arch, crest] = [0, 1].map(bone => new Mesh(k.geometry(k.bake([bone])), unitMaterial()));
   crest.name = "gate-exit-crest";
-  root.add(entrance, group("gate-exit", arch, crest, shine, ...stages.map(stage => {
-    const added = group("keep-stage", new Mesh(stage.k.still(false), unitMaterial()));
-    if (stage.glow.parts.length) added.add(new Mesh(stage.glow.still(false), lamp));
-    added.visible = false;
-    return added;
-  })));
+  root.add(entrance, group("gate-exit", arch, crest, shine));
   return { root, clips: [], skinned: false };
 }

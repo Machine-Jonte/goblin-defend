@@ -3,6 +3,7 @@
 import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Color, ShapeGeometry, Shape, Vector2, InstancedMesh, MeshBasicMaterial, Mesh, PlaneGeometry, RingGeometry, CircleGeometry, Quaternion, AnimationMixer, LoopOnce, IcosahedronGeometry, Box3, BufferGeometry, Float32BufferAttribute, DataTexture, RGBAFormat, LinearFilter } from "../vendor/three/three.module.js";
 import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { TOWERS, UNITS } from "../rules/config.js";
+import { footprint } from "../rules/towers.js";
 import { STATUS } from "../rules/field.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
@@ -123,7 +124,7 @@ export const ArenaView = class {
       let i = n.c + "," + n.r;
       t.add(i);
       let s = this.towers.get(i);
-      s && s.type !== n.type && (this.root.remove(s.obj), s = null), s || (s = this.makeTower(n), this.towers.set(i, s), s.pop = 0), s.lvl !== n.lvl && this.setLevel(s, n.lvl);
+      s && (s.type !== n.type || TOWERS[n.type].grows && s.lvl !== n.lvl) && (s.type === n.type && this.puff(s.obj.position, 16766814, 14), this.root.remove(s.obj), s = null), s || (s = this.makeTower(n), this.towers.set(i, s), s.pop = 0), s.lvl !== n.lvl && this.setLevel(s, n.lvl);
     }
     for (let [n, i] of this.towers) t.has(n) || (this.root.remove(i.obj), this.towers.delete(n), this.puff(i.obj.position, 14272416, 10));
     this.shadeGround();
@@ -132,7 +133,8 @@ export const ArenaView = class {
     const matrix = new Matrix4();
     let count = 0;
     for (const tower of this.towers.values()) if (count < 165)
-      this.groundShade.setMatrixAt(count++, matrix.makeTranslation(colX(tower.c), .105, rowZ(tower.r)));
+      for (const cell of footprint(tower.type, tower.c, tower.r))
+      this.groundShade.setMatrixAt(count++, matrix.makeTranslation(colX(cell % 11), .105, rowZ(Math.floor(cell / 11))));
     for (const cell of this.obstacleCells || []) if (count < 165)
       this.groundShade.setMatrixAt(count++, matrix.makeTranslation(colX(cell % 11), .105, rowZ(Math.floor(cell / 11))));
     this.groundShade.count = count;
@@ -141,10 +143,11 @@ export const ArenaView = class {
   makeTower(e) {
     let t = new Group();
     t.name = "tower";
-    t.position.set(colX(e.c), 0.07, rowZ(e.r));
+    const {size = 1} = TOWERS[e.type], middle = (size - 1) / 2;
+    t.position.set(colX(e.c) + middle, 0.07, rowZ(e.r) + middle);
     let n = new Mesh(TOWER_BASE_GEOMETRY, this.plinthMat);
-    n.position.y = 0.08, n.castShadow = true, n.receiveShadow = true, e.type !== "barricade" && t.add(n);
-    let i = towerModel(e.type);
+    size > 1 && n.scale.set(2.1, 1, 2.1), n.position.y = 0.08, n.castShadow = true, n.receiveShadow = true, e.type !== "barricade" && t.add(n);
+    let i = towerModel(e.type, e.lvl);
     i.position.y = e.type === "barricade" ? 0 : 0.16, t.add(i);
     let s = new Group();
     t.add(s), this.root.add(t);
@@ -178,7 +181,9 @@ export const ArenaView = class {
     return this.setLevel(a, e.lvl), a;
   }
   setLevel(e, t) {
-    e.lvl >= 0 && t > e.lvl && this.puff(e.obj.position, 16766814, 14), e.lvl = t, e.model.scale.setScalar(1 + t * 0.09), e.pips.clear();
+    e.lvl >= 0 && t > e.lvl && this.puff(e.obj.position, 16766814, 14), e.lvl = t, e.pips.clear();
+    if (TOWERS[e.type].grows) return;
+    e.model.scale.setScalar(1 + t * 0.09);
     for (let n = 0; n < t; n++) {
       let i = new Mesh(SHOT_GEOMETRY, SHOT_MATERIAL);
       i.position.set(-0.32 + n * 0.16, 0.2, 0.4), e.pips.add(i);
@@ -620,7 +625,8 @@ export const ArenaView = class {
       this.ghost.visible = false;
       return;
     }
-    this.ghost.visible = true, this.ghost.position.set(colX(e.c), 0, rowZ(e.r)), this.ghostTile.material.color.set(n ? 6160250 : 16731469), this.ring.scale.setScalar(i || 0.01), this.disc.scale.setScalar(i || 0.01), this.ring.visible = this.disc.visible = !!i, this.ghostType !== t && (this.ghostModel && this.ghost.remove(this.ghostModel), this.ghostModel = null, this.ghostType = t, t && (this.ghostModel = towerModel(t), this.ghostModel.position.y = 0.16, this.ghostModel.traverse(s => {
+    const size = TOWERS[t]?.size || 1, middle = (size - 1) / 2;
+    this.ghost.visible = true, this.ghost.position.set(colX(e.c) + middle, 0, rowZ(e.r) + middle), this.ghostTile.scale.set(size, 1, size), this.ghostTile.material.color.set(n ? 6160250 : 16731469), this.ring.scale.setScalar(i || 0.01), this.disc.scale.setScalar(i || 0.01), this.ring.visible = this.disc.visible = !!i, this.ghostType !== t && (this.ghostModel && this.ghost.remove(this.ghostModel), this.ghostModel = null, this.ghostType = t, t && (this.ghostModel = towerModel(t), this.ghostModel.position.y = 0.16, this.ghostModel.traverse(s => {
       s.isMesh && (s.material = (Array.isArray(s.material) ? s.material[0] : s.material).clone(), s.material.transparent = true, s.material.opacity = 0.6, s.castShadow = false);
     }), this.ghost.add(this.ghostModel))), this.ghostModel && (this.ghostModel.visible = !!t);
   }
