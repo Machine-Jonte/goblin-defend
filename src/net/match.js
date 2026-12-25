@@ -24,7 +24,7 @@ const MAX_UPDATE_INTERVAL = 0.25;
 const PACKET = 1300;
 const RECOVERY_PART = [250, 1100];
 const RECOVERY_INTERVAL = 2;
-const SHOWN_EVENTS = new Set(["fire", "hit", "chain"]);
+const SHOWN_EVENTS = new Set(["fire", "hit", "chain", "combo"]);
 // Leave room for the relay's JSON envelope, including addressed messages.
 const MAX_MESSAGE = 7000;
 const HOST_BYTES = 768 * 1024;
@@ -439,7 +439,7 @@ export const Match = class {
     this.publishCheckpoint();
   }
   makeField(seat, readOnly = false) {
-    const field = new Field(seat, {obstacles: this.obstacles, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval, readOnly, canSend: () => this.sendsOpen(),
+    const field = new Field(seat, {seed: this.obstacleSeed + seat, obstacles: this.obstacles, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval, readOnly, canSend: () => this.sendsOpen(),
       events: readOnly ? null : (event, payload) => {
         if (this.net.isHost && seat === this.mySeat) this.ui.on("event", [event, payload, seat, field.eventSequence, true, field.T]);
       }});

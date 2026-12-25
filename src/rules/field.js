@@ -4,6 +4,7 @@
 import { START_LIVES, START_GOLD, SETUP_GOLD, START_INCOME, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, BOUNTY_SHARE, SEND_SPACING, TICK, INCOME_PERIOD } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
+import { comboOf, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
 // Whole towers and shots kept for ~24 s once made up over 90% of each snapshot
@@ -11,14 +12,19 @@ import { buildSpec, simulationCopy } from "./catalog.js";
 const EVENT_FIELDS = {
   fire: ["type", "c", "r", "aim", "lvl"],
   hit: ["type", "lvl", "x", "y", "sx", "sy"],
-  chain: ["from", "to"],
+  chain: ["from", "to", "n"],
+  combo: ["key", "x", "y"],
   kill: ["id", "unit", "model", "x", "y", "bounty"],
   leak: ["id", "unit", "model", "x", "y", "lives"],
   incoming: ["kind", "from", "n"]
 };
 // Combat effects are only worth sending while they can still be shown.
-export const eventLifetime = kind => kind === "fire" || kind === "hit" || kind === "chain" ? .4 : 2;
+export const eventLifetime = kind => ["fire", "hit", "chain", "combo"].includes(kind) ? .4 : 2;
+// What towers have done to a creature, as bits in its snapshot row.
+export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16};
+const COMBO_NOTICE = .6;
 export const hpPercent = (hp, maxHp) => Math.round(hp / maxHp * 1000) / 10;
+const place = ({x, y}) => ({x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100});
 const milli = value => typeof value === "number" ? Math.round(value * 1000) / 1000 : value;
 // What a client draws a shot from; its damage and effects stay on the host.
 const SHOT_FIELDS = ["id", "kind", "type", "lvl", "x", "y", "sx", "sy", "tx", "ty", "done"];
@@ -42,7 +48,10 @@ export const Field = class {
     this.eventSequence = 0;
     this.eventLog = [];
     this.canSend = t.canSend || (() => true);
-    this.id = e, this.lives = START_LIVES, this.gold = START_GOLD, this.income = START_INCOME, this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.queue = [], this.nextId = 1, this.ticks = 0, this.waves = 0, this.tv = 0, this.events = t.events || null;
+    this.id = e, this.lives = START_LIVES, this.gold = START_GOLD, this.income = START_INCOME, this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.arcs = [], this.queue = [], this.nextId = 1, this.ticks = 0, this.waves = 0, this.tv = 0, this.events = t.events || null;
+    // Chance (lightning) is drawn from here, so a restored arena rolls the same.
+    this.luck = (t.seed ?? e) >>> 0;
+    this.comboAt = {};
     this.obstacles = new Uint8Array(165);
     this.initialObstacles = [...(t.obstacles || [])];
     // Cells every creature must reach, in this order, before the exit counts.
@@ -53,6 +62,12 @@ export const Field = class {
     for (let cell of t.obstacles || []) this.obstacles[cell] = 1;
     this.blocked.set(this.obstacles);
     this.reroute();
+  }
+  roll() {
+    this.luck = this.luck + 0x6d2b79f5 >>> 0;
+    let t = Math.imul(this.luck ^ this.luck >>> 15, 1 | this.luck);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
   }
   // Call after any change to what is blocked.
   reroute() {
@@ -247,12 +262,12 @@ export const Field = class {
     this.T += e;
     let t = this.T;
     if (this.dead) {
-      this.creeps.length = 0, this.shots.length = 0;
+      this.creeps.length = 0, this.shots.length = 0, this.arcs.length = 0;
       return;
     }
     for (; t >= (this.ticks + 1) * INCOME_PERIOD;) this.ticks++, this.gold += this.income, this.emit("income", this.income);
     for (; this.queue.length && this.queue[0].at <= t;) this.spawn(this.queue.shift().spec);
-    this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
+    this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
   }
   spawn(e) {
     if (this.readOnly) return;
@@ -285,7 +300,7 @@ export const Field = class {
       }
       const unstoppable = UNITS[t.unit]?.unstoppable;
       if (!unstoppable && this.T < (t.stunUntil || 0)) continue;
-      let i = t.speed * (!unstoppable && this.T < t.slowUntil ? 1 - t.slow : 1) * e;
+      let i = t.speed * (unstoppable ? 1 : 1 - this.slowOf(t)) * e;
       for (; i > 0;) {
         let s = t.tr >= 15 ? EXIT_POINT.x : t.tc + 0.5,
           a = t.tr >= 15 ? EXIT_POINT.y : t.tr + 0.5,
@@ -313,6 +328,19 @@ export const Field = class {
       }
     }
   }
+  // Slows do not add up: the strongest one counts.
+  slowOf(creep) {
+    return Math.max(this.T < creep.slowUntil ? creep.slow : 0, this.T < (creep.poisonSlowUntil || 0) ? creep.poisonSlow : 0);
+  }
+  has(creep, status) {
+    const until = {frost: creep.slowUntil, poison: creep.poisonUntil, burn: creep.burnUntil, curse: creep.curseUntil, stun: creep.stunUntil}[status];
+    return this.T < (until || 0);
+  }
+  statusBits(creep) {
+    let bits = 0;
+    for (const status in STATUS) if (this.has(creep, status)) bits |= STATUS[status];
+    return bits;
+  }
   remaining(e) {
     return e.tr >= 15 ? 0 : this.legDist[e.leg][cellIndex(e.tc, e.tr)] + this.legTail[e.leg] + 1;
   }
@@ -324,18 +352,12 @@ export const Field = class {
       let n = TOWERS[t.type],
         i = n.lv[t.lvl],
         s = t.c + 0.5,
-        a = t.r + 0.5,
-        o = null,
-        c = FAR;
+        a = t.r + 0.5;
       if (n.role === "Support" || n.role === "Economy" || n.role === "Wall") continue;
       const aura = this.aura(t);
       t.cd -= e * (1 + aura.speed);
-      for (let h of this.creeps) {
-        if (h.dying || h.gone || h.y < -0.2) continue;
-        let u = h.x - s,
-          d = h.y - a;
-        u * u + d * d > i.range * i.range || h.left < c && (c = h.left, o = h);
-      }
+      if (t.cd > 0 && !i.ramp) continue;
+      let o = this.aimFor(n, i, s, a);
       if (i.ramp) {
         const locked = this.creeps.find(h => h.id === t.lock && !h.dying && !h.gone && h.y >= -.2 && Math.hypot(h.x - s, h.y - a) <= i.range);
         if (locked) o = locked;
@@ -353,13 +375,21 @@ export const Field = class {
       if (t.type === "quake") {
         for (const creep of this.creeps) if (!creep.dying && !creep.gone && Math.hypot(creep.x - s, creep.y - a) <= i.range) this.hurt(creep, damage, {
           ...i,
+          type: t.type,
           kind: n.kind
         });
         this.emit("fire", t);
         this.emit("hit", {type: t.type, lvl: t.lvl, x: s, y: a, sx: s, sy: a});
         continue;
       }
-      let l = n.kind === "rock" ? 6 : n.kind === "frost" ? 8 : 14;
+      if (i.jump) {
+        this.emit("fire", t);
+        this.emit("hit", {type: t.type, lvl: t.lvl, x: o.x, y: o.y, sx: s, sy: a});
+        this.strike({type: t.type, kind: n.kind, dmg: damage, jump: i.jump, jumpRange: i.jumpRange, n: 0}, o);
+        continue;
+      }
+      let l = i.pierce ? 9 : n.kind === "rock" ? 6 : n.kind === "frost" ? 8 : 14;
+      const reach = i.pierce ? i.range / (Math.hypot(o.x - s, o.y - a) || 1) : 0;
       this.shots.push({
         ...i,
         type: t.type,
@@ -372,9 +402,11 @@ export const Field = class {
         y: a,
         sx: s,
         sy: a,
-        tx: o.x,
-        ty: o.y,
-        target: o.id,
+        // A cannonball rolls on to the end of its range, whoever it meets.
+        tx: i.pierce ? s + (o.x - s) * reach : o.x,
+        ty: i.pierce ? a + (o.y - a) * reach : o.y,
+        target: i.pierce ? null : o.id,
+        struck: i.pierce ? [] : undefined,
         speed: l,
         dmg: damage,
         splash: i.splash || 0,
@@ -386,16 +418,42 @@ export const Field = class {
       }), this.emit("fire", t);
     }
   }
+  // Whom a tower goes for: the creature closest to the exit. Poison and curses
+  // go round to those without one first, a cannon takes the fullest line.
+  aimFor(tower, level, x, y) {
+    const near = [];
+    for (const creep of this.creeps) {
+      if (creep.dying || creep.gone || creep.y < -.2) continue;
+      const dx = creep.x - x, dy = creep.y - y;
+      if (dx * dx + dy * dy <= level.range * level.range) near.push(creep);
+    }
+    if (near.length < 2) return near[0] || null;
+    let best = null, bestScore = -Infinity;
+    for (const creep of near) {
+      let score = -creep.left;
+      if (tower.spreads && !this.has(creep, tower.spreads)) score += FAR;
+      if (level.pierce) {
+        const length = Math.hypot(creep.x - x, creep.y - y) || 1, ux = (creep.x - x) / length, uy = (creep.y - y) / length;
+        for (const other of near) {
+          const ox = other.x - x, oy = other.y - y;
+          if (ox * ux + oy * uy > 0 && Math.abs(ox * uy - oy * ux) <= level.pierce) score += FAR;
+        }
+      }
+      if (score > bestScore) bestScore = score, best = creep;
+    }
+    return best;
+  }
   fly(e) {
     for (let t of this.shots) {
       if (t.done) continue;
       t.age += e;
-      let n = this.creeps.find(c => c.id === t.target);
+      let n = t.target === null ? null : this.creeps.find(c => c.id === t.target);
       n && !n.dying && !n.gone && (t.tx = n.x, t.ty = n.y);
       let i = t.tx - t.x,
         s = t.ty - t.y,
         a = Math.hypot(i, s),
         o = t.speed * e;
+      if (t.pierce) this.plough(t, a ? i / a : 0, a ? s / a : 0, Math.min(a, o));
       if (a > o) {
         t.x += i / a * o, t.y += s / a * o;
         continue;
@@ -405,57 +463,95 @@ export const Field = class {
         for (let c of this.creeps) {
           if (!c.dying && !c.gone && Math.hypot(c.x - t.x, c.y - t.y) <= t.splash) this.hurt(c, c.id === t.target ? t.dmg : t.dmg * 0.7, t);
         }
-      } else if (n && !n.dying && !n.gone) {
-        this.hurt(n, t.dmg, t);
-        if (t.chainCount) {
-          const visited = new Set([n.id]);
-          let previous = n,
-            damage = t.dmg;
-          for (let hop = 1; hop < t.chainCount; hop++) {
-            const next = this.creeps.filter(c => !c.dying && !c.gone && !visited.has(c.id) && Math.hypot(c.x - previous.x, c.y - previous.y) <= t.chainRange).sort((a, b) => Math.hypot(a.x - previous.x, a.y - previous.y) - Math.hypot(b.x - previous.x, b.y - previous.y))[0];
-            if (!next) break;
-            visited.add(next.id);
-            damage *= t.attenuation;
-            this.emit("chain", {
-              from: {
-                x: previous.x,
-                y: previous.y
-              },
-              to: {
-                x: next.x,
-                y: next.y
-              }
-            });
-            this.hurt(next, damage, t);
-            previous = next;
-          }
-        }
-      }
+      } else if (n && !n.dying && !n.gone) this.hurt(n, t.dmg, t);
       this.emit("hit", t);
     }
     this.shots.some(t => t.done) && (this.shots = this.shots.filter(t => !t.done));
   }
+  // Everyone a cannonball passes on this stretch, once per ball.
+  plough(shot, ux, uy, length) {
+    for (const creep of this.creeps) {
+      if (creep.dying || creep.gone || shot.struck.includes(creep.id)) continue;
+      const dx = creep.x - shot.x, dy = creep.y - shot.y, along = Math.max(0, Math.min(length, dx * ux + dy * uy));
+      if (Math.hypot(dx - ux * along, dy - uy * along) > shot.pierce) continue;
+      shot.struck.push(creep.id);
+      this.hurt(creep, shot.dmg, shot);
+    }
+  }
+  // Lightning hits a creature and may leap on a moment later.
+  strike(arc, creep) {
+    const combo = comboOf[arc.type], chilled = combo?.jump && this.has(creep, combo.on);
+    this.hurt(creep, arc.dmg, arc);
+    if (arc.n < CHAIN_MAX_JUMPS && this.roll() < arc.jump + (chilled ? combo.jump : 0)) {
+      this.arcs.push({...arc, n: arc.n + 1, id: creep.id, x: creep.x, y: creep.y, at: this.T + CHAIN_JUMP_TIME});
+    }
+  }
+  // Each leap goes to any creature within reach, also one struck before.
+  jump() {
+    const due = this.arcs.filter(arc => arc.at <= this.T);
+    if (!due.length) return;
+    this.arcs = this.arcs.filter(arc => arc.at > this.T);
+    for (const arc of due) {
+      const near = this.creeps.filter(c => c.id !== arc.id && !c.dying && !c.gone && c.y >= -.2 && Math.hypot(c.x - arc.x, c.y - arc.y) <= arc.jumpRange);
+      if (!near.length) continue;
+      const next = near[Math.floor(this.roll() * near.length)];
+      this.emit("chain", {from: place(arc), to: place(next), n: arc.n});
+      this.strike(arc, next);
+    }
+  }
+  // Players see that a combination works, without a flood of words.
+  notice(key, creep) {
+    if (this.T - (this.comboAt[key] ?? -9) < COMBO_NOTICE) return;
+    this.comboAt[key] = this.T;
+    this.emit("combo", {key, ...place(creep)});
+  }
   hurt(e, t, n) {
     if (e.dying || e.gone || UNITS[e.unit]?.unstoppable) return;
-    if (n.bonus && e.hp <= e.maxHp * .3) t *= n.bonus;
+    const combo = comboOf[n.type], matched = combo && this.has(e, combo.on) ? combo : null;
+    if (matched?.damage) t *= matched.damage, this.notice(matched.key, e);
+    if (n.bonus && e.hp <= e.maxHp * (matched?.threshold || n.threshold)) {
+      if (matched && e.hp > e.maxHp * n.threshold) this.notice(matched.key, e);
+      t *= n.bonus;
+    }
     t *= this.T < (e.curseUntil || 0) ? 1 + (e.vulnerability || 0) : 1;
     let s = n.kind === "bolt" || n.kind === "frost" ? t : Math.max(t * 0.25, t - e.armor);
+    if (matched?.radius && e.id === n.target) this.combust(e, matched);
     for (const type of ["poison", "burn"]) if (n[type + "Dps"]) {
       e[type + "Dps"] = Math.max(this.T < (e[type + "Until"] || 0) ? e[type + "Dps"] || 0 : 0, n[type + "Dps"]);
       e[type + "Until"] = this.T + n[type + "T"];
+    }
+    if (n.poisonSlow) {
+      e.poisonSlow = Math.max(this.T < (e.poisonSlowUntil || 0) ? e.poisonSlow : 0, n.poisonSlow);
+      e.poisonSlowUntil = this.T + n.poisonT;
     }
     if (n.vulnerability) {
       e.vulnerability = Math.max(this.T < (e.curseUntil || 0) ? e.vulnerability || 0 : 0, n.vulnerability);
       e.curseUntil = this.T + n.curseT;
     }
     if (n.stunT) e.stunUntil = Math.max(e.stunUntil || 0, this.T + n.stunT);
-    e.hp -= s, n.slow && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && (e.hp = 0, e.dying = 1e-6, this.gold += e.bounty, this.kills++, this.emit("kill", e));
+    e.hp -= s, n.slow && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && !e.dying && (e.hp = 0, e.dying = 1e-6, this.gold += e.bounty, this.kills++, this.emit("kill", e));
+  }
+  // The poison still to come goes off at once, over everyone close by. The slow
+  // it brought stays.
+  combust(creep, combo) {
+    const left = (creep.poisonDps || 0) * Math.max(0, creep.poisonUntil - this.T);
+    creep.poisonUntil = 0;
+    creep.poisonDps = 0;
+    this.notice(combo.key, creep);
+    for (const other of this.creeps) if (Math.hypot(other.x - creep.x, other.y - creep.y) <= combo.radius) this.hurt(other, left, {kind: "bolt"});
   }
   aura(tower) {
+    if (this.auraTv !== this.tv || this.auraSize !== this.towers.size) this.auras = new Map(), this.auraTv = this.tv, this.auraSize = this.towers.size;
+    let known = this.auras.get(tower);
+    if (!known) this.auras.set(tower, known = this.auraAt(tower));
+    return known;
+  }
+  auraAt(tower) {
     let speed = 0,
       damage = 0;
     for (const other of this.towers.values()) {
       const spec = TOWERS[other.type].lv[other.lvl];
+      if (!spec.attackSpeed && !spec.damageBoost) continue;
       if (Math.hypot(other.c - tower.c, other.r - tower.r) > spec.range) continue;
       speed = Math.max(speed, spec.attackSpeed || 0);
       damage = Math.max(damage, spec.damageBoost || 0);
@@ -489,7 +585,7 @@ export const Field = class {
       tv: this.tv,
       w: this.waves
     };
-    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creeps.filter(i => !i.gone).map(i => [i.x, i.y, i.unit || (i.model === "skeleton" ? "wk" : "w" + i.model[0]), i.hp / i.maxHp * 100, i.dying ? 1 : 0, i.id, i.tc, i.tr, i.hp, i.maxHp]), t && (n.full = {
+    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creeps.filter(i => !i.gone).map(i => [i.x, i.y, i.unit || (i.model === "skeleton" ? "wk" : "w" + i.model[0]), i.hp / i.maxHp * 100, i.dying ? 1 : 0, i.id, i.tc, i.tr, i.hp, i.maxHp, this.statusBits(i)]), t && (n.full = {
       gold: this.gold,
       setupGoldAwarded: !!this.setupGoldAwarded,
       ticks: this.ticks,
@@ -589,7 +685,7 @@ export const Field = class {
       ...simulationCopy(n)
     }));
     for (let n of this.creeps) if (!Number.isFinite(n.left)) n.left = this.remaining(n);
-    this.queue = simulationCopy(t.queue), this.shots = simulationCopy(t.shots || []), this.diedAt = t.diedAt ?? null;
+    this.queue = simulationCopy(t.queue), this.shots = simulationCopy(t.shots || []), this.arcs = simulationCopy(t.arcs || []), this.luck = t.luck ?? this.luck, this.comboAt = simulationCopy(t.comboAt || {}), this.diedAt = t.diedAt ?? null;
     this.tv = e.tv ?? 0;
     this.eventSequence = t.eventSequence || 0;
     this.eventLog = simulationCopy(t.eventLog || e.ev || []);
@@ -700,7 +796,7 @@ Field.prototype.layoutKey = function () {
 Field.prototype.shotRows = function () { return this.shots.map(shotRow); };
 Field.prototype.creepRows = function () {
   return this.creeps.filter(creep => !creep.gone).map(creep => [creep.x, creep.y,
-    creep.unit || (creep.model === "skeleton" ? "wk" : "w" + creep.model[0]), creep.hp / creep.maxHp * 100, creep.dying ? 1 : 0, creep.id]);
+    creep.unit || (creep.model === "skeleton" ? "wk" : "w" + creep.model[0]), creep.hp / creep.maxHp * 100, creep.dying ? 1 : 0, creep.id, creep.tc, creep.tr, creep.hp, creep.maxHp, this.statusBits(creep)]);
 };
 const baseFieldSnapshot = Field.prototype.snapshot;
 Field.prototype.snapshot = function (towers, full = false) {
@@ -735,6 +831,9 @@ Field.prototype.snapshot = function (towers, full = false) {
     queue: this.queue,
     towers: [...this.towers.values()],
     shots: this.shots,
+    arcs: this.arcs,
+    luck: this.luck,
+    comboAt: this.comboAt,
     removedRocks: [...this.removedRocks],
     rockRemovals: this.rockRemovals,
     eventSequence: this.eventSequence,

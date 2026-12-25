@@ -1,6 +1,8 @@
 // The game's numbers: the board, starting lives, gold and income, and every
 // tower and creature with its levels. Rules, bots and the HUD all read these,
-// so balance changes happen here and nowhere else.
+// so balance changes happen here, and for towers in towers.js, and nowhere else.
+import { TOWERS, TOWER_KEYS } from "./towers.js";
+export { TOWERS, TOWER_KEYS };
 export const START = {
   c: 5,
   r: 0
@@ -20,124 +22,6 @@ const WAVE_STEP_TIME = 20;
 export const SEND_SPACING = .45;
 export const SELL_REFUND = .7;
 export const sellValue = tower => tower.type === "mine" ? 0 : Math.floor(tower.spent * (TOWERS[tower.type].refund ?? SELL_REFUND));
-export const TOWERS = {
-  // Only blocks: no attack, no upgrades. It replaced the rock players could build.
-  barricade: {
-    name: "Barricade",
-    asset: null,
-    kind: "none",
-    role: "Wall",
-    category: "Walls",
-    refund: .5,
-    blurb: "Only blocks. Build a tower on it later.",
-    lv: [{
-      cost: 4,
-      dmg: 0,
-      range: 0
-    }]
-  },
-  watch: {
-    name: "Watchtower",
-    asset: null,
-    kind: "arrow",
-    blurb: "Cheap. Builds the maze.",
-    lv: [{
-      cost: 8,
-      dmg: 14,
-      range: 2.4,
-      cd: .9
-    }, {
-      cost: 20,
-      dmg: 26,
-      range: 2.6,
-      cd: .85
-    }, {
-      cost: 45,
-      dmg: 62,
-      range: 2.8,
-      cd: .8
-    }]
-  },
-  archer: {
-    name: "Crossbow",
-    asset: null,
-    kind: "bolt",
-    blurb: "Heavy bolts. Ignores armour.",
-    lv: [{
-      cost: 30,
-      dmg: 46,
-      range: 3.4,
-      cd: 1.5
-    }, {
-      cost: 50,
-      dmg: 110,
-      range: 3.6,
-      cd: 1.4
-    }, {
-      cost: 110,
-      dmg: 260,
-      range: 3.9,
-      cd: 1.3
-    }]
-  },
-  mage: {
-    name: "Frost Keep",
-    asset: null,
-    kind: "frost",
-    blurb: "Slows creeps it hits.",
-    lv: [{
-      cost: 40,
-      dmg: 12,
-      range: 2.6,
-      cd: 1,
-      slow: .45,
-      slowT: 1.6,
-      splash: .9
-    }, {
-      cost: 55,
-      dmg: 28,
-      range: 2.8,
-      cd: .95,
-      slow: .52,
-      slowT: 1.8,
-      splash: 1
-    }, {
-      cost: 100,
-      dmg: 60,
-      range: 3,
-      cd: .9,
-      slow: .6,
-      slowT: 2,
-      splash: 1.1
-    }]
-  },
-  siege: {
-    name: "Siege Tower",
-    asset: null,
-    kind: "rock",
-    blurb: "Boulders hit a whole group.",
-    lv: [{
-      cost: 60,
-      dmg: 48,
-      range: 3.8,
-      cd: 2.4,
-      splash: 1.3
-    }, {
-      cost: 80,
-      dmg: 115,
-      range: 4,
-      cd: 2.3,
-      splash: 1.4
-    }, {
-      cost: 150,
-      dmg: 270,
-      range: 4.3,
-      cd: 2.2,
-      splash: 1.5
-    }]
-  }
-};
-export const TOWER_KEYS = Object.keys(TOWERS);
 export const UNITS = {
   ghoul: {
     name: "Ghoul",

@@ -215,7 +215,10 @@ async function recovery() {
   assert(!field.readOnly && field.towers.size === towers, "All buildings are there");
   assert(field.T >= saved.T, "Time goes on");
   assert(field.creeps.length > 0);
-  same(room.peers.get(3).match, next, 2);
+  // A kill between two updates is not shown yet: compare at the same moment.
+  const third = room.peers.get(3).match;
+  for (let i = 0; i < 1 / STEP && third.snaps.get(2).cur.g !== field.snapshot(true).g; i++) room.advance(STEP);
+  same(third, next, 2);
   run(room, 3);
   assert(next.peers.has(3), "The other player goes on with packed updates");
 }

@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const {Field} = require("../src/rules/field.js");
 const {TOWERS, UNITS, TICK} = require("../src/rules/config.js");
-const {towerLevelLabel} = require("../src/rules/catalog.js");
+const {towerFacts} = require("../src/rules/towers.js");
 const {createPeers} = require("./host-authority.cjs");
 
 const originalPrices = {
@@ -39,14 +39,14 @@ for (const [type, prices] of Object.entries(originalPrices)) {
     if (level.dmg) {
       assert((dps(level)-dps(previous))/level.cost >= dps(levels[0])/levels[0].cost*1.05-1e-9,
         type + " marginal upgrade damage beats an extra base tower");
-      assert(towerLevelLabel(level).includes(level.dmg + " dmg"));
+      assert.deepEqual(towerFacts(type, i)[0], ["Damage", String(level.dmg)]);
     }
     if (level.income) assert((level.income-previous.income)/level.cost >=
       levels[0].income/levels[0].cost*1.05-1e-9);
   }
 }
 
-// Immobile, high-health armored targets remove routing, kills and bounty
+// Immobile, high-health targets with the armour of their stage remove routing, kills and bounty
 // from the measurement; all damage, DOT, splash and chains use real rules.
 function damage(type, tier, count, seconds = 60) {
   const field = new Field(1);
@@ -54,7 +54,7 @@ function damage(type, tier, count, seconds = 60) {
   field.build(4,7,type);
   for (let i=0;i<tier;i++) assert(field.upgrade(4,7));
   for (let i=0;i<count;i++) {
-    field.spawn({...UNITS.brute, unit:"brute", hp:1e9, speed:0, bounty:0});
+    field.spawn({...UNITS.brute, unit:"brute", hp:1e9, armor:[20,60,120,220,320][tier], speed:0, bounty:0});
     Object.assign(field.creeps.at(-1), {x:5.5+i*.03,y:7.5,left:10});
   }
   for (let i=0;i<seconds/TICK;i++) field.step();
@@ -64,7 +64,7 @@ const rows = [];
 const originalAreaDamage = {
   mage: [12,35,100,260,650], siege: [48,160,450,1550,4600],
   cannon: [100,320,1000,3200,9500], flame: [6,30,100,350,1000],
-  quake: [45,160,500,1500,4500], chain: [32,100,300,950,2800]
+  quake: [45,160,500,1500,4500]
 };
 for (const [type, damageByTier] of Object.entries(originalAreaDamage)) {
   for (let i=0;i<5;i++) assert(TOWERS[type].lv[i].dmg < damageByTier[i],

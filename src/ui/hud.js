@@ -2,7 +2,8 @@
 // lives and the end screen.
 import { START, GOAL, START_INCOME, UNIT_KEYS, UNITS, TOWER_KEYS, TOWERS, INCOME_PERIOD, sellValue } from "../rules/config.js";
 import { playerPortrait } from "../render/portraits.js";
-import { arenaRockCells, buildSpec, towerLevelLabel } from "../rules/catalog.js";
+import { arenaRockCells, buildSpec } from "../rules/catalog.js";
+import { towerFacts, towerCombos } from "../rules/towers.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
 import { soundSettings, bindSoundSettings } from "./sound-settings.js";
@@ -122,6 +123,7 @@ const HUD_CSS = `
 .card:not(.send) .nm { font-size:10px; line-height:12px; height:26px; bottom:17px; display:flex; align-items:center; justify-content:center; }
 .card:not(.send):focus-visible { outline:3px solid #fff; outline-offset:2px; }
 .cards { touch-action:pan-x; overscroll-behavior-x:contain; }
+.card { -webkit-touch-callout:none; }
 .card { position:relative; flex: 1 0 74px; max-width:96px; height:96px; border-radius:12px; cursor:pointer; padding:0; color:#fff; font:inherit;
   background: linear-gradient(#7fc6ff, #3f7fd1 60%, #2b5ea8); border:3px solid #10284a; box-shadow: inset 0 2px 0 #fff6, 0 3px 0 #0008; overflow:visible; transition: transform .1s; }
 .card.send { flex:0 0 104px; max-width:104px; height:104px; background: linear-gradient(#ff9a7a, #d1503a 60%, #9e3424); border-color:#4a1308; }
@@ -144,11 +146,19 @@ const HUD_CSS = `
 .hint span { display:inline-block; padding:3px 10px; border-radius:10px; background:#000b; }
 
 /* ---- tower popup ---- */
-#popup { position:absolute; transform: translate(-50%, -100%); display:none; flex-direction:column; align-items:stretch; gap:4px; padding:7px; border-radius:12px; width:190px; min-width:0; max-width:calc(100% - 12px); overflow-wrap:anywhere; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;
+#popup { position:absolute; transform: translate(-50%, -100%); display:none; flex-direction:column; align-items:stretch; gap:4px; padding:7px; border-radius:12px; width:230px; min-width:0; max-width:calc(100% - 12px); overflow-wrap:anywhere; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;
   background: linear-gradient(#5a3b1f, #2c1a0b); border:3px solid #120802; box-shadow: inset 0 0 0 2px #8a5a2a, 0 4px 10px #0008; }
 #popup.on { display:flex; }
 #popup .h { font-size:13px; text-align:center; }
-#popup .st { font-size:10px; text-align:center; color:#f3dfb8; }
+#popup .st, #card-tip .st { font-size:12px; line-height:1.3; text-align:center; color:#f3dfb8; }
+.facts { display:grid; grid-template-columns:1fr auto; gap:1px 10px; margin:0; font-size:12px; line-height:1.35; }
+.facts dt { color:#d9c39a; } .facts dd { margin:0; text-align:right; font-weight:800; font-variant-numeric:tabular-nums; }
+.facts dd i { font-style:normal; color:#8fe37f; }
+.combos { display:grid; gap:4px; font-size:12px; line-height:1.3; border-top:1px solid #ffffff2e; padding-top:5px; }
+.combos b { color:var(--combo); }
+#card-tip { position:absolute; z-index:6; display:none; flex-direction:column; gap:6px; width:min(250px, calc(100% - 12px)); max-height:calc(100% - 12px); overflow:hidden; padding:9px 11px; border-radius:12px; pointer-events:none; background:linear-gradient(#4a3220,#2b1b10); border:2px solid #d8b066; box-shadow:0 5px 16px #000a; }
+#card-tip.on { display:flex; }
+#card-tip .h { font-size:15px; text-align:center; }
 #popup button { font: inherit; font-size:13px; font-weight:900; color:#fff; padding:6px 8px; min-height:44px; flex-shrink:0; border-radius:10px; border:2px solid #000; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px; text-shadow:0 1px 0 #000; }
 #popup button:focus-visible { outline:3px solid #fff1ce; outline-offset:1px; }
 #popup .up { background: linear-gradient(#64d85a, #2a8f2a); }
@@ -220,7 +230,7 @@ export const Hud = class {
       <div id="feed"></div>
       <div id="banner" class="txt"></div>
       <div id="watching" class="hx txt"></div>
-      <div id="popup" class="hx"></div>
+      <div id="popup" class="hx"></div><div id="card-tip" role="tooltip"></div>
       <div id="tray"><div class="frame hx">
         <div class="row1">
           <div class="goldb txt"><span class="coin"></span><span class="g">0</span></div>
@@ -471,19 +481,61 @@ export const Hud = class {
       i.dataset.unit = n;
       if (this.tab === "build") {
         let s = buildSpec(n);
-        i.title = `${s.name}: ${s.blurb}`;
         i.setAttribute("aria-label", `${s.name}, ${s.lv[0].cost} gold. ${s.blurb}`);
         i.innerHTML = `${n === "rockRemover" ? '<div class="uses">5 of 5 left</div><div class="remover-icon" aria-hidden="true">&#9935;</div>' : `<img src="${this.thumbs.towers[n]}">`}<div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.lv[0].cost}</div>`;
       } else {
         let s = UNITS[n];
-        i.title = `${s.name}: ${s.cost} gold, +${s.inc} income. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.description ? " " + s.description : ""}${s.inc < s.cost / 10 ? " Exceptional power; reduced income return." : ""}`;
-        i.setAttribute("aria-label", i.title);
+        const label = `${s.name}: ${s.cost} gold, +${s.inc} income. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.description ? " " + s.description : ""}${s.inc < s.cost / 10 ? " Exceptional power; reduced income return." : ""}`;
+        i.setAttribute("aria-label", label);
         i.innerHTML = `<img src="${this.thumbs.units[n]}"><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div><div class="inc">+${s.inc}</div>${s.n > 1 ? `<div class="n">\xD7${s.n}</div>` : ""}`;
       }
+      this.bindTip(i, n);
       i.onclick = s => {
-        s.stopPropagation(), this.h.card(this.tab, n);
+        s.stopPropagation();
+        if (this.tipHeld) return void (this.tipHeld = false);
+        this.showTip(null), this.h.card(this.tab, n);
       }, e.appendChild(i), this.cards.set(n, i);
     }
+  }
+  // Hovering a card explains it; on touch, holding it does, and letting go
+  // after that does not pick the card.
+  bindTip(card, key) {
+    let timer = 0, from = null;
+    const stop = () => {
+      clearTimeout(timer), this.showTip(null);
+    };
+    card.addEventListener("pointerenter", event => event.pointerType === "mouse" && this.showTip(card, key));
+    card.addEventListener("pointerdown", event => {
+      this.tipHeld = false;
+      if (event.pointerType === "mouse") return;
+      from = event, clearTimeout(timer);
+      timer = setTimeout(() => {
+        this.tipHeld = true, this.showTip(card, key);
+      }, 350);
+    });
+    card.addEventListener("pointermove", event => {
+      if (event.pointerType !== "mouse" && from && Math.hypot(event.clientX - from.clientX, event.clientY - from.clientY) > 10) stop();
+    });
+    for (const type of ["pointerup", "pointerleave", "pointercancel"]) card.addEventListener(type, stop);
+    card.addEventListener("focus", () => card.matches(":focus-visible") && this.showTip(card, key));
+    card.addEventListener("blur", stop);
+    card.addEventListener("contextmenu", event => event.preventDefault());
+  }
+  showTip(card, key) {
+    const tip = this.q("#card-tip");
+    tip.classList.toggle("on", !!card);
+    if (!card) return;
+    tip.innerHTML = this.tab === "build" ? buildTip(key) : unitTip(key);
+    const box = card.getBoundingClientRect(), width = tip.offsetWidth, height = tip.offsetHeight;
+    let left = box.left + box.width / 2 - width / 2, top = box.top - height - 10;
+    // The tray stands at the side on wide screens: go beside it there.
+    const tray = this.q("#tray").getBoundingClientRect();
+    if (tray.height > tray.width) {
+      top = box.top;
+      left = tray.left < innerWidth / 2 ? tray.right + 8 : tray.left - width - 8;
+    }
+    tip.style.left = Math.max(6, Math.min(innerWidth - width - 6, left)) + "px";
+    tip.style.top = Math.max(6, Math.min(innerHeight - height - 6, top)) + "px";
   }
   select(e) {
     this.sel = e;
@@ -612,6 +664,7 @@ export const Hud = class {
   pop(e, t, n, i) {
     let s = el("div", "pop", escapeHtml(n));
     s.style.left = e + "px", s.style.top = t + "px", s.style.color = i || "#ffd04d", this.root.appendChild(s), setTimeout(() => s.remove(), 1e3);
+    return s;
   }
   popup(e, t, n) {
     let i = this.q("#popup");
@@ -624,7 +677,7 @@ export const Hud = class {
       a = s.lv[t.lvl],
       o = s.lv[t.lvl + 1],
       c = sellValue(t);
-    i.innerHTML = `<div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div><div class="st txt">${escapeHtml(towerLevelLabel(a))}</div>` + (o ? `<div class="st txt">Next: ${escapeHtml(towerLevelLabel(o))}</div><button class="up"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : '') + `<button class="sell">${t.type === "mine" ? `Remove mine (-${a.income} income)` : `Sell +${c}`}</button>`;
+    i.innerHTML = `<div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (o ? `<button class="up"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell">${t.type === "mine" ? `Remove mine (-${a.income} income)` : `Sell +${c}`}</button>`;
     let l = i.querySelector(".up");
     l && (l.onclick = f => {
       f.stopPropagation(), this.h.upgrade(t);
@@ -642,7 +695,7 @@ export const Hud = class {
     const top = bounds.top + 4;
     const bottom = window.innerHeight - bounds.bottom - 8;
     const left = bounds.left + 6;
-    popup.style.width = Math.max(100, Math.min(190, right - left)) + "px";
+    popup.style.width = Math.max(100, Math.min(230, right - left)) + "px";
     popup.style.maxHeight = Math.max(44, bottom - top) + "px";
     const width = popup.offsetWidth,
       height = popup.offsetHeight;
@@ -650,6 +703,27 @@ export const Hud = class {
     popup.style.top = Math.max(top + height, Math.min(bottom, e.y - 10 - height >= top ? e.y - 10 : e.y + 70 + height)) + "px";
   }
 };
+// The numbers of one level; with `next`, what the upgrade makes of them.
+function factsHtml(type, lvl, next = false) {
+  const after = new Map(next ? towerFacts(type, lvl + 1) : []);
+  return `<dl class="facts">${towerFacts(type, lvl).map(([label, value]) =>
+    `<dt>${label}</dt><dd>${value}${next && after.get(label) !== value ? ` <i>\u2192 ${after.get(label)}</i>` : ""}</dd>`).join("")}</dl>`;
+}
+function combosHtml(type) {
+  const combos = towerCombos(type);
+  return combos.length ? `<div class="combos">${combos.map(combo =>
+    `<div><b style="--combo:${combo.color}">${combo.name}</b> with ${combo.other}: ${combo.text}</div>`).join("")}</div>` : "";
+}
+function buildTip(key) {
+  const spec = buildSpec(key);
+  return `<div class="h txt">${spec.name}</div><div class="st">${escapeHtml(spec.blurb)}</div>` + (key === "rockRemover" ? "" : factsHtml(key, 0) + combosHtml(key));
+}
+function unitTip(key) {
+  const unit = UNITS[key];
+  const facts = [["Cost", unit.cost], ["Income", `+${unit.inc}`], ["Health", unit.hp], ["Speed", unit.speed], ["Armour", unit.armor], ["Lives per escape", unit.lives]];
+  if (unit.n > 1) facts.unshift(["Count", unit.n]);
+  return `<div class="h txt">${unit.name}</div>${unit.description ? `<div class="st">${escapeHtml(unit.description)}</div>` : ""}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;
+}
 export function escapeHtml(r) {
   return String(r).replace(/[&<>"']/g, e => ({
     "&": "&amp;",

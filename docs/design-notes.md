@@ -162,7 +162,36 @@ heights and normals, avoiding a hard lighting line across the clearing.
 Portrait nodes are retained through income/snapshot updates. Exit still
 requires confirmation; Cancel stays in the current game.
 
+## Towers and combinations
+`src/rules/towers.js` holds every number of every tower and nothing else does:
+fighting, bots and the tooltips read the same table. Damage is about a third
+lower than before at the same prices, so where creatures walk decides more.
+
+- Poison takes one creature at a time (those without poison first): damage
+  over time and a 60-75% slow. Frost slows a whole group by 25-40%. The
+  stronger slow counts; they do not add up.
+- Chain Lightning fires every 4 s and hits hard. After each hit it jumps on
+  with a 70-80% chance to a random creature within reach, which may be one it
+  hit before. Only `CHAIN_MAX_JUMPS` (200) ends a lucky run for certain. The
+  dice are seeded per field and saved, so a restored field throws the same.
+- The Cannon's ball rolls to the end of its range through everyone on the
+  line, once each. It aims where that line is fullest.
+
+| Combination | Towers | What happens |
+| --- | --- | --- |
+| Shatter | Cannon + Frost Keep | +50% damage to chilled creatures |
+| Conduction | Chain Lightning + Frost Keep | +25% damage, and a 15 points better chance to jump on |
+| Combustion | Flame + Poison Tower | sets off the poison left in the target, hurting everyone within 1.2 tiles |
+| Steady Aim | Sniper + Poison Tower | +60% damage to poisoned creatures |
+| Aftershock | Siege Tower + Earthquake | +40% damage to stunned creatures |
+| Cull | Executioner + Curse | finishes cursed creatures from 50% health |
+
+A hit comes from one tower, so it never collects two of these. Dots over a
+creature show what is on it: frost, poison, burn, curse, stun.
+
 ## Defensive balance
+Earlier rounds of tuning; the current numbers are in `src/rules/towers.js`.
+
 
 All sixteen existing towers/buildings now have five levels. Base costs
 and base strength are unchanged. The original four towers retain their

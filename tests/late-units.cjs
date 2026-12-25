@@ -106,12 +106,11 @@ assert.equal(match.authoritativeFields.get(1).gold,100000-keys.reduce((sum,key)=
 assert(keys.every(key=>rows.find(row=>row.unit===key&&row.top===0).leaks>0));
 assert(keys.slice(0,2).every(key=>rows.find(row=>row.unit===key&&row.top===16).leaks===0));
 assert(rows.filter(row=>row.unit==="sovereign").every(row=>row.leaks===20&&row.kills===0&&row.damage===0));
-for (const [unit,needed] of [["colossus",1],["revenant",2]]) {
+for (const [unit,needed] of [["brute",1],["colossus",16],["revenant",16]]) {
   assert(rows.find(row=>row.unit===unit&&row.top===needed).kills===1);
   const weaker=rows.filter(row=>row.unit===unit&&row.top<needed);
   assert(weaker.every(row=>row.leaks===units[unit].lives),`${unit} requires additional upgrades`);
 }
-assert.equal(rows.find(row=>row.unit==="brute"&&row.top===0).leaks,0);
 
 // Maximum-level damage, splash, DOT, vulnerability, slows, stuns and auras.
 const defended=new Field(1,{obstacles:obstacles(19,.1)});

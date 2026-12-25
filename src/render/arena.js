@@ -3,6 +3,7 @@
 import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Color, ShapeGeometry, Shape, Vector2, InstancedMesh, MeshBasicMaterial, Mesh, PlaneGeometry, RingGeometry, CircleGeometry, Quaternion, AnimationMixer, LoopOnce, IcosahedronGeometry, Box3, BufferGeometry, Float32BufferAttribute, DataTexture, RGBAFormat, LinearFilter } from "../vendor/three/three.module.js";
 import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { TOWERS, UNITS } from "../rules/config.js";
+import { STATUS } from "../rules/field.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
 import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel } from "./looks.js";
@@ -26,6 +27,7 @@ for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
 const FOOTPRINT_TEXTURE = new DataTexture(footprintPixels, 32, 32, RGBAFormat);
 FOOTPRINT_TEXTURE.magFilter = FOOTPRINT_TEXTURE.minFilter = LinearFilter;
 FOOTPRINT_TEXTURE.needsUpdate = true;
+const STATUS_LOOKS = [[STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff]];
 export const ArenaView = class {
   constructor(e) {
     this.world = e, this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
@@ -76,6 +78,13 @@ export const ArenaView = class {
     }), 200), this.barBg.count = this.barFg.count = 0, this.barBg.renderOrder = 10, this.barFg.renderOrder = 11;
     for (let i = 0; i < 200; i++) this.barFg.setColorAt(i, new Color(6217822));
     this.barBg.frustumCulled = false, this.barFg.frustumCulled = false, this.root.add(this.barBg, this.barFg), this.fx = [];
+    // One dot over a creature for each thing towers have done to it.
+    this.statusDots = new InstancedMesh(new CircleGeometry(.075, 12), new MeshBasicMaterial({color: 16777215, depthTest: false, transparent: true}), 400);
+    this.statusDots.count = 0;
+    this.statusDots.renderOrder = 12;
+    this.statusDots.frustumCulled = false;
+    this.statusDots.setColorAt(0, new Color(16777215));
+    this.root.add(this.statusDots);
     this.contactShadows = new InstancedMesh(new PlaneGeometry(.9, .65).rotateX(-Math.PI / 2), new MeshBasicMaterial({
       color: 0x152211,
       map: FOOTPRINT_TEXTURE,
@@ -247,6 +256,7 @@ export const ArenaView = class {
       }
       visual.obj.rotation.y += angleDelta(visual.obj.rotation.y, visual.face) * Math.min(1, t * 12);
       visual.hp = creep.hp;
+      visual.status = creep.status;
       visual.left = creep.left;
       if (creep.dying && !visual.dying) this.kill(visual);
       if (visual.walk) visual.walk.timeScale = visual.walkRate;
@@ -321,6 +331,7 @@ export const ArenaView = class {
     visual.finalPoseAge = 0;
     visual.face = 0;
     visual.hp = 100;
+    visual.status = 0;
     visual.obj.rotation.y = 0;
     visual.obj.visible = true;
     visual.speedHint = UNITS[e.key] ? UNITS[e.key].speed / 1.4 : 1;
@@ -459,7 +470,7 @@ export const ArenaView = class {
         o = Math.hypot(n.tx - n.sx, n.ty - n.sy) || 1,
         c = Math.hypot(n.x - n.sx, n.y - n.sy),
         l = Math.min(1, c / o),
-        h = n.kind === "rock" ? 1.2 + Math.sin(l * Math.PI) * 1.4 - l * 0.9 : 0.9 - l * 0.55;
+        h = n.type === "cannon" ? .8 - Math.min(1, c * 1.5) * .45 : n.kind === "rock" ? 1.2 + Math.sin(l * Math.PI) * 1.4 - l * 0.9 : 0.9 - l * 0.55;
       i.userData.last && i.lookAt(s, h, a), i.position.set(s, h, a), i.userData.last = true, n.kind === "rock" && (i.rotation.x += 0.2);
     }
     for (let [n, i] of this.shots) if (!t.has(n)) {
@@ -469,7 +480,7 @@ export const ArenaView = class {
   retireShot(id, shot, impact = true) {
     this.root.remove(shot), this.shots.delete(id);
     const kind = shot.userData.kind;
-    if (impact) this.puff(shot.position, kind === "frost" ? 10217471 : kind === "rock" ? 11569754 : 16777215, kind === "rock" || kind === "frost" ? 12 : 4);
+    if (impact) this.puff(shot.position, kind === "frost" ? 10217471 : kind === "rock" ? 11569754 : 16777215, shot.userData.type === "cannon" ? 5 : kind === "rock" || kind === "frost" ? 12 : 4);
     if (shot.userData.owned) {
       shot.geometry.dispose();
       shot.material.dispose();
@@ -477,8 +488,14 @@ export const ArenaView = class {
   }
   makeShot(shot) {
     const e = shot.kind;
-    if (shot.type === "prism" || shot.type === "chain") {
-      const beam = new Mesh(new PlaneGeometry(1, shot.type === "prism" ? .07 : .04).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+    if (shot.type === "cannon") {
+      const ball = new Mesh(new IcosahedronGeometry(.2, 1), new MeshStandardMaterial({color: 0x2f343b, roughness: .45, metalness: .5}));
+      ball.userData.kind = e;
+      ball.userData.owned = true;
+      return ball;
+    }
+    if (shot.type === "prism") {
+      const beam = new Mesh(new PlaneGeometry(1, .07).rotateX(-Math.PI / 2), new MeshBasicMaterial({
         color: TOWERS[shot.type].color,
         transparent: true,
         opacity: .85,
@@ -625,38 +642,38 @@ export const ArenaView = class {
       }), this.root.add(s);
     }
   }
-  lightning(from, to) {
-    const points = [from];
-    const dx = to.x - from.x,
-      dy = to.y - from.y,
-      length = Math.hypot(dx, dy) || 1;
-    for (let j = 1; j < 4; j++) {
-      const offset = (j % 2 ? 1 : -1) * .12;
-      points.push({
-        x: from.x + dx * j / 4 - dy / length * offset,
-        y: from.y + dy * j / 4 + dx / length * offset
-      });
+  // A jagged bolt: a wide blue glow, a bright band and a white core, held for a
+  // moment before it fades. Later leaps in
+  // a chain stay on longer, so a lucky one draws a web.
+  lightning(from, to, leap = 0) {
+    const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy) || 1;
+    const steps = Math.max(3, Math.min(8, Math.round(length * 3))), points = [];
+    for (let j = 0; j <= steps; j++) {
+      const offset = j && j < steps ? (j % 2 ? 1 : -1) * (.08 + Math.random() * .16) : 0;
+      points.push([colEdge(from.x + dx * j / steps - dy / length * offset), rowEdge(from.y + dy * j / steps + dx / length * offset)]);
     }
-    points.push(to);
     const bolt = new Group();
-    for (let j = 1; j < points.length; j++) {
-      const a = points[j - 1],
-        b = points[j];
-      const mesh = new Mesh(new PlaneGeometry(Math.hypot(b.x - a.x, b.y - a.y), .045).rotateX(-Math.PI / 2), new MeshBasicMaterial({
-        color: TOWERS.chain.color,
-        transparent: true,
-        opacity: .85,
-        side: 2,
-        depthWrite: false
-      }));
-      mesh.position.set(colEdge((a.x + b.x) / 2), .85, rowEdge((a.y + b.y) / 2));
-      mesh.rotation.y = -Math.atan2(b.y - a.y, b.x - a.x);
-      bolt.add(mesh);
+    for (const [width, color, opacity, y] of [[.5, 0x1f5dff, .5, .84], [.24, 0x35b8ff, 1, .85], [.1, 0xffffff, 1, .86]]) {
+      const vertices = [];
+      for (let j = 1; j < points.length; j++) {
+        const [ax, az] = points[j - 1], [bx, bz] = points[j], long = Math.hypot(bx - ax, bz - az) || 1;
+        const sx = -(bz - az) / long * width / 2, sz = (bx - ax) / long * width / 2;
+        const corners = [[ax - sx, y, az - sz], [ax + sx, y, az + sz], [bx + sx, y, bz + sz], [bx - sx, y, bz - sz]];
+        for (const index of [0, 1, 2, 0, 2, 3]) vertices.push(...corners[index]);
+      }
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(vertices, 3));
+      const band = new Mesh(geometry, new MeshBasicMaterial({color, transparent: true, opacity, side: 2, depthWrite: false, depthTest: false}));
+      band.renderOrder = 8;
+      bolt.add(band);
     }
-    this.effect(bolt, .22);
+    this.effect(bolt, Math.min(1.1, .6 + leap * .05), 0, 160, .55);
+    const x = colEdge(to.x), z = rowEdge(to.y);
+    this.ripple(x, z, 0xd8f6ff, .5, .3);
+    this.puff(new Vector3(x, .5, z), 0xbdf0ff, 4);
   }
-  effect(mesh, duration = .65, expand = 0) {
-    if (this.fx.length >= 96) {
+  effect(mesh, duration = .65, expand = 0, room = 96, hold = 0) {
+    if (this.fx.length >= room) {
       mesh.traverse(child => {
         if (child.isMesh) {
           child.geometry.dispose();
@@ -677,7 +694,8 @@ export const ArenaView = class {
       t: 0,
       stationary: true,
       duration,
-      expand
+      expand,
+      hold
     });
   }
   ripple(x, y, color, radius, duration = .65) {
@@ -720,13 +738,7 @@ export const ArenaView = class {
       z = rowEdge(shot.y),
       color = TOWERS[shot.type].color;
     if (shot.type === "chain") {
-      this.lightning({
-        x: shot.sx,
-        y: shot.sy
-      }, {
-        x: shot.x,
-        y: shot.y
-      });
+      this.lightning({x: shot.sx, y: shot.sy}, shot);
     } else if (shot.type === "executioner" || shot.type === "sniper") {
       const slash = new Mesh(new PlaneGeometry(shot.type === "sniper" ? .45 : .7, .045), new MeshBasicMaterial({
         color,
@@ -739,7 +751,7 @@ export const ArenaView = class {
       slash.rotation.z = Math.PI / 4;
       this.effect(slash, .25);
     } else {
-      this.ripple(x, z, color, shot.type === "cannon" ? 1.3 : shot.type === "flame" ? 1.1 : .45, .5);
+      this.ripple(x, z, color, shot.type === "flame" ? 1.1 : .45, .5);
       if (shot.type === "cannon" || shot.type === "flame") this.puff(new Vector3(x, .2, z), color, 4);
       if (shot.type === "poison") this.puff(new Vector3(x, .4, z), color, 3);
       if (shot.type === "curse") {
@@ -835,7 +847,8 @@ export const ArenaView = class {
       a = this.frameScale,
       o = 0,
       c = this.frameColor,
-      shadowCount = 0;
+      shadowCount = 0,
+      dots = 0;
     for (let l of this.creeps.values()) {
       if (shadowCount < 200) {
         s.copy(l.obj.position);
@@ -844,6 +857,14 @@ export const ArenaView = class {
         n.compose(s, this.contactRotation, a.setScalar(Math.max(.7, l.height * .65)));
         this.contactShadows.setMatrixAt(shadowCount++, n);
       }
+      if (l.status && !l.dying && dots < 395) {
+        const active = STATUS_LOOKS.filter(([bit]) => l.status & bit);
+        active.forEach(([, color], index) => {
+          s.copy(l.obj.position), s.y += l.height + .22;
+          s.add(this.frameOffset.set((index - (active.length - 1) / 2) * .18, .16, 0).applyQuaternion(i));
+          n.compose(s, i, a.set(1, 1, 1)), this.statusDots.setMatrixAt(dots, n), this.statusDots.setColorAt(dots++, c.set(color));
+        });
+      }
       if (l.dying || l.hp >= 100 || o >= 200 || l.obj.position.z < this.world.entrancePortal.position.z || l.obj.position.z > this.world.exitPortal.position.z) continue;
       s.copy(l.obj.position), s.y += l.height + 0.22, n.compose(s, i, a.set(0.56, 0.1, 1)), this.barBg.setMatrixAt(o, n);
       let h = Math.max(0, l.hp) / 100,
@@ -851,6 +872,10 @@ export const ArenaView = class {
       n.compose(s.add(u), i, a.set(0.52 * h, 0.065, 1)), this.barFg.setMatrixAt(o, n), this.barFg.setColorAt(o, c.set(h > 0.5 ? 6217822 : h > 0.25 ? 16763196 : 16734797)), o++;
     }
     this.barBg.count = this.barFg.count = o, this.barBg.instanceMatrix.needsUpdate = true, this.barFg.instanceMatrix.needsUpdate = true, this.barFg.instanceColor && (this.barFg.instanceColor.needsUpdate = true);
+    if (dots || this.statusDots.count) {
+      this.statusDots.count = dots, this.statusDots.instanceMatrix.needsUpdate = true;
+      if (this.statusDots.instanceColor) this.statusDots.instanceColor.needsUpdate = true;
+    }
     this.contactShadows.count = shadowCount;
     this.contactShadows.instanceMatrix.needsUpdate = true;
     for (let l of this.fx) {
@@ -861,7 +886,7 @@ export const ArenaView = class {
       l.m.position.y += l.vy * e;
       l.m.position.z += l.vz * e;
       const age = l.t / (l.duration || .7),
-        fade = Math.max(0, 1 - age);
+        fade = Math.max(0, Math.min(1, (1 - age) / (1 - (l.hold || 0))));
       if (l.expand) l.m.scale.setScalar(.12 + (l.expand - .12) * Math.min(1, age));
       l.m.traverse(child => {
         if (child.isMesh) child.material.opacity = (child.userData.opacity ?? 1) * fade;
