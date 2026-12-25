@@ -1,10 +1,11 @@
 const assert = require("node:assert/strict");
 const {Field, STATUS} = require("../src/rules/field.js");
+const {RESEARCH_KEYS} = require("../src/rules/research.js");
 const {TOWERS, TOWER_KEYS, COMBOS, comboOf, towerFacts, towerCombos, CHAIN_MAX_JUMPS} = require("../src/rules/towers.js");
 const {UNITS, TICK} = require("../src/rules/config.js");
 
 function stage(seed = 1) {
-  const field = new Field(1, {seed});
+  const field = new Field(1, {researched: RESEARCH_KEYS, seed});
   field.gold = 1e7;
   return field;
 }

@@ -7,8 +7,9 @@
 // old bot walked a fixed list of cells and stopped at the first one it could
 // not build - an obstacle rock, mostly - so on rocky maps it never built or
 // upgraded again; this one skips what it cannot use and keeps choosing.
-import { START, UNIT_KEYS, UNITS, TOWERS, sellValue } from "./config.js";
+import { START, UNIT_KEYS, UNITS, TOWERS, sellValue, buildAllowance } from "./config.js";
 import { cellIndex } from "./path.js";
+import { RESEARCH, RESEARCH_KEYS, towerUnlocked } from "./research.js";
 import { comboOf } from "./towers.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
@@ -23,6 +24,15 @@ const LEVELS = {
   hard: {think: 0.6, sends: 1, actions: 2, slip: 0, barricades: true, swaps: 1,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
+// What to research, in order; a bot settles on one of these for the match and
+// takes the rest of its roster after it. RESEARCH_SHARE is the most of all its
+// build gold so far that goes into research.
+const PLANS = [
+  ["mage", "siege", "level3", "cannon", "poison", "level4", "sniper", "drum", "level5"],
+  ["poison", "level3", "siege", "sniper", "flame", "level4", "drum", "mage", "level5"],
+  ["mage", "level3", "chain", "siege", "drum", "level4", "poison", "totem", "level5"]
+];
+const RESEARCH_SHARE = 0.35;
 export const botLevel = level => LEVELS[level] ? level : "normal";
 
 // The maze: walls across the board with the gap at alternating ends, so the
@@ -50,15 +60,18 @@ export const Bot = class {
     this.sentRound = 0;
     this.leakAt = -1e9;
     this.skip = [];
+    this.plan = seed % PLANS.length;
+    this.studied = 0;
   }
   // What a checkpoint keeps, so a new host carries the same bot on.
   state() {
-    const {level, seed, nextThink, lastLives, sentRound, leakAt, skip} = this;
-    return {level, seed, nextThink, lastLives, sentRound, leakAt, skip: [...skip]};
+    const {level, seed, nextThink, lastLives, sentRound, leakAt, skip, plan, studied} = this;
+    return {level, seed, nextThink, lastLives, sentRound, leakAt, skip: [...skip], plan, studied};
   }
   restore(saved) {
-    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "leakAt"]) if (typeof saved[key] === "number") this[key] = saved[key];
+    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "leakAt", "studied"]) if (typeof saved[key] === "number") this[key] = saved[key];
     if (saved.level) this.level = botLevel(saved.level);
+    if (PLANS[saved.plan]) this.plan = saved.plan;
     if (Array.isArray(saved.skip)) this.skip = saved.skip.filter(Number.isInteger);
   }
   rand() {
@@ -74,9 +87,9 @@ export const Bot = class {
     this.defend();
   }
   // The building time before the first round ends.
-  prepare(send) {
+  prepare(send, now) {
     this.fillWave(send);
-    this.defend();
+    this.defend(now);
   }
   // Once a round: queue a wave out of the send gold. One of the dearest units it
   // can pay for each time, so waves are neither all Ghouls nor all alike.
@@ -93,14 +106,34 @@ export const Bot = class {
   }
   // Also called on every host frame of the setup countdown, so it returns at
   // once when nothing it could act on has changed.
-  defend() {
+  defend(now = this.f.T) {
     const f = this.f, L = LEVELS[this.level];
     if (f.dead) return;
     const second = Math.floor(f.T);
     if (f.gold === this.seenGold && f.tv === this.seenTv && second === this.seenT) return;
     const setup = f.T === 0;
+    if (this.learn(now)) return;
     for (let n = 0; n < (setup ? 8 : L.actions); n++) if (!this.act(setup)) break;
     this.seenGold = f.gold, this.seenTv = f.tv, this.seenT = second;
+  }
+  // Starts the next piece of research, or returns true while saving up for it.
+  learn(now) {
+    const f = this.f;
+    if (f.researching) return false;
+    const next = this.nextResearch();
+    if (!next) return false;
+    let earned = 0;
+    for (let round = 1; round <= f.round; round++) earned += buildAllowance(round);
+    const { cost } = RESEARCH[next];
+    if (this.studied + cost > earned * RESEARCH_SHARE) return false;
+    if (f.gold < cost) return true;
+    if (f.research(next, now)) this.studied += cost;
+    return false;
+  }
+  nextResearch() {
+    const { researched } = this.f, { roster } = LEVELS[this.level];
+    return [...PLANS[this.plan], ...RESEARCH_KEYS].find(key => !researched.has(key) &&
+      (RESEARCH[key].level || roster.includes(key)) && (!RESEARCH[key].needs || researched.has(RESEARCH[key].needs)));
   }
   act(setup) {
     const f = this.f, L = LEVELS[this.level], gold = f.gold;
@@ -153,7 +186,7 @@ export const Bot = class {
     for (const t of towers) counts[t.type] = (counts[t.type] || 0) + 1;
     for (const t of towers) {
       const cost = f.upgradeCost(t);
-      if (cost === null || t.type === "mine") continue;
+      if (cost === null || t.type === "mine" || f.upgradeNeeds(t)) continue;
       const gain = this.worth(t.type, t.lvl + 1, t.c, t.r, route, towers) - this.worth(t.type, t.lvl, t.c, t.r, route, towers);
       if (gain > 0) out.push({cost, worth: gain / cost, run: () => f.upgrade(t.c, t.r)});
     }
@@ -162,6 +195,7 @@ export const Bot = class {
     const watches = towers.filter(t => (t.type === "watch" || t.type === "barricade") && t.lvl === 0)
       .map(t => ({t, cover: this.cover(t.c, t.r, 3, route)})).sort((a, b) => b.cover - a.cover).slice(0, 4);
     for (const {t} of watches) for (const type of L.roster) {
+      if (!towerUnlocked(f.researched, type)) continue;
       const cost = TOWERS[type].lv[0].cost - sellValue(t);
       const gain = (this.worth(type, 0, t.c, t.r, route, towers) * Math.pow(0.85, counts[type] || 0) - this.worth(t.type, 0, t.c, t.r, route, towers)) * L.swaps;
       if (gain > 0) out.push({cost, worth: gain / cost, run: () => {

@@ -1,0 +1,86 @@
+const assert = require("node:assert/strict");
+
+// Research in the Stronghold: what it opens, what it costs, and that it carries
+// over to guests and to a new host.
+const {Field} = require("../src/rules/field.js");
+const {TOWERS, TOWER_KEYS} = require("../src/rules/config.js");
+const {RESEARCH, RESEARCH_KEYS, RESEARCH_BRANCHES} = require("../src/rules/research.js");
+const {createPeers} = require("./host-authority.cjs");
+
+{
+  // Every tower can be built from the start or found out, and every branch adds up.
+  assert.deepEqual(TOWER_KEYS.filter(key => !RESEARCH[key]).sort(), ["archer", "barricade", "watch"]);
+  assert.deepEqual(RESEARCH_BRANCHES.flat().sort(), [...RESEARCH_KEYS].sort());
+  for (const branch of RESEARCH_BRANCHES) for (let i = 1; i < branch.length; i++) {
+    assert(RESEARCH[branch[i]].cost > RESEARCH[branch[i - 1]].cost && RESEARCH[branch[i]].time > RESEARCH[branch[i - 1]].time);
+  }
+}
+{
+  const events = [], field = new Field(1, {events: (event, value) => event === "research" && events.push(value.key)});
+  field.gold = 1e5;
+  assert.equal(field.whyNot(3, 3, "mage"), "research it in the Stronghold first");
+  assert.equal(field.build(3, 3, "mage"), null);
+  assert.equal(field.research("chain"), false, "Frost comes before lightning");
+  assert.equal(field.research("toString"), false);
+  // During the building time the match clock runs up to zero.
+  assert(field.research("mage", -40));
+  assert.equal(field.gold, 1e5 - RESEARCH.mage.cost);
+  assert.equal(field.research("siege", -39), false, "One thing at a time");
+  field.study(-26);
+  assert(!field.researched.has("mage"));
+  field.study(-25);
+  assert.deepEqual(events, ["mage"]);
+  assert(field.build(3, 3, "mage"));
+  assert.equal(field.research("mage"), false, "Only once");
+  // While the clock runs, time does it.
+  field.advance(1);
+  assert(field.research("level3"));
+  const tower = field.build(5, 5, "archer");
+  assert(field.upgrade(5, 5));
+  assert.equal(field.upgrade(5, 5), false);
+  assert.equal(field.whyNotUpgrade(tower), "research Stone Keep first");
+  field.advance(1 + RESEARCH.level3.time - .1);
+  assert(!field.researched.has("level3"));
+  field.advance(1 + RESEARCH.level3.time + .1);
+  assert(field.upgrade(5, 5) && !field.upgrade(5, 5));
+  for (const key of ["level4", "level5"]) {
+    assert(field.research(key));
+    field.advance(field.T + RESEARCH[key].time + .1);
+    assert(field.upgrade(5, 5));
+  }
+  assert.equal(field.whyNotUpgrade(tower), "already fully upgraded");
+  // Too poor.
+  field.gold = RESEARCH.poison.cost - 1;
+  assert.equal(field.research("poison"), false);
+  field.gold++;
+  assert(field.research("poison"));
+  assert.equal(field.gold, 0);
+  // A later host carries on where this one stopped.
+  const copy = new Field(1);
+  copy.restore(JSON.parse(JSON.stringify(field.snapshot(true, true))));
+  assert.deepEqual([[...copy.researched], copy.researching], [[...field.researched], field.researching]);
+  copy.advance(copy.T + RESEARCH.poison.time + .1);
+  assert(copy.researched.has("poison") && !copy.researching);
+}
+{
+  // A guest sees its research start at once, and the host decides.
+  const room = createPeers([1, 2]);
+  room.start();
+  room.play();
+  const host = room.hostMatch(), guest = room.peers.get(2).match, field = host.authoritativeFields.get(2);
+  assert.equal(guest.submit("research", {k: "siege"}), null);
+  assert.equal(guest.field.researching[0], "siege", "Shown before the host answers");
+  const gold = field.gold;
+  room.drain();
+  assert.equal(field.researching[0], "siege");
+  assert.equal(field.gold, gold - RESEARCH.siege.cost);
+  guest.submit("research", {k: "poison"});
+  room.drain();
+  assert.equal(room.results(2).at(-1).error, "the Stronghold is busy");
+  guest.submit("build", {c: 4, r: 7, k: "siege"});
+  room.drain();
+  assert.equal(room.results(2).at(-1).error, "research it in the Stronghold first");
+  field.study(field.researching[1]);
+  room.now += 1, host.broadcastFields(false), room.drain();
+  assert(guest.field.researched.has("siege") && !guest.field.researching);
+}

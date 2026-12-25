@@ -4,6 +4,7 @@
 import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, unitHpScale, SEND_SPACING, TICK, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
+import { RESEARCH, isResearch, topLevel, towerUnlocked } from "./research.js";
 import { comboOf, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
@@ -60,6 +61,9 @@ export const Field = class {
     this.rockRemoval = t.rockRemoval !== false;
     this.removedRocks = new Set();
     this.rockRemovals = 0;
+    // What the Stronghold has found out, and what it is working on: [key, done at].
+    this.researched = new Set(t.researched || []);
+    this.researching = null;
     for (let cell of t.obstacles || []) this.obstacles[cell] = 1;
     this.blocked.set(this.obstacles);
     this.reroute();
@@ -81,7 +85,7 @@ export const Field = class {
     for (let leg = this.checkpoints.length - 1; leg >= 0; leg--) this.legTail[leg] = this.legTail[leg + 1] + this.legDist[leg + 1][this.checkpoints[leg]];
   }
   emit(e, t) {
-    if (["fire", "hit", "chain", "kill", "leak", "round", "dead", "incoming"].includes(e)) {
+    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "dead", "incoming"].includes(e)) {
       const payload = e === "dead" ? {id: this.id, lives: this.lives, T: this.T} : eventPayload(e, t);
       this.eventLog.push([++this.eventSequence, this.T, e, payload]);
       if (this.eventLog.length > 256) this.eventLog.shift();
@@ -99,6 +103,7 @@ export const Field = class {
     if (n && n !== "rockRemover" && !Object.prototype.hasOwnProperty.call(TOWERS, n)) return "unknown tower";
     if (TOWERS[n]?.buildable === false) return "that tower is no longer available";
     if (e === START.c && t === START.r || e === GOAL.c && t === GOAL.r) return "keep the gate clear";
+    if (n && !towerUnlocked(this.researched, n)) return "research it in the Stronghold first";
     let i = cellIndex(e, t);
     if (this.checkpoints.includes(i)) return "keep the checkpoint clear";
     if (n === "rockRemover") {
@@ -163,12 +168,49 @@ export const Field = class {
     let t = TOWERS[e.type].lv;
     return e.lvl + 1 < t.length ? t[e.lvl + 1].cost : null;
   }
+  // The Stronghold research a tower's next level waits for, if any.
+  upgradeNeeds(e) {
+    const level = e.lvl + 2;
+    return level > topLevel(this.researched) && level <= TOWERS[e.type].lv.length ? "level" + level : null;
+  }
+  whyNotUpgrade(e) {
+    const cost = this.upgradeCost(e);
+    if (cost === null) return "already fully upgraded";
+    const needs = this.upgradeNeeds(e);
+    if (needs) return `research ${RESEARCH[needs].name} first`;
+    return this.gold < cost ? "not enough gold" : null;
+  }
+  whyNotResearch(key) {
+    if (!isResearch(key)) return "unknown research";
+    if (this.dead) return "you are out";
+    if (this.researched.has(key)) return "already researched";
+    if (this.researching) return "the Stronghold is busy";
+    const { needs, cost } = RESEARCH[key];
+    if (needs && !this.researched.has(needs)) return `research ${RESEARCH[needs].name} first`;
+    return this.gold < cost ? "not enough gold" : null;
+  }
+  // `now` is the match clock, which runs below zero during the building time
+  // while T stands still.
+  research(key, now = this.T) {
+    return !this.readOnly && !this.whyNotResearch(key) && this.beginResearch(key, now);
+  }
+  beginResearch(key, now) {
+    this.gold -= RESEARCH[key].cost;
+    this.researching = [key, now + RESEARCH[key].time];
+    return true;
+  }
+  study(now = this.T) {
+    if (!this.researching || now < this.researching[1]) return;
+    const [key] = this.researching;
+    this.researched.add(key);
+    this.researching = null;
+    this.emit("research", {key});
+  }
   upgrade(e, t) {
     if (this.readOnly || !Number.isInteger(e) || !Number.isInteger(t) || e < 0 || e >= 11 || t < 0 || t >= 15) return false;
     let n = this.towers.get(cellIndex(e, t));
-    if (!n || this.dead) return false;
+    if (!n || this.dead || this.whyNotUpgrade(n)) return false;
     let i = this.upgradeCost(n);
-    if (i === null || this.gold < i) return false;
     this.gold -= i, n.spent += i, n.lvl++;
     this.tv++, this.emit("upgrade", n);
     return true;
@@ -315,6 +357,7 @@ export const Field = class {
       return;
     }
     while (t >= (this.round - 1) * ROUND_SECONDS) this.endRound();
+    this.study();
     for (; this.queue.length && this.queue[0].at <= t;) this.spawn(this.queue.shift().spec);
     this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
   }
@@ -631,6 +674,8 @@ export const Field = class {
       rd: this.round,
       q: this.outbox.map(entry => [...entry]),
       lw: this.lastWave.map(entry => [...entry]),
+      rs: [...this.researched],
+      rn: this.researching && [...this.researching],
       s: this.sent,
       k: this.kills,
       d: this.dead ? 1 : 0,
@@ -702,7 +747,7 @@ export const Field = class {
     this.removedRocks = new Set(e.rm || t.removedRocks || []);
     this.rockRemovals = e.rc ?? t.rockRemovals ?? this.removedRocks.size;
     for (const cell of this.removedRocks) this.obstacles[cell] = 0;
-    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = simulationCopy(e.q), this.lastWave = simulationCopy(e.lw), this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
+    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = simulationCopy(e.q), this.lastWave = simulationCopy(e.lw), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
     this.blocked.set(this.obstacles);
     for (let n of t.towers) {
       let i = cellIndex(n.c, n.r);
@@ -743,6 +788,8 @@ export const Field = class {
     this.round = s.rd;
     this.outbox = simulationCopy(s.q || []);
     this.lastWave = simulationCopy(s.lw || []);
+    this.researched = new Set(s.rs);
+    this.researching = simulationCopy(s.rn || null);
     this.dead = !!s.d;
     this.sent = s.s;
     this.kills = s.k;
@@ -794,6 +841,7 @@ Field.prototype.predict = function (action) {
   if (action.op === "send") return this.whyNotSend(action.k) ? false : this.putInQueue(action.k);
   if (action.op === "unsend") return this.takeFromQueue(action.k, action.i);
   if (action.op === "repeat") return this.fillFromLastWave();
+  if (action.op === "research") return !this.whyNotResearch(action.k) && this.beginResearch(action.k, action.now);
   const i = cellIndex(action.c, action.r), tower = this.towers.get(i);
   if (action.op === "build" && action.k === "rockRemover") {
     if (!this.obstacles[i]) return false;

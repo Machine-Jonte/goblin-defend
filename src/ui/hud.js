@@ -4,6 +4,7 @@ import { START, GOAL, UNIT_KEYS, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP
 import { playerPortrait } from "../render/portraits.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
+import { RESEARCH, RESEARCH_BRANCHES, towerUnlocked } from "../rules/research.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
 import { soundSettings, bindSoundSettings } from "./sound-settings.js";
@@ -148,6 +149,52 @@ const HUD_CSS = `
 .hint:empty { display:none; }
 .hint span { display:inline-block; padding:3px 10px; border-radius:7px; color:var(--cream); background:#38222fe6; border:2px solid var(--ink); }
 
+.card.locked img { filter:grayscale(1) brightness(.62); opacity:.75; }
+.card.locked .cost { color:#e9d9c3; font-size:11px; padding:1px 8px; }
+.lock { display:inline-block; position:relative; width:11px; height:9px; margin:5px 2px 0 0; border-radius:2px; background:var(--gold); box-shadow:0 0 0 1px var(--ink); vertical-align:-1px; }
+.lock::before { content:""; position:absolute; left:1.5px; top:-6px; width:8px; height:7px; box-sizing:border-box; border:2px solid var(--gold); border-bottom:0; border-radius:5px 5px 0 0; }
+
+/* ---- research in the Stronghold ---- */
+#keep-sign { position:absolute; z-index:1; transform:translate(-50%,-50%); min-width:92px; padding:0 2px 2px; font-size:14px; line-height:1.15; }
+#keep-sign[hidden], #research[hidden] { display:none; }
+#keep-sign small { display:block; font:800 10px/1.2 var(--plain); letter-spacing:0; }
+#keep-sign.ready { filter:drop-shadow(0 0 5px var(--gold)); }
+#keep-sign .bar, #research .bar { display:block; height:6px; margin-top:2px; border-radius:3px; overflow:hidden; background:#1c0f16; }
+#keep-sign .bar i, #research .bar i { display:block; height:100%; background:#9ac23f; }
+#research { position:absolute; z-index:4; display:flex; flex-direction:column; gap:7px; width:min(480px, calc(100% - 12px)); transform:translateX(-50%); padding:4px 4px 2px; color:var(--cream); }
+#research .sign { align-self:center; margin-top:-22px; font-size:21px; min-width:190px; }
+#research > .cross { position:absolute; z-index:2; top:-20px; right:-18px; }
+#research .tree { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px 6px; align-items:start; padding:3px; }
+#research .line { display:contents; }
+#research .levels { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding-bottom:7px; border-bottom:2px solid #6b4543; margin-bottom:3px; }
+#research .branch { display:grid; gap:13px; }
+#research .node { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; width:100%; height:72px; min-width:0; padding:2px 1px 4px; border:2px solid var(--ink); border-radius:8px; background:#d9b48a; color:var(--paper-ink); font:800 10px/1.1 var(--plain); cursor:pointer; box-shadow:inset 0 0 0 2px #fff2; }
+#research .node img { flex:1; min-height:0; width:100%; object-fit:contain; pointer-events:none; }
+#research .levels .node { flex-direction:row; justify-content:center; gap:7px; height:44px; font-size:12px; text-align:left; }
+#research .levels .node b { flex:none; font:400 21px/1 var(--title); }
+/* What leads to what: a link up to the one before, or left along the levels. */
+#research .node.after::before { content:""; position:absolute; left:50%; top:-13px; width:4px; height:11px; margin-left:-2px; background:#8b5d52; }
+#research .levels .node.after::before { left:-16px; top:50%; width:14px; height:4px; margin:-2px 0 0; }
+#research .node.linked::before { background:#9ac23f !important; }
+#research .node.done { background:#a9c66d; }
+#research .node.wait { background:#6f5450; color:#eadbc8; } #research .node.wait img { filter:grayscale(1) brightness(.7); }
+#research .node.busy { background:#f0cf74; }
+#research .node.on { outline:3px solid var(--gold); outline-offset:1px; }
+#research .node:focus-visible { outline:3px solid #fff; outline-offset:1px; }
+#research .node .bar { position:absolute; left:4px; right:4px; bottom:-4px; border:1px solid var(--ink); }
+#research .node span { max-width:100%; letter-spacing:-.2px; }
+@media (max-width:370px) { #research .branch .node { font-size:9px; } }
+#research .node .mark { position:absolute; right:3px; top:3px; }
+#research .levels .node .mark { right:-5px; top:-5px; }
+#research .levels .node .mark.tick { right:-3px; top:-4px; }
+#research .node .mark.tick { width:12px; height:6px; margin-top:3px; border:solid #2f4d10; border-width:0 0 4px 4px; transform:rotate(-45deg); }
+#research .about { flex:none; padding:0 4px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:1px 10px; align-items:center; min-height:62px; }
+#research .about h3 { margin:0; font:400 17px/1.15 var(--title); }
+#research .about p { margin:0; grid-column:1; font-size:12px; line-height:1.3; }
+#research .about .slab { grid-column:2; grid-row:1 / span 3; min-width:112px; min-height:46px; font-size:15px; }
+#research .about .price { display:flex; align-items:center; justify-content:center; gap:4px; }
+#research .about .slab small { display:block; font:800 11px/1.2 var(--plain); letter-spacing:0; }
+
 /* ---- tower popup ---- */
 #popup { position:absolute; transform: translate(-50%, -100%); display:none; flex-direction:column; align-items:stretch; gap:5px; padding:4px 6px 5px; width:230px; min-width:0; max-width:calc(100% - 12px); overflow-wrap:anywhere; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; filter:drop-shadow(0 4px 6px #0008); }
 #popup.on { display:flex; }
@@ -228,6 +275,8 @@ export const Hud = class {
       <div id="feed"></div>
       <div id="banner" class="txt"></div>
       <div id="watching" class="hx txt"></div>
+      <button id="keep-sign" type="button" class="hx slab" aria-controls="research" hidden></button>
+      <section id="research" class="hx wood-frame" aria-label="Research" hidden><h2 class="sign">Stronghold</h2><button type="button" class="cross" aria-label="Close"></button><div class="tree"></div><div class="about"></div></section>
       <div id="popup" class="hx paper"></div><div id="card-tip" class="paper" role="tooltip"></div>
       <div id="tray"><div class="frame wood-frame hx"><i class="vine top"></i>
         <div class="row1">
@@ -259,6 +308,10 @@ export const Hud = class {
     };
     this.q(".wave .again").onclick = () => this.h.repeatWave();
     this.q("#watching").onclick = () => this.h.watch(null), this.makeCards(), this.seatEls = new Map();
+    this.studySel = "mage";
+    this.makeTree();
+    this.q("#keep-sign").onclick = () => this.showResearch(this.q("#research").hidden);
+    this.q("#research > .cross").onclick = () => this.showResearch(false);
     this.q("#maps-toggle").onclick = () => {
       this.q("#game-menu").open = false;
       this.showMaps(this.q("#player-maps").hidden);
@@ -295,6 +348,8 @@ export const Hud = class {
         if (gameMenu.open) {
           gameMenu.open = false;
           gameMenu.querySelector("summary").focus();
+        } else if (!this.q("#research").hidden) {
+          this.showResearch(false);
         } else if (this.h.clearBuild()) {
           event.preventDefault();
         } else if (!this.q("#player-maps").hidden) this.showMaps(false);
@@ -429,13 +484,19 @@ export const Hud = class {
     watching.style.left = left + 8 + "px";
     const top = Math.max(header.bottom, watching.classList.contains("on") ? watching.getBoundingClientRect().bottom : 0) + 6;
     const bottom = wide ? 8 : window.innerHeight - this.q("#tray").getBoundingClientRect().top;
+    const research = this.q("#research"), right = maps.hidden ? 0 : 104;
+    research.style.top = top + 18 + "px";
+    // On a short phone the tree needs the room of the build menu too.
+    const room = window.innerHeight - bottom - top - 26;
+    research.style.maxHeight = (room < 430 ? window.innerHeight - top - 34 : room) + "px";
+    research.style.left = (left + window.innerWidth - right) / 2 + "px";
     maps.style.top = top + "px";
     maps.style.bottom = bottom + 8 + "px";
     return {
       top,
       bottom,
       left,
-      right: maps.hidden ? 0 : 104
+      right
     };
   }
   show(e) {
@@ -443,6 +504,7 @@ export const Hud = class {
     if (!e) {
       this.q("#game-menu").open = false;
       this.q("#exit-confirm").close();
+      this.showResearch(false);
       this.showMaps(false);
     }
   }
@@ -467,7 +529,7 @@ export const Hud = class {
       if (this.tab === "build") {
         let s = buildSpec(n);
         i.setAttribute("aria-label", `${s.name}, ${s.lv[0].cost} gold. ${s.blurb}`);
-        i.innerHTML = `${n === "rockRemover" ? '<div class="uses">5 of 5 left</div><div class="remover-icon" aria-hidden="true">&#9935;</div>' : `<img src="${this.thumbs.towers[n]}">`}<div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.lv[0].cost}</div>`;
+        i.innerHTML = `${n === "rockRemover" ? '<div class="uses">5 of 5 left</div><div class="remover-icon" aria-hidden="true">&#9935;</div>' : `<img src="${this.thumbs.towers[n]}">`}<div class="nm">${s.name}</div><div class="cost"></div>`;
       } else {
         let s = UNITS[n];
         const label = `${s.name}: ${s.cost} send gold. ${s.hp} health, ${s.speed} speed, ${s.armor} armour, ${s.lives} lives per escape.${s.description ? " " + s.description : ""}`;
@@ -478,7 +540,9 @@ export const Hud = class {
       i.onclick = s => {
         s.stopPropagation();
         if (this.tipHeld) return void (this.tipHeld = false);
-        this.showTip(null), this.h.card(this.tab, n);
+        this.showTip(null);
+        if (i.classList.contains("locked")) this.showResearch(true, n);
+        else this.h.card(this.tab, n);
       }, e.appendChild(i), this.cards.set(n, i);
     }
   }
@@ -545,8 +609,16 @@ export const Hud = class {
       round.querySelector(".lbl b").textContent = `Wave in ${Math.ceil(left)}s`;
       round.querySelector(".bar i").style.width = Math.min(100, 100 - left / length * 100) + "%";
       round.classList.toggle("soon", left <= 5);
+      this.study(t, e);
       for (let [d, f] of this.cards) if (this.tab === "build") {
-        f.classList.toggle("poor", t.gold < buildSpec(d).lv[0].cost);
+        const locked = !towerUnlocked(t.researched, d), { name, blurb, lv: [{ cost }] } = buildSpec(d);
+        if (f.dataset.locked !== String(locked)) {
+          f.dataset.locked = locked;
+          f.classList.toggle("locked", locked);
+          f.querySelector(".cost").innerHTML = locked ? '<i class="lock"></i>Research' : `<span class="coin s"></span>${cost}`;
+          f.setAttribute("aria-label", locked ? `${name}: research it in the Stronghold first. ${blurb}` : `${name}, ${cost} gold. ${blurb}`);
+        }
+        f.classList.toggle("poor", !locked && t.gold < cost);
         if (d === "rockRemover") {
           f.hidden = !t.rockRemoval;
           const left = Math.max(0, 5 - t.rockRemovals);
@@ -563,6 +635,69 @@ export const Hud = class {
       this.q("#clock .w").textContent = n === "count" ? "Setup" : `Round ${t.round}`;
       this.q("#clock").title = n === "count" ? "Building time: the first waves set out when it ends" : "Game time";
     }
+  }
+  makeTree() {
+    const [levels, ...branches] = RESEARCH_BRANCHES;
+    const node = (key, i) => {
+      const { tower, level, name } = RESEARCH[key];
+      return `<button type="button" class="node${i ? " after" : ""}" data-study="${key}">${tower ? `<img src="${this.thumbs.towers[tower]}" alt="">` : `<b>${level}</b>`}<span>${name}</span></button>`;
+    };
+    this.q("#research .tree").innerHTML = `<div class="levels">${levels.map(node).join("")}</div>` +
+      branches.map(branch => `<div class="branch">${branch.map(node).join("")}</div>`).join("");
+    for (const button of this.root.querySelectorAll("[data-study]")) button.onclick = () => {
+      this.studySel = button.dataset.study;
+      this.studyKey = null;
+    };
+  }
+  // The Stronghold's research, opened from the castle, its sign or a locked card.
+  showResearch(on, key) {
+    const panel = this.q("#research");
+    if (key) this.studySel = key;
+    this.studyKey = null;
+    if (on) this.h.closePopup(), this.h.clearBuild();
+    panel.hidden = !on;
+    if (on) this.bounds(), key && this.q(`[data-study="${key}"]`).scrollIntoView({ block: "nearest" });
+  }
+  get researchOpen() { return !this.q("#research").hidden; }
+  placeKeepSign(point) {
+    const sign = this.q("#keep-sign");
+    sign.style.left = point.x + "px", sign.style.top = point.y + "px";
+  }
+  // `now` is the match clock, below zero during the building time.
+  study(field, now) {
+    const busy = field.researching, { tower, level, name, cost, time } = RESEARCH[this.studySel];
+    const left = busy ? Math.max(0, Math.ceil(busy[1] - now)) : 0;
+    const why = field.whyNotResearch(this.studySel);
+    const ready = !busy && RESEARCH_BRANCHES.flat().some(key => !field.whyNotResearch(key));
+    const sign = this.q("#keep-sign");
+    sign.hidden = field.dead || !this.ownArena || this.researchOpen;
+    const key = JSON.stringify([[...field.researched], busy, left, why, ready, this.studySel]);
+    if (key === this.studyKey) return this.studyBars(busy, now);
+    this.studyKey = key;
+    sign.classList.toggle("ready", ready);
+    sign.innerHTML = busy ? `${RESEARCH[busy[0]].name}<small>${left}s</small><span class="bar"><i></i></span>` : `Research<small>${ready ? "Tap to choose" : "Stronghold"}</small>`;
+    for (const button of this.root.querySelectorAll("[data-study]")) {
+      const id = button.dataset.study, { needs, name } = RESEARCH[id];
+      const state = field.researched.has(id) ? "done" : busy?.[0] === id ? "busy" : needs && !field.researched.has(needs) ? "wait" : "open";
+      for (const other of ["done", "busy", "wait", "open"]) button.classList.toggle(other, other === state);
+      button.classList.toggle("linked", !!needs && field.researched.has(needs));
+      button.classList.toggle("on", id === this.studySel);
+      button.setAttribute("aria-label", `${name}, ${{ done: "researched", busy: "in progress", wait: "locked", open: "can be researched" }[state]}`);
+      button.querySelector(".mark, .bar")?.remove();
+      if (state !== "open") button.append(state === "busy" ? el("span", "bar", "<i></i>") : el("i", state === "done" ? "mark tick" : "mark lock"));
+    }
+    const done = field.researched.has(this.studySel), active = busy?.[0] === this.studySel;
+    this.q("#research .about").innerHTML = `<h3>${name}</h3><p>${escapeHtml(tower ? TOWERS[tower].blurb : `Every tower can be raised to level ${level}. The Stronghold grows.`)}</p>` +
+      (done ? "<p><b>Researched.</b></p>" : active ? `<p><b>Ready in ${left}s.</b></p>` :
+        `${why && why !== "not enough gold" ? `<p><b>${escapeHtml(why[0].toUpperCase() + why.slice(1))}.</b></p>` : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : `Research, ${time}s`}</small></button>`);
+    const begin = this.q("#research .begin");
+    if (begin) begin.onclick = () => this.h.research(this.studySel);
+    this.studyBars(busy, now);
+  }
+  studyBars(busy, now) {
+    if (!busy) return;
+    const done = Math.max(0, Math.min(100, 100 - (busy[1] - now) / RESEARCH[busy[0]].time * 100));
+    for (const bar of this.root.querySelectorAll("#keep-sign .bar i, #research .node .bar i")) bar.style.width = done + "%";
   }
   // Each tab carries the gold it spends.
   purses(field) {
@@ -647,6 +782,8 @@ export const Hud = class {
   }
   watching(e) {
     let t = this.q("#watching");
+    this.ownArena = !e;
+    if (e) this.showResearch(false);
     t.classList.toggle("on", !!e), e && (t.textContent = `Watching ${e} \xB7 tap to go back`);
   }
   banner(e, t, n = 1800) {
@@ -692,7 +829,11 @@ export const Hud = class {
     let s = TOWERS[t.type],
       o = s.lv[t.lvl + 1],
       c = sellValue(t);
-    i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell slab red">${t.type === "mine" ? "Remove mine" : `Sell +${c}`}</button>`;
+    i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (n.upgradeNeeds(t) ? `<button class="study slab"><i class="lock"></i> Needs ${RESEARCH[n.upgradeNeeds(t)].name}</button>` : o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell slab red">${t.type === "mine" ? "Remove mine" : `Sell +${c}`}</button>`;
+    const needs = n.upgradeNeeds(t), study = i.querySelector(".study");
+    if (study) study.onclick = f => {
+      f.stopPropagation(), this.showResearch(true, needs);
+    };
     let l = i.querySelector(".up");
     l && (l.onclick = f => {
       f.stopPropagation(), this.h.upgrade(t);

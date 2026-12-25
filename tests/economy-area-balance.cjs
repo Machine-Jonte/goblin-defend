@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const {Field} = require("../src/rules/field.js");
+const {RESEARCH_KEYS} = require("../src/rules/research.js");
 const {TOWERS, UNITS, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 const {towerFacts} = require("../src/rules/towers.js");
 const {createPeers} = require("./host-authority.cjs");
@@ -17,7 +18,7 @@ const originalPrices = {
 const dps = level => (level.dmg || 0)/(level.cd || 1) +
   (level.burnDps || 0) + (level.poisonDps || 0);
 for (const [type, prices] of Object.entries(originalPrices)) {
-  const levels = TOWERS[type].lv, field = new Field(1);
+  const levels = TOWERS[type].lv, field = new Field(1, {researched: RESEARCH_KEYS});
   assert.equal(levels[0].cost, prices[0], type + " base price unchanged");
   if (TOWERS[type].buildable === false) {
     assert.equal(field.build(4,7,type), null, type + " is legacy-only");
@@ -47,7 +48,7 @@ for (const [type, prices] of Object.entries(originalPrices)) {
 // Immobile, high-health targets with the armour of their stage remove routing and kills
 // from the measurement; all damage, DOT, splash and chains use real rules.
 function damage(type, tier, count, seconds = 60) {
-  const field = new Field(1);
+  const field = new Field(1, {researched: RESEARCH_KEYS});
   field.gold = 1e7;
   field.build(4,7,type);
   for (let i=0;i<tier;i++) assert(field.upgrade(4,7));

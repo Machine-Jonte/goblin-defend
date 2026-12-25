@@ -1,12 +1,13 @@
 // Pointer and keyboard input for a match, the camera, and the per-frame loop
 // that ticks the Match, updates the HUD and asks the views to draw.
 import { Vector3 } from "../vendor/three/three.module.js";
-import { TOWERS } from "../rules/config.js";
+import { TOWERS, GOAL } from "../rules/config.js";
 import { COMBOS } from "../rules/towers.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
 import { unitIcon } from "../render/arena.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
+import { RESEARCH, FIRST_LEVELS, topLevel } from "../rules/research.js";
 import { capitalize, interpolateCreeps, interpolateShots } from "../net/snapshot.js";
 const hexColor = r => "#" + r.toString(16).padStart(6, "0");
 export const Game = class {
@@ -109,6 +110,9 @@ export const Game = class {
         {
           break;
         }
+      case "research":
+        if (seat === n.mySeat) this.hud.toast(RESEARCH[t.key].level ? `${RESEARCH[t.key].name}: towers can reach level ${RESEARCH[t.key].level}` : `${RESEARCH[t.key].name} can be built`);
+        break;
       case "dead":
         if (seat === n.mySeat) this.hud.banner("You are out", "Tap a player to watch", 3e3), this.select(null);
         break;
@@ -165,6 +169,11 @@ export const Game = class {
           return;
         }
         this.waveChanged(n.send(t));
+      },
+      research: key => {
+        const error = this.match.research(key);
+        if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
+        else this.sound && this.sound.build();
       },
       unsend: (key, at) => this.waveChanged(this.match.unsend(key, at)),
       repeatWave: () => this.waveChanged(this.match.repeatWave()),
@@ -242,7 +251,7 @@ export const Game = class {
       }
       if (!t) return;
       let i = Math.hypot(n.clientX - t.x, n.clientY - t.y);
-      t = null, !(i > 14) && this.tap(this.world.pick(n.clientX, n.clientY), n.pointerType === "mouse");
+      t = null, !(i > 14) && this.tap(this.world.pick(n.clientX, n.clientY), n.pointerType === "mouse", this.world.onKeep(n.clientX, n.clientY));
     }), e.addEventListener("contextmenu", n => n.preventDefault());
   }
   mineShown() {
@@ -259,9 +268,12 @@ export const Game = class {
     const spec = buildSpec(this.buildType);
     this.view.showGhost(e, this.buildType === "rockRemover" ? null : this.buildType, !n, spec.lv[0].range), this.hud.hint(n ? capitalize(n) : `${spec.name} \xB7 ${spec.lv[0].cost} gold${this.buildType === "rockRemover" ? ` \xB7 ${5 - t.rockRemovals} of 5 left` : ""}`);
   }
-  tap(e, t) {
+  tap(e, t, onKeep) {
     let n = this.match;
     if (!n || !this.mineShown()) return;
+    // The Stronghold opens its research; the last row of the board stays free to build on.
+    if (this.hud.researchOpen) return void this.hud.showResearch(false);
+    if (onKeep && (!e || e.r === GOAL.r && e.c === GOAL.c)) return void this.hud.showResearch(true);
     let i = n.field,
       s = e && i.towers.get(e.r * 11 + e.c);
     if (s && !i.canReplace(s.i, this.buildType)) {
@@ -315,6 +327,7 @@ export const Game = class {
     this.world.frame.right = e.right;
     this.world.frame.left = e.left;
     this.world.frame.top = e.top + 4, this.world.frame.bottom = e.bottom + 4, this.world.fit();
+    this.hud.placeKeepSign(this.world.toScreen(new Vector3(colX(GOAL.c) + 4.1, 0, rowZ(GOAL.r) + 1.75)));
     if (this.popupTower) this.positionPopup();
   }
   positionPopup() {
@@ -402,6 +415,8 @@ export const Game = class {
         this.view.syncShots([]);
       }
     }
+    const researched = n === t.mySeat && t.field ? t.field.researched : new Set(t.snaps.get(n)?.cur.rs);
+    this.world.setKeepLevel(topLevel(researched) - FIRST_LEVELS);
     this.view.frame(e, this.world.camera, elapsed);
   }
   frame(e) {
@@ -423,10 +438,12 @@ export const Game = class {
     if (this.popupTower) {
       const tower = s.towers.get(this.popupTower.i);
       // A new update brings new tower objects; only a changed tower is news.
-      const same = tower.type === this.popupTower.type && tower.lvl === this.popupLevel;
+      const needs = s.upgradeNeeds(tower);
+      const same = tower.type === this.popupTower.type && tower.lvl === this.popupLevel && needs === this.popupNeeds;
       this.popupTower = tower;
       if (!same) {
         this.popupLevel = tower.lvl;
+        this.popupNeeds = needs;
         this.openPopup(tower);
       }
       const next = TOWERS[this.popupTower.type].lv[this.popupTower.lvl + 1];

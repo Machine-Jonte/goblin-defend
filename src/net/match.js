@@ -500,6 +500,7 @@ export const Match = class {
     }
     if (action.op === "unsend") return field.outbox.some(([key]) => key === action.k) ? null : "not in the wave";
     if (action.op === "repeat") return field.lastWave.length ? field.lastWave.every(([key]) => field.whyNotSend(key)) ? field.whyNotSend(field.lastWave[0][0]) : null : "no wave sent yet";
+    if (action.op === "research") return field.whyNotResearch(action.k);
     if (action.op === "pilot") return typeof action.value === "boolean" || typeof action.value === "number" && Number.isFinite(action.value) && action.value >= 0 && action.value <= 1 ? null : "invalid autopilot";
     if (!["build", "upgrade", "sell"].includes(action.op)) return "unknown action";
     if (!this.validCell(action.c, action.r)) return "off the field";
@@ -510,12 +511,7 @@ export const Match = class {
     }
     const tower = field.towers.get(action.r * 11 + action.c);
     if (!tower) return "no tower there";
-    if (action.op === "upgrade") {
-      const cost = field.upgradeCost(tower);
-      if (cost === null) return "already fully upgraded";
-      if (field.gold < cost) return "not enough gold";
-    }
-    return null;
+    return action.op === "upgrade" ? field.whyNotUpgrade(tower) : null;
   }
   applyAction(seat, action) {
     const error = this.actionError(seat, action);
@@ -524,6 +520,7 @@ export const Match = class {
     if (action.op === "send") field.queueUnit(action.k);
     else if (action.op === "unsend") field.unqueueUnit(action.k, action.i);
     else if (action.op === "repeat") field.repeatWave();
+    else if (action.op === "research") field.research(action.k, Math.min(this.T, 0) || field.T);
     else if (action.op === "build") field.build(action.c, action.r, action.k);
     else if (action.op === "upgrade") field.upgrade(action.c, action.r);
     else if (action.op === "sell") field.sell(action.c, action.r);
@@ -564,10 +561,10 @@ export const Match = class {
   // What you build or send shows at once, when the host's rules allow it on what this
   // player last saw. The host still decides.
   predict(action) {
-    if (!["build", "upgrade", "sell", "send", "unsend", "repeat"].includes(action.op) || !this.field?.readOnly) return;
+    if (!["build", "upgrade", "sell", "send", "unsend", "repeat", "research"].includes(action.op) || !this.field?.readOnly) return;
     if (this.actionError(this.mySeat, action, this.field)) return;
     const tower = this.field.towers.get(action.r * 11 + action.c);
-    const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, type: tower?.type, lvl: tower?.lvl, at: this.now(), T: null};
+    const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, type: tower?.type, lvl: tower?.lvl, now: this.T, at: this.now(), T: null};
     if (this.field.predict(prediction)) this.predictions.set(action.id, prediction);
   }
   // The snapshot holding the result normally comes just before the answer; until
@@ -598,6 +595,7 @@ export const Match = class {
   }
   build(c, r, k) { return this.submit("build", {c, r, k}); }
   upgrade(c, r) { return this.submit("upgrade", {c, r}); }
+  research(k) { return this.submit("research", {k}); }
   sell(c, r) { return this.submit("sell", {c, r}); }
   send(k) { return this.submit("send", {k}); }
   unsend(k, i) { return this.submit("unsend", {k, i}); }
@@ -1270,12 +1268,13 @@ export const Match = class {
         continue;
       }
       if (T >= 0) field.advance(T);
+      else field.study(T);
       if (field.dead) { this.checkOut(seat, {d: 1}); continue; }
       const player = this.seatOf(seat);
       const bot = player.disconnected && !player.exited ? null : this.botFields.get(seat)?.bot || this.pilots.get(seat);
       if (bot) {
         const send = key => this.applyAction(seat, {op: "send", k: key}) === null;
-        if (T < 0) bot.prepare(send);
+        if (T < 0) bot.prepare(send, T);
         else if (this.phase === "play") bot.think(send);
       }
     }

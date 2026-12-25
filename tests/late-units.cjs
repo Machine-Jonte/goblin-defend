@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const {Field,units,obstacles} = require("./combat-balance.cjs");
+const {RESEARCH_KEYS} = require("../src/rules/research.js");
 const {TOWERS} = require("../src/rules/config.js");
 const {UNIT_KEYS} = require("../src/rules/config.js");
 const {Match} = require("../src/net/match.js");
@@ -16,7 +17,7 @@ for (const key of keys) {
 }
 
 // Identical sixteen-building maze and send time: only upgrades change.
-const layout = new Field(1,{obstacles:obstacles(19,.1)});
+const layout = new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
 layout.gold = 1000000;
 const cells = [];
 for (let r=2;r<13;r++) for (let c=0;c<11;c++) cells.push({c,r});
@@ -33,7 +34,7 @@ for (const [type,count] of [["archer",8],["sniper",4],["mage",2],["drum",1],["to
   assert.equal(built,count);
 }
 function fight(unit,top) {
-  const field = new Field(1,{obstacles:obstacles(19,.1)});
+  const field = new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
   field.gold=1000000;
   maze.forEach(({c,r,type},index)=>{
     assert(field.build(c,r,type));
@@ -60,14 +61,14 @@ for(const key of keys) {
   const unit=units[key];
   const previous=units[UNIT_KEYS[UNIT_KEYS.indexOf(key)-1]];
   assert(unit.cost>previous.cost && unit.hp>previous.hp && unit.armor>previous.armor && unit.lives>previous.lives);
-  const field=new Field(1);
+  const field=new Field(1,{researched:RESEARCH_KEYS});
   field.sendGold=unit.cost*2;
   assert(field.queueUnit(key));assert(field.queueUnit(key));
   assert.equal(field.sendGold,0);
   field.receive(key,2,480);
   field.step();
   const snapshot=field.snapshot(true,true);
-  const restored=new Field(1);
+  const restored=new Field(1,{researched:RESEARCH_KEYS});
   restored.restore(snapshot);
   assert.deepEqual(restored.snapshot(true,true).full,snapshot.full);
   for(let i=0;i<100;i++){field.step();restored.step();}
@@ -84,7 +85,7 @@ match.net={isHost:true};
 match.closedReason=null;match.phase="play";match.gen=1;
 match.hostT=()=>480;
 match.seats=[1,2,3,4].map(seat=>({seat,out:seat===4?10:null,sentByType:{}}));
-match.authoritativeFields=new Map(match.seats.map(({seat})=>[seat,new Field(seat)]));
+match.authoritativeFields=new Map(match.seats.map(({seat})=>[seat,new Field(seat,{researched:RESEARCH_KEYS})]));
 match.launches=[];
 match.authoritativeFields.get(1).launch=units=>match.launches.push([1,units]);
 match.authoritativeFields.get(1).sendGold=100000;
@@ -111,7 +112,7 @@ for (const [unit,needed] of [["brute",1],["colossus",16],["revenant",16]]) {
 }
 
 // Maximum-level damage, splash, DOT, vulnerability, slows, stuns and auras.
-const defended=new Field(1,{obstacles:obstacles(19,.1)});
+const defended=new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
 defended.gold=10000000;
 const arsenal=["mage","quake","poison","flame","curse","chain","cannon","executioner","prism","archer","sniper","siege","drum","totem"];
 for(const type of arsenal) {
@@ -121,7 +122,7 @@ for(const type of arsenal) {
   assert(defended.build(cell.c,cell.r,type));
   for(let level=1;level<5;level++) assert(defended.upgrade(cell.c,cell.r));
 }
-const unopposed=new Field(1,{obstacles:obstacles(19,.1)});
+const unopposed=new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
 unopposed.restore(defended.snapshot(true,true));
 unopposed.towers.clear();
 defended.receive("sovereign",2,480);
@@ -136,7 +137,7 @@ assert.equal(boss.slow,0);
 assert(!boss.stunUntil && !boss.poisonUntil && !boss.burnUntil && !boss.curseUntil);
 // Even stale control fields in a restored state must not halt its route.
 boss.slow=1;boss.slowUntil=999;boss.stunUntil=999;
-const resumed=new Field(1,{obstacles:obstacles(19,.1)});
+const resumed=new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
 resumed.restore(defended.snapshot(true,true));
 let hits=0,controls=0;
 const hurt=defended.hurt.bind(defended);

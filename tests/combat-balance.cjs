@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 // The simulation modules are plain ES modules with no three.js, DOM or
 // browser timing in them, so node loads the shipped rules as they are.
 const {Field} = require("../src/rules/field.js");
+const {RESEARCH_KEYS} = require("../src/rules/research.js");
 const {TOWERS:towers, UNITS:units} = require("../src/rules/config.js");
 const {matchObstacles:obstacles} = require("../src/rules/catalog.js");
 const candidates = [];
@@ -11,7 +12,7 @@ for (let r = 1; r < 14; r++) for (let c = 0; c < 11; c++)
 candidates.sort((a,b) => a.score-b.score || a.r-b.r || a.c-b.c);
 
 function scenario(unit, type, level, budget, time, seed = 19, support = []) {
-  const field = new Field(1, {obstacles:obstacles(seed, .1)});
+  const field = new Field(1, {researched: RESEARCH_KEYS, obstacles:obstacles(seed, .1)});
   field.gold = budget;
   const price = (key, tier) => towers[key].lv.slice(0,tier+1).reduce((sum,s) => sum+s.cost, 0);
   function buy(key, tier, limit = Infinity) {
@@ -48,7 +49,7 @@ function economyChecks() {
   const expected = [10,100,200,350,600,1000,1600,2500,4000,6000,8000,10000,15000,22000,32000];
   assert.deepEqual(Object.values(units).map(s => s.cost), expected);
   for (const [key,unit] of Object.entries(units)) {
-    const field = new Field(1), gold = field.gold;
+    const field = new Field(1, {researched: RESEARCH_KEYS}), gold = field.gold;
     field.sendGold = unit.cost-1;
     assert.equal(field.queueUnit(key),false);
     field.sendGold = unit.cost*2;
@@ -59,7 +60,7 @@ function economyChecks() {
     assert.equal(field.gold,gold,"Units never cost build gold");
     assert.deepEqual(field.outbox,[[key,2]]);
   }
-  const field = new Field(1);
+  const field = new Field(1, {researched: RESEARCH_KEYS});
   field.gold = 10000;
   assert.equal(field.build(4,7,"mine"),null,"No new mines");
   assert.equal(field.gold,10000);
@@ -67,7 +68,7 @@ function economyChecks() {
   for (const [key,tower] of Object.entries(towers)) {
     assert.equal(tower.lv.length,tower.role === "Wall" ? 1 : 5);
     if (tower.buildable === false || tower.role === "Wall") continue;
-    const field = new Field(1);
+    const field = new Field(1, {researched: RESEARCH_KEYS});
     field.gold = 100000;
     const built = field.build(4,7,key);
     for (let i = 1; i < tower.lv.length; i++) {
@@ -83,7 +84,7 @@ function economyChecks() {
         if (prev[stat]) assert(next[stat] >= prev[stat]);
     }
   }
-  const auraField = new Field(1);
+  const auraField = new Field(1, {researched: RESEARCH_KEYS});
   auraField.gold = 100000;
   const target = auraField.build(5,7,"sniper");
   for(let i=0;i<4;i++) assert(auraField.upgrade(5,7));
@@ -93,7 +94,7 @@ function economyChecks() {
   }
   assert.equal(auraField.aura(target).speed,.45,"Speed aura does not stack");
   assert.equal(auraField.aura(target).damage,.5);
-  const copy = new Field(1);
+  const copy = new Field(1, {researched: RESEARCH_KEYS});
   copy.restore(auraField.snapshot(true,true));
   assert.deepEqual(copy.snapshot(true,true).full,auraField.snapshot(true,true).full);
   auraField.receive("golem",2,320);
@@ -104,7 +105,7 @@ function economyChecks() {
 }
 
 function progressionChecks() {
-  const layout = new Field(1, {obstacles:obstacles(19,.1)});
+  const layout = new Field(1, {researched: RESEARCH_KEYS, obstacles:obstacles(19,.1)});
   layout.gold = 100000;
   const maze = [];
   const cells = [];
@@ -121,7 +122,7 @@ function progressionChecks() {
     assert.equal(built,count);
   }
   function fight(unit,level) {
-    const field = new Field(1, {obstacles:obstacles(19,.1)});
+    const field = new Field(1, {researched: RESEARCH_KEYS, obstacles:obstacles(19,.1)});
     field.gold=100000;
     for (const {c,r,type} of maze) {
       assert(field.build(c,r,type));
@@ -153,7 +154,7 @@ function progressionChecks() {
   }
   // Armor must resist ordinary shots but not accidentally defeat magic,
   // armor-piercing bolts, or the existing minimum physical damage.
-  const field=new Field(1);
+  const field=new Field(1, {researched: RESEARCH_KEYS});
   for (const [kind,amount,expected] of [["arrow",140,50],["arrow",20,5],["bolt",140,140],["frost",140,140]]) {
     const creep={hp:1000,maxHp:1000,armor:units.brute.armor};
     field.hurt(creep,amount,{kind});

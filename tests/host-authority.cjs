@@ -3,6 +3,7 @@ const {Match} = require("../src/net/match.js");
 const {Field} = require("../src/rules/field.js");
 const {UNITS, TOWERS, START_LIVES, ROUND_SECONDS, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 const {interpolateCreeps} = require("../src/net/snapshot.js");
+const {RESEARCH_KEYS} = require("../src/rules/research.js");
 
 // These checks read the plain updates that tabs from before packed updates
 // still get, so guests here do not say they can read the packed ones.
@@ -255,7 +256,7 @@ function pathAndPilotChecks() {
 function combatEventChecks() {
   for (const [type, spec] of Object.entries(TOWERS)) {
     if (!spec.lv[0].dmg || spec.role === "Support" || spec.role === "Economy") continue;
-    const field = new Field(1);
+    const field = new Field(1, {researched: RESEARCH_KEYS});
     field.gold = 10000;
     const tower = field.build(4, 7, type);
     assert(tower, type);
@@ -311,7 +312,12 @@ function invalidChecks() {
   field.gold = 0;
   rejected("upgrade", {c: 4, r: 7}, "not enough gold");
   field.gold = 100000;
-  for (let level = 0; level < 4; level++) { guest.upgrade(4, 7); room.drain(); }
+  guest.upgrade(4, 7), room.drain();
+  rejected("upgrade", {c: 4, r: 7}, "research Stone Keep first");
+  rejected("research", {k: "toString"}, "unknown research");
+  rejected("research", {k: "level4"}, "research Stone Keep first");
+  for (const key of ["level3", "level4", "level5"]) field.researched.add(key);
+  for (let level = 1; level < 4; level++) { guest.upgrade(4, 7); room.drain(); }
   rejected("upgrade", {c: 4, r: 7}, "already fully upgraded");
   guest.sell(4, 7);
   room.drain();

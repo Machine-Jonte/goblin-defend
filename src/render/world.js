@@ -536,6 +536,11 @@ export const World = class {
     portal.add(glow);
     return portal;
   }
+  // The Stronghold grows with its own research: how many stages stand.
+  setKeepLevel(level) {
+    this.keepStages ||= this.exitPortal.getObjectByName("exit-stone-arch").children.filter(node => node.name === "keep-stage");
+    this.keepStages.forEach((stage, i) => stage.visible = i < level);
+  }
   setKeepColor(e) {
     this.exitGlowMaterial?.emissive.set(e).multiplyScalar(0.9);
   }
@@ -821,6 +826,12 @@ export const World = class {
       c: a,
       r: o
     };
+  }
+  // Whether a point on screen is on the Stronghold, behind the exit.
+  onKeep(x, y) {
+    const corner = (dx, dz) => this.toScreen(new Vector3(this.exitPortal.position.x + dx, 0, this.exitPortal.position.z + dz));
+    const a = corner(-2.6, -.35), b = corner(2.6, 3.4);
+    return x >= a.x && x <= b.x && y >= a.y && y <= b.y;
   }
   toScreen(e) {
     let t = e.clone().project(this.camera);

@@ -2,6 +2,7 @@
 import { ArenaView } from "../render/arena.js";
 import { cellIndex } from "../rules/path.js";
 import { Field } from "../rules/field.js";
+import { RESEARCH_KEYS } from "../rules/research.js";
 import { forceMenuRender, game } from "../../index.jsx";
 class HomepageBattleDemo {
   constructor(world) {
@@ -32,6 +33,7 @@ class HomepageBattleDemo {
     }
     this.field = new Field("decorative", {
       obstacles: cells,
+      researched: RESEARCH_KEYS,
       events: (event, tower) => {
         if (event === "fire") {
           this.shotsFired++;
