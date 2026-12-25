@@ -2,7 +2,7 @@
 // here in code when the game loads, so there is no model file to fetch.
 // Parts are closed low-poly shapes in one shared vertex-coloured material:
 // a creature is one skinned mesh and so one draw call, whatever it wears.
-import { AnimationClip, BufferAttribute, BufferGeometry, Bone, Color, Euler, Group, IcosahedronGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, QuaternionKeyframeTrack, ShapeUtils, Skeleton, SkinnedMesh, TorusGeometry, Vector2, Vector3, VectorKeyframeTrack } from "../vendor/three/three.module.js";
+import { AnimationClip, BufferAttribute, BufferGeometry, Bone, Box3, Color, Euler, Group, IcosahedronGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, QuaternionKeyframeTrack, ShapeUtils, Skeleton, SkinnedMesh, TorusGeometry, Vector2, Vector3, VectorKeyframeTrack } from "../vendor/three/three.module.js";
 import { shadeUnits } from "./unit-shader.js";
 
 // What a surface is made of travels in the colour's alpha (unit-shader.js reads it).
@@ -150,17 +150,8 @@ export class Kit {
   }
   ball(color, at, size, o = {}) {
     const big = Math.max(...[size].flat()), fine = big < .024 ? 0 : big < .07 ? 1 : big < .15 ? 2 : 3;
-    const g = new IcosahedronGeometry(1, this.fine && !o.facets ? o.fine ?? fine : o.detail ?? 1), q = g.attributes.position, p = [], f = [], seen = new Map(), rough = o.rough || 0;
-    for (let i = 0; i < q.count; i++) {
-      const key = [q.getX(i), q.getY(i), q.getZ(i)].map(a => a.toFixed(3)).join();
-      if (!seen.has(key)) {
-        const k = 1 + (this.random() - .5) * rough;
-        seen.set(key, p.push([q.getX(i) * k, q.getY(i) * k, q.getZ(i) * k]) - 1);
-      }
-      if (i % 3 === 0) f.push([]);
-      f[f.length - 1].push(seen.get(key));
-    }
-    return this.add(color, p, f, { ...o, at, scale: size });
+    const [points, faces] = sphere(this.fine && !o.facets ? o.fine ?? fine : o.detail ?? 1), rough = o.rough || 0;
+    return this.add(color, points.map(a => { const k = 1 + (this.random() - .5) * rough; return a.map(v => v * k); }), faces, { ...o, at, scale: size });
   }
   // A block with worn edges; o.top scales its upper end.
   box(color, at, [w, h, d], o = {}) {
@@ -187,7 +178,7 @@ export class Kit {
   }
   ring(color, at, R, r, o = {}) {
     const fine = this.fine && !o.facets;
-    const g = new TorusGeometry(R, r, fine ? r < .03 ? 4 : 6 : o.m || 5, fine ? o.sides || clamp(Math.round(9 + R * 40), 10, 20) : o.n || 12, o.arc ?? Math.PI * 2), q = g.attributes.position, p = [], f = [];
+    const g = new TorusGeometry(R, r, o.m || (fine ? r < .03 ? 4 : 6 : 5), fine ? o.sides || clamp(Math.round(9 + R * 40), 10, 20) : o.n || 12, o.arc ?? Math.PI * 2), q = g.attributes.position, p = [], f = [];
     for (let i = 0; i < q.count; i++) p.push([q.getX(i), q.getY(i), q.getZ(i)]);
     for (let i = 0; i < g.index.count; i += 3) f.push([g.index.getX(i), g.index.getX(i + 1), g.index.getX(i + 2)]);
     return this.add(color, p, f, { rot: [90, 0, 0], ...o, at });
@@ -215,13 +206,14 @@ export class Kit {
     }
     const total = parts.reduce((s, p) => s + p.tris.length, 0);
     const corner = new Uint32Array(total * 3), position = new Float32Array(total * 9), normal = new Float32Array(total * 9), color = new Float32Array(total * 12), bone = new Uint8Array(total * 3), gear = new Uint8Array(total);
-    const n = new Vector3(), e = new Vector3(), base = new Color(), tip = new Color(), shade = new Color(), cool = new Color(0x26345e), warm = new Color(0xfff0c8);
+    const n = new Vector3(), e = new Vector3(), base = new Color(), tip = new Color(), shade = new Color(), cool = new Color(0x26345e), warm = new Color(0xfff0c8), box = new Box3();
     let at = 0, points = 0;
     for (const part of parts) {
       let low = Infinity, high = -Infinity;
       for (const a of part.p) low = Math.min(low, a.y), high = Math.max(high, a.y);
       base.set(part.color); tip.set(part.tip ?? part.color);
-      const near = balls.filter(b => b.part !== part && b.at.distanceTo(part.middle) < b.r * 4 + (high - low) + .3);
+      box.setFromPoints(part.p);
+      const near = new Float64Array(balls.flatMap(b => b.part !== part && (part.smooth ? box.distanceToPoint(b.at) < b.r * 3.5 : b.at.distanceTo(part.middle) < b.r * 4 + (high - low) + .3) ? [b.at.x, b.at.y, b.at.z, b.r] : []));
       const round = part.smooth && smoothed(part), tones = round && part.p.map(() => 1 + (this.random() - .5) * 2 * part.jitter), done = new Map();
       for (const [face, t] of part.tris.entries()) {
         n.subVectors(part.p[t[2]], part.p[t[1]]).cross(e.subVectors(part.p[t[0]], part.p[t[1]])).normalize();
@@ -229,10 +221,11 @@ export class Kit {
         for (const [side, i] of t.entries()) {
           if (round) {
             // Corners with the same place and normal are one point of the mesh.
-            n.copy(round.normals[face * 3 + side]);
-            const key = [round.same[i], ...n.toArray().map(v => Math.round(v * 50))].join(), twin = done.get(key);
+            n.fromArray(round.normals, (face * 3 + side) * 3);
+            const key = ((round.same[i] * 101 + Math.round(n.x * 50) + 50) * 101 + Math.round(n.y * 50) + 50) * 101 + Math.round(n.z * 50) + 50, twin = done.get(key);
             if (twin !== undefined) {
-              for (const [list, size] of [[position, 3], [normal, 3], [color, 4]]) list.copyWithin(at * size, twin * size, twin * size + size);
+              for (let v = 0; v < 3; v++) position[at * 3 + v] = position[twin * 3 + v], normal[at * 3 + v] = normal[twin * 3 + v];
+              for (let v = 0; v < 4; v++) color[at * 4 + v] = color[twin * 4 + v];
               bone[at] = part.bone, corner[at++] = corner[twin];
               continue;
             }
@@ -247,9 +240,9 @@ export class Kit {
           if (part.paint?.[i]) shade.lerp(tipShade.set(part.paint[i][0]), part.paint[i][1]);
           if (part.mat !== GLOW) {
             let hidden = 0;
-            for (const b of near) {
-              const x = b.at.x - a.x, y = b.at.y - a.y, z = b.at.z - a.z, facing = n.x * x + n.y * y + n.z * z;
-              const far = Math.max(Math.sqrt(x * x + y * y + z * z), b.r * .8), k = b.r / far;
+            for (let b = 0; b < near.length; b += 4) {
+              const x = near[b] - a.x, y = near[b + 1] - a.y, z = near[b + 2] - a.z, r = near[b + 3], facing = n.x * x + n.y * y + n.z * z;
+              const far = Math.max(Math.sqrt(x * x + y * y + z * z), r * .8), k = r / far;
               hidden += Math.max(0, facing / far + .15) * k * k;
             }
             if (ground) hidden += Math.max(0, .5 - n.y * .5) * Math.max(0, 1 - a.y / .35) * .4;
@@ -268,8 +261,15 @@ export class Kit {
     }
     return { position, normal, color, bone, gear, corner, count: at };
   }
-  // Everything built so far as one still shape.
-  still(ground = true) { return this.geometry(this.bake(null, ground)); }
+  // Everything built so far as one still shape, or as one for each bone.
+  still(ground = true) {
+    const b = this.bake(null, ground), g = this.geometry(b);
+    return this.fine ? pick(g, [...b.gear.keys()], b.corner) : g;
+  }
+  stills() {
+    const b = this.bake(), g = this.geometry(b), faces = [...b.gear.keys()];
+    return this.bones.map((_, bone) => pick(g, faces.filter(i => b.bone[i * 3] === bone), this.fine && b.corner));
+  }
   // Moves the parts added since `from`: for pieces made of many shapes.
   placed(from, at, [rx, ry, rz] = [0, 0, 0], scale = 1) {
     const m = new Matrix4().compose(v3(at), new Quaternion().setFromEuler(new Euler(rx * RAD, ry * RAD, rz * RAD, "YXZ")), new Vector3(scale, scale, scale));
@@ -365,23 +365,9 @@ export class Kit {
       const worn = this.wears(levels), key = worn.map(Number).join("");
       let g = made.get(key);
       if (!g) {
-        let keep = [];
+        const keep = [];
         gear.forEach((id, i) => worn[id] && keep.push(i));
-        g = new BufferGeometry();
-        if (corner) {
-          const points = new Map(), index = [];
-          for (const i of keep) for (let c = i * 3; c < i * 3 + 3; c++) {
-            if (!points.has(corner[c])) points.set(corner[c], [points.size, c]);
-            index.push(points.get(corner[c])[0]);
-          }
-          keep = Array.from(points.values(), p => p[1]);
-          g.setIndex(new BufferAttribute(new Uint16Array(index), 1));
-        }
-        for (const [name, a] of Object.entries(whole.attributes)) {
-          const n = a.itemSize * (corner ? 1 : 3), out = new a.array.constructor(keep.length * n);
-          keep.forEach((from, to) => out.set(a.array.subarray(from * n, from * n + n), to * n));
-          g.setAttribute(name, new BufferAttribute(out, a.itemSize));
-        }
+        g = pick(whole, keep, corner);
         g.computeBoundingBox();
       }
       made.delete(key), made.set(key, g);
@@ -390,20 +376,61 @@ export class Kit {
     };
   }
 }
+// The points and faces of a ball, worked out once for each level of detail.
+const spheres = [];
+function sphere(detail) {
+  if (spheres[detail]) return spheres[detail];
+  const q = new IcosahedronGeometry(1, detail).attributes.position, points = [], faces = [], seen = new Map();
+  for (let i = 0; i < q.count; i++) {
+    const at = [q.getX(i), q.getY(i), q.getZ(i)], key = at.map(a => a.toFixed(3)).join();
+    if (!seen.has(key)) seen.set(key, points.push(at) - 1);
+    if (i % 3 === 0) faces.push([]);
+    faces[faces.length - 1].push(seen.get(key));
+  }
+  return spheres[detail] = [points, faces];
+}
+// The triangles in `keep` as a shape of their own.
+function pick(whole, keep, corner) {
+  const g = new BufferGeometry();
+  if (corner) {
+    const point = new Int32Array(corner.length).fill(-1), index = [], first = [];
+    for (const i of keep) for (let c = i * 3; c < i * 3 + 3; c++) {
+      if (point[corner[c]] < 0) point[corner[c]] = first.push(c) - 1;
+      index.push(point[corner[c]]);
+    }
+    keep = first;
+    g.setIndex(new BufferAttribute(new Uint16Array(index), 1));
+  }
+  for (const [name, a] of Object.entries(whole.attributes)) {
+    const n = a.itemSize * (corner ? 1 : 3), out = new a.array.constructor(keep.length * n);
+    keep.forEach((from, to) => { for (let i = 0; i < n; i++) out[to * n + i] = a.array[from * n + i]; });
+    g.setAttribute(name, new BufferAttribute(out, a.itemSize));
+  }
+  return g;
+}
 const tipShade = new Color(), WARDROBE = 24, CREASE = Math.cos(50 * RAD);
 // The normal at each corner of a part's triangles: the big faces around it count most, so
 // a worn edge rounds off while the flat of a plank stays flat.
-function smoothed(part) {
-  const places = new Map(), same = part.p.map((a, i) => { const key = a.toArray().map(v => Math.round(v * 1e4)).join(); return places.has(key) ? places.get(key) : (places.set(key, i), i); });
-  const around = new Map(), e = new Vector3();
-  const faces = part.tris.map(t => new Vector3().subVectors(part.p[t[2]], part.p[t[1]]).cross(e.subVectors(part.p[t[0]], part.p[t[1]])));
-  const units = faces.map(n => n.clone().normalize());
-  part.tris.forEach((t, f) => { for (const i of t) { const at = same[i]; around.has(at) ? around.get(at).push(f) : around.set(at, [f]); } });
-  return { same, normals: part.tris.flatMap((t, f) => t.map(i => {
-    const n = new Vector3();
-    for (const other of around.get(same[i])) if (units[f].dot(units[other]) > CREASE) n.add(faces[other]);
-    return n.lengthSq() ? n.normalize() : units[f];
-  })) };
+function smoothed({ p, tris }) {
+  const places = new Map(), spot = v => Math.round(v * 1e4) + 1e5, around = p.map(() => []);
+  const same = p.map((a, i) => { const key = (spot(a.x) * 2e5 + spot(a.y)) * 2e5 + spot(a.z); return places.has(key) ? places.get(key) : (places.set(key, i), i); });
+  const faces = new Float64Array(tris.length * 3), units = new Float64Array(tris.length * 3), normals = new Float64Array(tris.length * 9), n = new Vector3(), e = new Vector3();
+  tris.forEach((t, f) => {
+    n.subVectors(p[t[2]], p[t[1]]).cross(e.subVectors(p[t[0]], p[t[1]]));
+    faces[f * 3] = n.x, faces[f * 3 + 1] = n.y, faces[f * 3 + 2] = n.z;
+    n.normalize();
+    units[f * 3] = n.x, units[f * 3 + 1] = n.y, units[f * 3 + 2] = n.z;
+    for (const i of t) around[same[i]].push(f * 3);
+  });
+  tris.forEach((t, face) => t.forEach((i, side) => {
+    const f = face * 3, x = units[f], y = units[f + 1], z = units[f + 2];
+    n.set(0, 0, 0);
+    for (const o of around[same[i]]) if (x * units[o] + y * units[o + 1] + z * units[o + 2] > CREASE) n.x += faces[o], n.y += faces[o + 1], n.z += faces[o + 2];
+    n.lengthSq() ? n.normalize() : n.set(x, y, z);
+    const at = (f + side) * 3;
+    normals[at] = n.x, normals[at + 1] = n.y, normals[at + 2] = n.z;
+  }));
+  return { same, normals };
 }
 
 // Turns pose functions into clips. A pose is {bone: [rx, ry, rz, px, py, pz, s]}
