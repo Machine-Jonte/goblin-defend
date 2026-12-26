@@ -1,6 +1,7 @@
 // The troll: a hill of a back on four limbs, moss and stones on top of it. It walks on its
 // knuckles as well as its feet, and its head hangs in front with the jaw first.
-import { addPose, biped, GLOW, METAL } from "./kit.js";
+import { biped, GLOW, METAL } from "./kit.js";
+import { addPose, fall } from "./fall.js";
 import { cross, dot, flip, hoop, hoops, minus, mould, plus, unit } from "./cut.js";
 import { band, ear, eye, figure, fitted, flesh, foot, mirrored, TAU, TOOTH } from "./figure.js";
 import { shingles, leaf, branch, trophy, PLANKS, BARK, HEARTWOOD, ROPE, LICHEN, IVORY, MOSS } from "./parts.js";
@@ -64,27 +65,20 @@ export function troll() {
   k.gear("health", 9, () => k.on("hips").both(s => trophy(k, [s * .275, .415, -.30], .085, s * 70)));
   const moves = { step: .34, duty: .66, lift: .07, arms: { duty: .66, lift: .09, lead: .75 } };
   return k.creature("gd2-troll", 1.05, rig => biped({
-    ...moves, speed: 1.1 / 1.45, bob: .016, sway: .015, lean: 0, twist: 6, roll: 5, crouch: .025, nod: 4, idle: 2.8, look: 0, arms: {}, death: fall,
+    ...moves, speed: 1.1 / 1.45, bob: .016, sway: .015, lean: 0, twist: 6, roll: 5, crouch: .025, nod: 4, idle: 2.8, look: 0, arms: {}, death: topple,
     extra: (p, t, wave, still) => { swagger(p, t, wave, still); fours(rig, p, t, still, moves); }
   })(rig));
 }
-// It rears, its arms slide apart and it drops flat on its belly, all four limbs spread.
-function fall(rig, p) {
-  const lie = (time, down, wide, o) => {
-    const q = addPose(p, { root: [0, 0, 0, 0, -.265 * down, 0], legL: [84 * down, 0, 16 * down], legR: [76 * down, 0, -20 * down], shinL: [6 * down, 0, 0], shinR: [22 * down, 0, 0], footL: [34 * down, 0, 0], footR: [30 * down, 0, 0], ...o });
-    for (const [s, side] of [[1, "L"], [-1, "R"]]) rig.plant(q, side, rig.at("hand" + side).clone().add(new Vector3(s * .17 * wide, 0, (s > 0 ? .20 : .06) * wide).multiplyScalar(rig.scale)));
-    return [time, q];
-  };
-  const keys = [
-    lie(0, 0, 0, {}),
-    lie(.2, 0, 0, { chest: [-9, 0, 0], head: [-16, 0, 0] }),
-    lie(.42, .3, .5, { chest: [6, 0, 0], head: [12, 0, 4] }),
-    lie(.62, 1, 1, { chest: [5, 0, 4], head: [2, 6, 6] }),
-    lie(.72, .88, 1, { chest: [2, 0, 3], head: [16, 10, 8] }),
-    lie(.84, 1, 1, { chest: [5, 0, 4], head: [20, 14, 9] }),
-    lie(1.15, 1, 1, { chest: [5, 0, 4], head: [22, 16, 10] })
-  ];
-  return rig.clip("Death", keys.map(k => k[0]), keys.map(k => k[1]));
+// It rears off its hands, its knees give and it crashes down on its belly, arms flung out in
+// front of it and its cheek on the ground.
+function topple(rig, p) {
+  return fall(rig, [
+    [0, p],
+    [.24, addPose(p, { root: [-20], chest: [-12, 6, 0], head: [-18], armL: [-20, 0, 14], armR: [-34, 0, -10], legL: [16], legR: [12] }), "out"],
+    [.44, addPose(p, { root: [-14, 6, 4], chest: [-2, -4, 0], head: [6, 0, 8], armL: [-44, 0, 34], armR: [-30, 0, -34], legL: [-10], shinL: [40], legR: [-4], shinR: [44] })],
+    [.62, addPose(p, { root: [2, 0, 4], chest: [6], head: [10, 0, 6], armL: [-56, 0, 40], armR: [-50, 0, -44], legL: [-20, 0, 12], shinL: [96], legR: [-20, 0, -12], shinR: [96] }), "in"],
+    [.92, addPose(p, { root: [30, -16, 5], chest: [6], head: [-6, 34, 16], armL: [-92, 0, 44], armR: [-64, 0, -62], legL: [30, 0, 16], shinL: [16], footL: [40], legR: [22, 0, -20], shinR: [30], footR: [40] }), "in"]
+  ], { settle: .55, bounce: .02 });
 }
 // The hips swing out over the leg that carries them, drop on the side of the other and turn with
 // the step; the chest goes its own way in front of them.
