@@ -312,12 +312,14 @@ export const Menu = class {
     };
     slider.oninput();
     const rules = {checkpointCount: checkpointsDefault, rockRemoval: false};
+    this.scene.tell({ checkpointCount: rules.checkpointCount });
     for (const group of this.el.querySelectorAll("[data-choice]")) for (const button of group.children) button.onclick = () => {
       for (const other of group.children) {
         other.setAttribute("aria-pressed", String(other === button));
         other.className = other !== button ? "" : other.textContent === "Off" ? "lit off" : "lit";
       }
       rules[group.dataset.choice] = group.dataset.choice === "rockRemoval" ? button.value === "1" : Number(button.value);
+      this.scene.tell({ checkpointCount: rules.checkpointCount });
     };
     bind("bCreateGame", async () => {
       const button = this.el.querySelector("#bCreateGame");
