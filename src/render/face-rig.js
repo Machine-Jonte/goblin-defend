@@ -95,14 +95,16 @@ export function faceShape(made, name) {
         continue;
       }
       const jawbone = mouth.own && high[0] - low[0] > .3 && high[1] < mouth.y + .03 && low[1] < mouth.y - .1;
+      // A long nose hangs over the mouth, but stays out of it.
+      const nose = high[1] > eye[1] - .06 && low[1] < eye[1] && high[2] > eye[2] + .06 && high[0] < .11 && low[0] > -.11;
       for (const i of all) {
         const [x, y, z] = point(i), own = held(i), u = Math.min(1, Math.abs(x) / mouth.half);
         if (own < .2) continue;
         if (jawbone) { drop(i, y, z, 1); continue; }
-        if (mouth.own && size > 100 && y < mouth.y + .012 && z > .14 && Math.abs(x) < mouth.half * 1.1) paint.setXYZ(i, .035, .008, .006);
+        if (mouth.own && size > 100 && y < mouth.y - .03 && z > .14 && Math.abs(x) < mouth.half * 1.1) paint.setXYZ(i, .035, .008, .006);
         if (z < 0 || size > 60 && high[1] > eye[1] + .3) continue;
         const under = line(x) - y, face = step(.02, .11, z) * own;
-        if (!mouth.own && Math.abs(x) < .24) {
+        if (!mouth.own && !nose && Math.abs(x) < .24) {
           // Right under the lips the corners stay where they are; the chin moves as one.
           drop(i, y, z, step(-.003, .004, under) * face * (1 - u * u * Math.exp(-Math.max(0, under) / .035)));
         }
@@ -144,20 +146,20 @@ export const TEMPERS = {
   orc: { every: 10, at(t) {
     const look = bump(t, 1.2, .7, 1.2, .8), snarl = bump(t, 5.0, .28, 1.5, .5), huff = bump(t, 7.9, .2, .1, .5);
     return { head: [2 * sway(t, 2.5) - 6 * snarl + 6 * huff, 16 * look - 6 * snarl + 2.5 * snarl * sway(t, .19), -3 * look + 5 * snarl], chest: [1.5 * sway(t, 2.5, .1) - 3 * snarl, 3 * look, 0],
-      blink: Math.max(wink(t, 1.1, .22), wink(t, 4.2, .24), wink(t, 8.7, .22), .32 * snarl), gaze: .9 * look - .3 * snarl, jaw: .10 + .06 * sway(t, 2.5) + .85 * snarl + .1 * snarl * sway(t, .15) + .25 * huff, brow: .15 + .9 * snarl - .35 * look, lip: snarl + .5 * huff };
+      blink: Math.max(wink(t, 1.1, .22), wink(t, 4.2, .24), wink(t, 8.7, .22), .08 * snarl), gaze: .9 * look - .3 * snarl, jaw: .10 + .06 * sway(t, 2.5) + .85 * snarl + .1 * snarl * sway(t, .15) + .25 * huff, brow: .15 + .35 * snarl - .35 * look, lip: snarl + .5 * huff };
   } },
   // Half elsewhere: it sways and mutters, and what is painted or bound on it glows in time.
   shaman: { every: 10, at(t) {
     const chant = bump(t, 2.6, .7, 3.4, .8), back = bump(t, 7.6, .5, .6, .6);
     return { head: [4 * sway(t, 5) - 8 * chant + 3 * chant * sway(t, .5) + 5 * back, 9 * sway(t, 10, .1) - 10 * back, 6 * sway(t, 5, .25)], chest: [0, 0, 2 * sway(t, 5, .2)], ears: 6 * sway(t, 5, .4) + 6 * chant, tilt: 0,
-      blink: Math.max(wink(t, 1.6, .3), .55 * chant, wink(t, 7.4, .26), wink(t, 9.0, .22)), gaze: .5 * sway(t, 10, .1) * (1 - chant) - .7 * back, jaw: chant * (.40 + .34 * sway(t, .5) + .16 * sway(t, 10 / 31)), brow: -.6 * chant + .7 * back, lip: .3 * chant,
-      glow: 1 + .30 * sway(t, 2.5) + .55 * chant * (.7 + .3 * sway(t, .5)) };
+      blink: Math.max(wink(t, 1.6, .3), .94 * chant, wink(t, 7.4, .26), wink(t, 9.0, .22)), gaze: .5 * sway(t, 10, .1) * (1 - chant) - .7 * back, jaw: chant * (.40 + .34 * sway(t, .5) + .16 * sway(t, 10 / 31)), brow: -.6 * chant + .7 * back, lip: .3 * chant,
+      glow: .85 + .45 * sway(t, 2.5) + 1.1 * chant * (.7 + .3 * sway(t, .5)) };
   } },
   // Slow: it breathes through its mouth, one eye shuts after the other, and it roars.
   troll: { every: 12, at(t) {
     const left = bump(t, 1.0, 1.1, 1.0, 1.2), roar = bump(t, 6.4, .5, 1.3, .8), sniff = bump(t, 9.6, .15, .06, .16) + bump(t, 10.05, .15, .06, .2);
-    return { head: [2.5 * sway(t, 4) - 3 * roar - 4 * sniff, -15 * left + 3 * roar * sway(t, .24), 6 * left - 3 * roar], chest: [2 * sway(t, 4, .1) - 3 * roar, -3 * left, 0], ears: 0, tilt: 0,
-      blink: Math.max(wink(t, .8, .34), wink(t, 5.4, .4), wink(t, 9.1, .34), .45 * roar), gaze: -.9 * left, jaw: .12 + .08 * sway(t, 4) + .95 * roar, brow: .8 * roar - .6 * left - .3 * sniff, lip: .8 * roar + .9 * sniff };
+    return { head: [2.5 * sway(t, 4) + 3 * roar - 4 * sniff, -15 * left + 3 * roar * sway(t, .24), 6 * left - 3 * roar], chest: [2 * sway(t, 4, .1) - 3 * roar, -3 * left, 0], ears: 0, tilt: 0,
+      blink: Math.max(wink(t, .8, .34), wink(t, 5.4, .4), wink(t, 9.1, .34), 0), gaze: -.9 * left, jaw: .12 + .08 * sway(t, 4) + .95 * roar, brow: -.5 * roar - .6 * left - .3 * sniff, lip: .8 * roar + .9 * sniff };
   } }
 };
 

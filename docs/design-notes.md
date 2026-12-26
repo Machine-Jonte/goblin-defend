@@ -342,6 +342,19 @@ more size per level of health. The pictures in the menus are drawn from the same
 models in software (`render/unit-portrait.js`), as they change during a match
 when no spare WebGL context is around.
 
+The faces on the cards, in the wave, in the tips and on the training ground are alive:
+`<unit-face>` (`render/face-thread.js`) shows what one worker draws of the creature's own
+model (`face-worker.js`, a third start of the drawing worker's bundle). `face-rig.js`
+finds eyes, teeth, lips and brows in the finished geometry and makes morph targets of
+them (no model has bones for these), frames the head and gives each creature its temper:
+a loop of glances, blinks and snarls, for the shaman also of its glowing tattoos. A new
+head must keep `eye()` of figure.js, or tests/faces.cjs says its eyes are not found.
+All faces in sight come in one picture, asked for one at a time, 18 times a second (15
+and 10 on phones), and none when nobody looks: hidden tab, closed panel, reduced motion.
+After 20 seconds of that the worker goes as well. Where it cannot run, or fails, the
+software picture of the same face stays. The training ground's "now and next" pair is
+still the whole body, where the gear shows.
+
 Whoever a spell works on shows it for as long as it lasts (`render/buffs.js`), each
 in its own shape and colour: orange streaks behind the hasted, a blue bubble round
 the shielded, green crosses rising from the healed, a white band round the freed.
