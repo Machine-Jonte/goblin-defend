@@ -10,6 +10,7 @@ import { soloWave, waveCounts } from "../rules/waves.js";
 import { RESEARCH, RESEARCH_BRANCHES, missingFor, towerUnlocked } from "../rules/research.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
+import { patch } from "./patch.js";
 import { soundSettings, bindSoundSettings } from "./sound-settings.js";
 const HUD_CSS = `
 #hud { position:fixed; inset:0; pointer-events:none; font-family:var(--plain); color:#fff; user-select:none; -webkit-user-select:none; }
@@ -685,6 +686,7 @@ export const Hud = class {
   }) {
     let i = this.q("#clock .t");
     if (i.textContent = n === "count" ? clock(Math.ceil(Math.max(0, -e))) : clock(e), t) {
+      this.own = t;
       this.purses(t);
       this.wave(t);
       this.stage(t, stage, e, n === "count");
@@ -819,10 +821,11 @@ export const Hud = class {
   // The Training Ground, opened from its card or that of a shaman without a spell.
   showTraining(on, key) {
     if (key) this.trainSel = key;
-    this.trainKey = null;
+    this.trainKey = this.trainShown = null;
     if (on) this.closePanels(), this.h.closePopup(), this.h.clearBuild();
     this.q("#training").hidden = !on;
     if (on) this.bounds();
+    if (on && this.own) this.train(this.own);
   }
   get trainingOpen() { return !this.q("#training").hidden; }
   get panelOpen() { return this.researchOpen || this.trainingOpen; }
@@ -846,34 +849,40 @@ export const Hud = class {
         (most ? `<div class="pips">${'<i class="has"></i>'.repeat(level)}${"<i></i>".repeat(most - level)}</div>` : "") +
         `<em>${full ? most ? "Full" : "Known" : `<span class="coin s"></span>${cost}`}</em></button>`;
     };
-    const roster = this.q("#training .roster"), focused = roster.contains(document.activeElement) && document.activeElement.dataset.train;
-    roster.innerHTML = SEND_KEYS.map(unit => {
+    const roster = this.q("#training .roster");
+    patch(roster, SEND_KEYS.map(unit => {
       const { hp } = unitStats(unit, trained, round);
       const about = unit === "shaman" ? trained.spell ? SPELLS[trained.spell].name : "Needs a spell" : `${packSize(unit, trained) > 1 ? packSize(unit, trained) + " \xD7 " : ""}${shortNumber(hp)} health`;
       return `<div class="troop"><div class="who">${face(unit)}<b>${UNITS[unit].name}</b>${about}</div>` +
         (unit === "shaman" ? `<div class="skills spells">${SPELL_KEYS.map(spell => skill(`spell.${spell}`, SPELLS[spell].name, 0, 0, face(unit, { spell }))).join("")}</div>` : "") +
         `<div class="skills">${Object.entries(TRAINING[unit]).map(([what, { name, costs }]) => skill(`${unit}.${what}`, name, trainedLevel(trained, `${unit}.${what}`), costs.length)).join("")}</div></div>`;
-    }).join("");
+    }).join(""));
     for (const button of roster.querySelectorAll("[data-train]")) button.onclick = () => {
       this.trainSel = button.dataset.train;
       this.trainKey = null;
+      this.train(this.own);
     };
-    if (focused) roster.querySelector(`[data-train="${focused}"]`)?.focus();
     const [unit, what] = this.trainSel.split("."), spell = unit === "spell", level = trainedLevel(trained, this.trainSel);
     const cost = trainingCost(trained, this.trainSel), why = field.whyNotTrain(this.trainSel);
     const { name, text } = spell ? SPELLS[what] : TRAINING[unit][what];
     const say = words => escapeHtml(words[0].toUpperCase() + words.slice(1));
     // The unit as it looks now, and as it will.
     const looks = spell ? wearing("shaman", { spell: what }) : wearing(unit) + (cost === null ? "" : `<i></i>${wearing(unit, { [this.trainSel]: level + 1 })}`);
-    this.q("#training .about").innerHTML = `<div class="looks">${looks}</div><h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
+    const about = this.q("#training .about");
+    patch(about, `<div class="looks">${looks}</div><h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
       (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))}${trained.spell && cost !== null ? ` Your next Shamans cast it instead of ${SPELLS[trained.spell].name}.` : ""}</p>` :
         `${level ? `<p>Now: ${escapeHtml(text(level))}.</p>` : ""}${cost === null ? "" : `<p>${level ? "Next: " + escapeHtml(text(level + 1)) : say(text(1))}.</p>`}`) +
-      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`);
+      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`));
     this.bindBuilding("#training", "training", field);
     const begin = this.q("#training .begin");
     if (begin) begin.onclick = () => this.h.train(this.trainSel);
-    // The text below may have grown over what was picked.
-    if (this.trainShown !== this.trainSel) this.trainShown = this.trainSel, roster.querySelector(`[data-train="${this.trainSel}"]`)?.scrollIntoView({ block: "nearest" });
+    // The text below may have grown over what was picked, by picking it or by training it:
+    // show it again, with the rest of its unit when there is room.
+    const shown = this.trainSel + about.offsetHeight;
+    if (this.trainShown === shown) return;
+    this.trainShown = shown;
+    const picked = roster.querySelector(`[data-train="${this.trainSel}"]`);
+    for (const part of [picked?.closest(".troop"), picked]) part?.scrollIntoView({ block: "nearest" });
   }
   get researchOpen() { return !this.q("#research").hidden; }
   placeHubSign(point) {
@@ -915,8 +924,7 @@ export const Hud = class {
         missing.length ? `<p class="locked"><i class="lock"></i><b>Locked. ${coming ? `${names[0]} is ready in ${left}s${names[1] ? `, then research ${names[1]}` : ""}` : `Research ${names.join(", then ")} first`}.</b></p>` +
           (coming ? "" : `<button type="button" class="slab green go">Go to ${names[0]}</button>`) :
         `${busy ? say(`The Hub is busy. ${RESEARCH[busy[0]].name} is ready in ${left}s`) : why && why !== "not enough gold" ? say(why[0].toUpperCase() + why.slice(1)) : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : `Research, ${time}s`}</small></button>`);
-    // Written only when it changed: a button replaced under a finger loses the tap.
-    if (about !== this.studyAbout) this.q("#research .about").innerHTML = this.studyAbout = about;
+    if (about !== this.studyAbout) patch(this.q("#research .about"), this.studyAbout = about);
     this.bindBuilding("#research", "hub", field);
     const begin = this.q("#research .begin");
     if (begin) begin.onclick = () => this.h.research(this.studySel);
@@ -953,7 +961,7 @@ export const Hud = class {
     this.waveKey = key;
     const units = this.q(".wave .units");
     if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = closed ? "<p>Opens once every creature on your board is gone. Then pick units for the next wave.</p>" : "<p>Pick units: when the wave sets out they walk in the order you picked. Send gold you do not use is lost.</p>");
-    units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back.">${unitFace(unit, lookOf(unit, field.trained))}\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join("");
+    patch(units, field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back.">${unitFace(unit, lookOf(unit, field.trained))}\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join(""));
     for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
     // The newest is at the end; keep it in view.
     const count = field.outboxCount;

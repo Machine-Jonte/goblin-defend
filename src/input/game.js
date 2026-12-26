@@ -169,20 +169,20 @@ export const Game = class {
           this.select(this.buildType === t ? null : t);
           return;
         }
-        this.waveChanged(n.send(t));
+        this.waveChanged(this.order("send", {k: t}));
       },
       research: key => {
-        const error = this.match.research(key);
+        const error = this.order("research", {k: key});
         if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
         else this.sound && this.sound.build();
       },
       train: key => {
-        const error = this.match.train(key);
+        const error = this.order("train", {k: key});
         if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
         else this.sound && this.sound.upgrade();
       },
-      unsend: (key, at) => this.waveChanged(this.match.unsend(key, at)),
-      repeatWave: () => this.waveChanged(this.match.repeatWave()),
+      unsend: (key, at) => this.waveChanged(this.order("unsend", {k: key, i: at})),
+      repeatWave: () => this.waveChanged(this.order("repeat")),
       ready: on => {
         const error = this.match.setReady(on);
         this.hud.hint(error ? capitalize(error) : "");
@@ -198,16 +198,22 @@ export const Game = class {
         this.syncAudioView();
       },
       upgrade: e => {
-        const error = this.match.upgrade(e.c, e.r);
+        const error = this.order("upgrade", {c: e.c, r: e.r});
         if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
         else this.sound && this.sound.upgrade();
       },
       sell: e => {
-        const error = this.match.sell(e.c, e.r);
+        const error = this.order("sell", {c: e.c, r: e.r});
         if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
         else this.sound && this.sound.sell(), this.closePopup();
       }
     };
+  }
+  // What this player's own numbers rule out is refused on the spot, for a guest as for
+  // the host; the rest is the host's to decide.
+  order(op, values = {}) {
+    const match = this.match, error = match.field && match.actionError(match.mySeat, {op, ...values}, match.field);
+    return error || match.submit(op, values);
   }
   waveChanged(error) {
     this.hud.hint(error ? capitalize(error) : "");
@@ -450,8 +456,12 @@ export const Game = class {
     let n = this.shownSeat();
     let s = t.field;
     const now = performance.now();
-    if (now >= (this.nextHudAt || 0)) {
+    // The rest of the screen can wait a moment. What a tap or the host changed shows at once,
+    // and so does what new cards cost and whether they are locked.
+    const money = s && [s.gold, s.sendGold, s.round, s.outboxCount, Object.values(s.trained)].join();
+    if (now >= (this.nextHudAt || 0) || money !== this.shownMoney || this.hud.cards !== this.shownCards) {
       this.nextHudAt = now + 100;
+      this.shownMoney = money, this.shownCards = this.hud.cards;
       this.hud.update({
         T: t.T,
         field: s,
