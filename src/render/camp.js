@@ -37,7 +37,7 @@ const SHOTS = {
   closed: { look: [0, 1, -.6], from: [-.34, .17, 1], show: [5.6, 4.4], drift: [.2, .03], hour: "cold" },
 };
 // Where a match ends, won and lost. The ground there is level, so that a body can lie on it.
-const WON = [-14, 0], LOST = [15, 0], HEARTH = [WON[0] + .9, WON[1] - 1.1];
+const WON = [-14, 0], LOST = [15, 0], HEARTH = [WON[0] + 1.05, WON[1] - 1.1];
 const height = (x, z) => smooth(4, 8, Math.min(Math.hypot(x - WON[0], z - WON[1]), Math.hypot(x - LOST[0], z - LOST[1]))) * hills(x, z);
 const hills = (x, z) => {
   const far = smooth(9, 26, Math.hypot(x * .72, z + 2));
@@ -212,7 +212,7 @@ export class Camp {
     this.plants("tree-pine", young);
     this.scatter(props.stump(), [[-3.5, 1.9, 1], [4.1, -2.9, 1.15], [-6.4, -2.1, .9], [10.4, 1, 1.1]]);
     // Mossy stone: boulders among the trees, and a few by the fire.
-    const rocks = [[-4.2, -2.9, 1], [4.1, -4.5, 1.5], [-3.9, 3.3, .5], [-9.2, -6.6, 2.4], [9.2, -7.6, 2.6], [-17, -2.6, 1.4], [-11, -2.4, 1.1], [18.4, -2, 1.5], [11.6, -2, 1.1], [-6.9, 1.2, .8], [8.9, 3.8, .7], [-5, -9.9, 1.9], [5.3, -10.4, 2.2]];
+    const rocks = [[-4.2, -2.9, 1], [4.1, -4.5, 1.5], [-3.9, 3.3, .5], [-9.2, -6.6, 2.4], [9.2, -7.6, 2.6], [-17, -2.6, 1.4], [-10, -3, 1.1], [18.4, -2, 1.5], [11.6, -2, 1.1], [-6.9, 1.2, .8], [8.9, 3.8, .7], [-5, -9.9, 1.9], [5.3, -10.4, 2.2]];
     this.plants("rock-moss", fill(rocks, 28, () => { const x = (random() * 2 - 1) * 24, z = -28 + random() * 19; return pathAway(x, z) > 2 && [x, z, .6 + random() * 1.7]; }));
     // What grows low, thicker towards the trees. Nothing on the bare ground.
     const low = (from, r) => () => {
@@ -291,7 +291,7 @@ export class Camp {
   }
   // Won: a great fire, the spoils in a heap with the champion on top, and everyone beside themselves.
   feast() {
-    const [x, z] = WON, [fx, fz] = HEARTH, heap = [x - 2, z + .1], torches = [[x - 3.5, z - 1.5], [x + 3.7, z - .4]];
+    const [x, z] = WON, [fx, fz] = HEARTH, heap = [x - 2.25, z + .1], torches = [[x - 3.5, z - 1.5], [x + 3.7, z - .4]];
     const flags = [[heap[0] - .5, heap[1] - 1.3, 3.8, .12], [x + 2.6, z - 3.1, 3, -.2], [x - 3.9, z - 2.7, 2.7, .25]].map(([X, Z, tall, turn]) => [this.put(props.still(props.pole(tall)), X, Z, turn), tall - .2]);
     this.winnerFlag = this.banner(...flags[0], 1.35); this.banner(...flags[1], 1.05); this.banner(...flags[2], 1);
     this.honours = [...flags.map(f => f[0]), this.put(props.still(props.bonfire()), fx, fz), this.put(props.still(props.hoard()), ...heap, .1), this.put(props.still(props.torches(torches.map(([X, Z]) => [X - x, Z - z]))), x, z)];
@@ -299,10 +299,10 @@ export class Camp {
     for (const [X, Z] of torches) this.flame(X, props.TORCH - .06, Z, .55, .8, "victory");
     this.group("victory", add => {
       Object.assign(add(this.creature("orc", ...heap, .16, { size: 1.4, y: props.HOARD - .02, look: { armor: 2 }, moves: [["roar", 1], ["brandish", 2]] })), { lift: props.HOARD });
-      add(this.creature("shaman", x + 2.7, z + 1.1, -.4, { size: 1.05, phase: .4, look: { spell: "heal" }, moves: [["chant", 1]] }));
-      add(this.creature("troll", x - .7, z - 3, .15, { size: 1.5, phase: .9, pace: .92, moves: [["pound", 1]] }));
-      add(this.creature("goblin", x + .2, z + 1.9, -.1, { size: .82, phase: .3, pace: 1.12, look: { speed: 2 }, moves: [["leap", 5], ["brandish", 1]] }));
-      for (const [i, size] of [.98, .88, 1.04].entries()) Object.assign(add(this.creature("goblin", fx, fz, 0, { size, phase: i * .29, look: [{}, { speed: 1 }, { health: 8 }][i], moves: [["dance", 1]] })), { ring: i * TAU / 3 + .5 });
+      add(this.creature("goblin", x + 2.9, z + 1.8, -.5, { size: .98, phase: .4, look: { health: 8 }, moves: [["brandish", 2], ["leap", 3]] }));
+      add(this.creature("troll", x - .7, z - 3.9, .15, { size: 1.5, phase: .9, pace: .92, moves: [["pound", 1]] }));
+      add(this.creature("goblin", x - .75, z + 2, .1, { size: .82, phase: .3, pace: 1.12, look: { speed: 2 }, moves: [["leap", 5], ["brandish", 1]] }));
+      Object.assign(add(this.creature("shaman", fx, fz, 0, { size: 1.06, phase: 0, look: { spell: "heal" }, moves: [["circle", 1]] })), { ring: 1.1, since: 0 }); // dances round the fire
     });
   }
   // Lost: a hearth kicked apart, broken gear, and the few who are left.
@@ -456,6 +456,7 @@ export class Camp {
       this.tufts.count = name === "victory" || name === "defeat" ? 300 : 430; // pays for the crowd there
       const cast = { title: ["camp", "patrol"], create: ["camp", "create"], lobby: ["lobby"], victory: ["victory"], defeat: ["defeat"], closed: ["lost"] }[name];
       for (const a of this.everyone) a.root.visible = cast.includes(a.group);
+      for (const a of this.actors.victory) if (a.ring !== undefined) a.since = this.time; // in front of the fire as the scene opens
       // One of them holds out until the scene is on. Whoever wants no movement finds them down already.
       for (const a of this.actors.defeat) if (a.fallen !== undefined) { a.wait = state.still ? 0 : a.fallen; a.action.reset().play(); a.action.time = a.wait ? 0 : a.action.getClip().duration - .01; }
       this.renderer.shadowMap.needsUpdate = true;
@@ -536,10 +537,9 @@ export class Camp {
       const last = a.action, { action, times } = a.routine[a.turn = (a.turn + 1) % a.routine.length];
       action.reset().play().crossFadeFrom(last, .28); action.timeScale = a.pace; a.action = action; a.left += times * action.getClip().duration;
     }
-    if (a.ring !== undefined) { // round and round the fire
-      const speed = 1.25, r = 1.8, d = a.ring + t * speed / r;
-      a.root.position.set(HEARTH[0] + Math.sin(d) * r, 0, HEARTH[1] + Math.cos(d) * r); a.root.rotation.y = d + Math.PI / 2;
-      a.action.timeScale = speed / (a.action.getClip().stride * a.size);
+    if (a.ring !== undefined) { // round and round the fire, on the circle the dance was made for
+      const { round, turn } = a.action.getClip(), r = round * a.size, d = a.ring - (t - a.since) * turn;
+      a.root.position.set(HEARTH[0] + Math.sin(d) * r, 0, HEARTH[1] + Math.cos(d) * r); a.root.rotation.y = d - Math.PI / 2;
     }
     if (a.march !== undefined) { // out of the woods, past the fire and back in
       const speed = .62, long = 23, d = ((t * speed - a.march) % long + long) % long, x = d - long / 2, z = -6.3 - .5 * Math.cos(x * .4);
