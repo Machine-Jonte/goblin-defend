@@ -811,7 +811,7 @@ export const ArenaView = class {
           this.release(visual);
           this.creeps.delete(id);
         } else {
-          const end = this.world.exitPortal.position.z + 0.61 + Math.max(1, visual.height);
+          const end = this.world.exitPortal.position.z + 0.52 + Math.max(1, visual.height);
           visual.obj.position.z = Math.min(end, visual.obj.position.z + Math.max(1.4, visual.speedHint * 1.4) * lifecycleElapsed);
           visual.obj.rotation.y = 0;
           visual.exitFinished = visual.obj.position.z >= end;

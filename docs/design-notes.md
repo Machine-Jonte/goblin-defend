@@ -75,14 +75,15 @@ src/models/portals.js builds gate-entrance (a horned beast's skull in basalt,
 with fire in the cracks) and gate-exit (an arch of bent boughs on two mossy
 trunks, tied with rope). makePortal in world.js clones one onto each portal and
 lays the magic and its light on the ground. Both are built round the same opening:
-0.84 to each side, straight to 1.62, then a half circle. Keep it clear, as
+0.84 to each side, straight to 1.62, then a half circle. The exit's magic is wider and
+runs on into the boughs and the ground, so no gap shows round it. Keep it clear, as
 creatures walk through it and are cut off at the magic. The magic is computed in
 its shader from low frequencies only: finer threads turned to grain at the size a
 gate has on a phone.
 
 The exit is nothing but its portal: upright across the path like the entrance, a
-third larger so that its trunks fill the opening in the kerb, with flagstones from
-the board's edge to the log path. The camera sees it from above: do not lean it
+third larger so that its trunks fill the opening in the kerb. Nothing leads on behind
+it: there is no path, only grass and a closed fence. The camera sees it from above: do not lean it
 towards the camera, it then looks fallen over and turned away from the goblins.
 The fort on the menu's ridge is `keep()` in camp-props.js.
 
@@ -92,7 +93,7 @@ The board is a clearing in one goblin forest: pines close in behind the skull's
 gate, oaks stand round the blue portal, both line the sides, over ferns, bushes and mossy
 stone. One muted green, darker the deeper in, so the pale board stays the brightest
 thing on screen; the ground beside the kerb is kept quiet. Only what belongs to a
-gate stands there once: stake walls and fire bowls north, log path, fences and
+gate stands there once: stake walls and fire bowls north, a fence and
 lanterns south. Do not add lone props or bright flowers: they read as clutter. The
 shapes are in src/models/scenery.js, the layout in src/render/surroundings.js
 (seeded, so every player sees the same). What grows comes in numbers, one

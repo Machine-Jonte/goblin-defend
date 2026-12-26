@@ -76,11 +76,7 @@ export function boughGate() {
     moss([s * 1.3, 1.02, .24], .13, 1.2); moss([s * 1.2, .16, .42], .17, .6);
     toadstool([s * 1.52, .06, .5], .11); toadstool([s * 1.34, .04, .62], .075);
   });
-  // Flagstones from the board's edge through the gate to the log path.
-  for (const [z, d, cuts] of [[-.24, .4, [-.86, -.28, .4, .86]], [.18, .4, [-.86, -.42, .2, .86]], [.6, .4, [-.92, -.2, .46, .92]]]) for (let i = 1; i < cuts.length; i++) {
-    k.box(0x7f7a6b, [(cuts[i] + cuts[i - 1]) / 2, -.02 + k.random() * .02, z], [cuts[i] - cuts[i - 1] - .03, .14, d - .03], { chamfer: .035, tip: 0xb3ab95, jitter: .1, facets: true });
-  }
-  for (const z of [.17, -.19]) k.tube(LOGS[z > 0 ? 1 : 0][0], Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 - i / 8), R = 1.085; return [Math.cos(a) * R, 1.6 + Math.sin(a) * R, z]; }), .165, { sides: 9, edgy: true, tip: LOGS[1][1], jitter: .08, paint: bark });
+  for (const z of [.13, -.21]) k.tube(LOGS[z > 0 ? 1 : 0][0], Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 - i / 8), R = 1.085; return [Math.cos(a) * R, 1.6 + Math.sin(a) * R, z]; }), .165, { sides: 9, edgy: true, tip: LOGS[1][1], jitter: .08, paint: bark });
   for (const a of [22, 58, 90, 122, 158]) { const x = Math.cos(a / DEG), y = Math.sin(a / DEG); for (const d of [-2.4, 2.4]) cord([Math.cos((a + d) / DEG) * 1.085, 1.6 + Math.sin((a + d) / DEG) * 1.085, -.01], .27, .036, { sides: 14, rot: [0, 90, a - 90], scale: [1.32, .72, 1] }); moss([x * 1.27, 1.62 + y * 1.27, .1], .1 + a % 4 * .015, .6); }
   return k;
 }

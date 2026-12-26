@@ -413,7 +413,7 @@ export const World = class {
     this.exitPortal = this.makePortal("exit", 0x1f7dff, 0x06205e, 0x9fe8ff);
     this.exitPortal.position.set(colX(GOAL.c), -0.15, rowZ(GOAL.r) + 0.85);
     this.scene.add(this.exitPortal);
-    this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z - 0.315), new Plane(new Vector3(0, 0, -1), this.exitPortal.position.z + 0.61)];
+    this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z - 0.315), new Plane(new Vector3(0, 0, -1), this.exitPortal.position.z + 0.52)];
     this.creaturePortalMaterials = new WeakMap();
     this.scene.add(surroundings(this));
   }
@@ -428,10 +428,12 @@ export const World = class {
     gate.name = kind + "-stone-arch";
     gate.traverse(mesh => mesh.castShadow = mesh.receiveShadow = true);
     stand.add(gate);
-    const boundary = [[-0.84, 0.03], [0.84, 0.03]];
+    // Between the boughs the magic runs on into the wood and the ground, so no gap shows round it.
+    const wide = kind === "exit" ? 0.95 : 0.84, reach = kind === "exit" ? 1.04 : wide, foot = kind === "exit" ? -0.14 : 0.03;
+    const boundary = [[-reach, foot], [reach, foot]];
     for (let j = 0; j <= 24; j++) {
       const angle = j / 24 * Math.PI;
-      boundary.push([Math.cos(angle) * 0.84, 1.62 + Math.sin(angle) * 0.84]);
+      boundary.push([Math.cos(angle) * reach, 1.62 + Math.sin(angle) * reach]);
     }
     const vertices = [];
     for (let j = 0; j < boundary.length; j++) {
@@ -460,6 +462,9 @@ export const World = class {
         portalHot: {
           value: new Color(hot)
         },
+        portalWide: {
+          value: wide
+        },
         portalFire: {
           value: kind === "entrance" ? 1 : 0
         }
@@ -469,7 +474,7 @@ export const World = class {
       forceSinglePass: true,
       vertexShader: `varying vec2 gatePosition;
         void main() { gatePosition=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `uniform float portalTime; uniform float passageTime; uniform vec3 portalColor; uniform vec3 portalDeep; uniform vec3 portalHot; uniform float portalFire; varying vec2 gatePosition;
+      fragmentShader: `uniform float portalTime; uniform float passageTime; uniform vec3 portalColor; uniform vec3 portalDeep; uniform vec3 portalHot; uniform float portalWide; uniform float portalFire; varying vec2 gatePosition;
         void main() {
           // Seen from high above, so the middle sits low and height counts for less.
           vec2 p=vec2(gatePosition.x,(gatePosition.y-1.2)*0.72);
@@ -482,8 +487,8 @@ export const World = class {
           float veins=0.5+0.5*sin(wind*5.0-r*7.0-time*0.8+sway);
           float body=smoothstep(0.1,0.95,arms*0.75+veins*0.35);
           float crest=smoothstep(0.72,1.0,arms)*smoothstep(0.35,0.9,veins);
-          float edge=min(0.84-abs(p.x),gatePosition.y-0.03);
-          edge=min(edge,0.84-length(vec2(p.x,max(0.0,gatePosition.y-1.62))));
+          float edge=min(portalWide-abs(p.x),gatePosition.y-0.03);
+          edge=min(edge,portalWide-length(vec2(p.x,max(0.0,gatePosition.y-1.62))));
           float rim=1.0-smoothstep(0.0,0.17,edge);
           float heart=exp(-r*r*26.0)*(0.85+0.15*sin(time*3.0));
           vec3 light=mix(portalDeep,portalColor,body*(0.35+0.65*smoothstep(0.85,0.15,r)));
@@ -506,7 +511,7 @@ export const World = class {
         }`
     });
     const veil = new Mesh(opening, energy);
-    veil.position.z = 0.315;
+    veil.position.z = kind === "exit" ? 0.25 : 0.315;
     veil.name = kind + "-portal-veil";
     stand.add(veil);
     portal.userData.passageTime = energy.uniforms.passageTime;
