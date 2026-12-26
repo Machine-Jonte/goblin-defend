@@ -513,13 +513,13 @@ export class Rig {
     const r1 = -(thigh - rest(H, K)) / RAD, r2 = -(shin - rest(K, A)) / RAD - r1;
     pose["leg" + side] = [r1, 0, splay]; pose["shin" + side] = [r2, 0, 0]; pose["foot" + side] = [-r1 - r2 + pitch, 0, -splay];
   }
-  // Arms that walk too: turns the arm and the elbow until the wrist is at `to`, however the
-  // chest leans, and holds the fist level but for `pitch`. Needs a hand joint.
-  plant(pose, side, to, pitch = 0) {
-    const S = this.at("arm" + side), upper = this.at("fore" + side).clone().sub(S), lower = this.at("hand" + side).clone().sub(this.at("fore" + side));
+  // Arms that walk too, and legs under hips that move: turns the first two joints of `limb` until
+  // the third is at `to`, however the body leans, and holds that one level but for `pitch`.
+  plant(pose, side, to, pitch = 0, limb = ["arm", "fore", "hand"]) {
+    const [first, second, end] = limb.map(name => name + side), S = this.at(first), upper = this.at(second).clone().sub(S), lower = this.at(end).clone().sub(this.at(second));
     const m = new Matrix4(), a = new Quaternion(), b = new Quaternion(), v = new Vector3(), r = [0, 0, 0];
     let at = new Vector3();
-    for (const name of ["root", "hips", "chest"]) {
+    for (const name of limb[0] === "leg" ? ["root", "hips"] : ["root", "hips", "chest"]) {
       const p = pose[name] || [], own = this.at(name).clone().sub(at);
       at = this.at(name);
       m.multiply(new Matrix4().compose(own.add(v.set(p[3] || 0, p[4] || 0, p[5] || 0).multiplyScalar(this.scale)), turn(p, a), v.set(1, 1, 1)));
@@ -535,7 +535,7 @@ export class Rig {
     }
     const level = new Quaternion().setFromRotationMatrix(m).multiply(turn([r[0], 0, r[1]], a)).multiply(turn([r[2], 0, 0], b)).invert().multiply(turn([pitch, 0, 0], a));
     const e = new Euler().setFromQuaternion(level, "YXZ");
-    pose["arm" + side] = [r[0], 0, r[1]]; pose["fore" + side] = [r[2], 0, 0]; pose["hand" + side] = [e.x / RAD, e.y / RAD, e.z / RAD];
+    pose[first] = [r[0], 0, r[1]]; pose[second] = [r[2], 0, 0]; pose[end] = [e.x / RAD, e.y / RAD, e.z / RAD];
   }
   // Holds the lowest point of every key at the ground while `root` tumbles.
   settle(keys, float = 0) {

@@ -65,7 +65,7 @@ export function troll() {
   const moves = { step: .34, duty: .66, lift: .07, arms: { duty: .66, lift: .09, lead: .75 } };
   return k.creature("gd2-troll", 1.05, rig => biped({
     ...moves, speed: 1.1 / 1.45, bob: .016, sway: .015, lean: 0, twist: 6, roll: 5, crouch: .025, nod: 4, idle: 2.8, look: 0, arms: {}, death: fall,
-    extra: (p, t, wave, still) => knuckles(rig, p, t, still, moves)
+    extra: (p, t, wave, still) => { swagger(p, t, wave, still); fours(rig, p, t, still, moves); }
   })(rig));
 }
 // It rears, its arms slide apart and it drops flat on its belly, all four limbs spread.
@@ -86,12 +86,24 @@ function fall(rig, p) {
   ];
   return rig.clip("Death", keys.map(k => k[0]), keys.map(k => k[1]));
 }
-// Walks the fists over the ground at the pace of the feet, each after the foot of its own side.
-function knuckles(rig, p, t, still, { step, duty, arms }) {
+// The hips swing out over the leg that carries them, drop on the side of the other and turn with
+// the step; the chest goes its own way in front of them.
+function swagger(p, t, wave, still) {
+  const x = still ? .022 * wave(t) : .062 * wave(t, -.08), roll = still ? 3 * wave(t) : 11 * wave(t, -.08), yaw = still ? 2 * wave(t, .1) : -12 * Math.cos(t * TAU), pitch = still ? 0 : 3.5 * Math.cos(t * 2 * TAU);
+  p.hips = [pitch, yaw, roll, x, p.hips[4] + (still ? 0 : .012 * Math.cos(t * 2 * TAU)), 0];
+  p.chest = [p.chest[0] - pitch, p.chest[1] - yaw, p.chest[2] - roll, -x * .8, 0, 0];
+}
+// Walks feet and fists over the ground at one pace, each fist after the foot of its own side.
+function fours(rig, p, t, still, { step, duty, lift, arms }) {
+  const walk = (limb, side, phase, duty, long, lift, rest, pitch) => {
+    const at = phase % 1, down = still || at < duty, u = down ? at / duty : (at - duty) / (1 - duty);
+    const z = still ? rest : (down ? .5 - u : -.5 + u * u * (3 - 2 * u)) * long, y = down ? 0 : Math.sin(Math.PI * u) * lift;
+    rig.plant(p, side, rig.at(limb[2] + side).clone().add(new Vector3(0, y, z).multiplyScalar(rig.scale)), down ? 0 : pitch(u), limb);
+  };
   for (const [s, side] of [[1, "L"], [-1, "R"]]) {
-    const at = (t + arms.lead + (s > 0 ? 0 : .5)) % 1, long = step * arms.duty / duty, down = still || at < arms.duty, u = down ? at / arms.duty : (at - arms.duty) / (1 - arms.duty);
-    const z = still ? s * -.025 : (down ? .5 - u : -.5 + u * u * (3 - 2 * u)) * long, y = down ? 0 : Math.sin(Math.PI * u) * arms.lift;
-    rig.plant(p, side, rig.at("hand" + side).clone().add(new Vector3(0, y, z).multiplyScalar(rig.scale)), down ? 0 : Math.sin(Math.PI * u) * (s > 0 ? 24 : -8));
+    const phase = t + (s > 0 ? 0 : .5);
+    walk(["leg", "shin", "foot"], side, phase, duty, step, lift, s * .03, u => Math.sin(Math.PI * Math.min(1, u * 1.35)) * 24 * (u < .62 ? 1 : -.4));
+    walk(["arm", "fore", "hand"], side, phase + arms.lead, arms.duty, step * arms.duty / duty, arms.lift, s * -.025, u => Math.sin(Math.PI * u) * (s > 0 ? 24 : -8));
   }
 }
 // Where a hand holds: `x` along the grip, away from the thumb, `y` up, `z` out of its back. The left
