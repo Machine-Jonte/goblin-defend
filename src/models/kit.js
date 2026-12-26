@@ -344,7 +344,7 @@ export class Kit {
       return bone;
     });
     this.bones.forEach((j, i) => j.parent && made[this.bones.findIndex(k => k.name === j.parent)].add(made[i]));
-    const dress = this.gears.length || this.shares ? this.wardrobe(g, b.gear, this.shares && b.corner) : null, shape = dress ? dress({}) : g;
+    const dress = this.gears.length || this.shares ? this.wardrobe(g, b.gear, (this.fine || this.shares) && b.corner) : null, shape = dress ? dress({}) : g;
     const mesh = new SkinnedMesh(shape, unitMaterial()), root = new Group(), rig = new Group();
     mesh.name = name; rig.name = name + "_rig"; root.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
