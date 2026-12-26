@@ -217,18 +217,33 @@ export class Camp {
     young.push([-17.6, -4.6, 1.5, 1.7, 3], [15.4, -9, 2, 2.2, 2], [18.6, -4.4, 1.4, 1.6, 5]);
     for (let i = 0; i < 2; i++) this.scatter(props.giant(31 + i * 17, 8 - i), old.filter((_, n) => n % 2 === i), { shadow: false }); // theirs would black out the clearing
     this.plants("tree-pine", young);
-    this.scatter(props.stump(), [[-3.5, 1.9, 1], [4.1, -2.9, 1.15], [-6.4, -2.1, .9], [10.4, 1, 1.1]]);
+    const stumps = [[-3.5, 1.9, 1], [4.1, -2.9, 1.15], [-6.4, -2.1, .9], [10.4, 1, 1.1]];
+    this.scatter(props.stump(), stumps);
     // Mossy stone: boulders among the trees, and a few by the fire.
     const rocks = [[-4.2, -2.9, 1], [4.1, -4.5, 1.5], [-3.9, 3.3, .5], [-9.2, -6.6, 2.4], [9.2, -7.6, 2.6], [-17, -2.6, 1.4], [-10, -3, 1.1], [18.4, -2, 1.5], [11.6, -2, 1.1], [-6.9, 1.2, .8], [8.9, 3.8, .7], [-5, -9.9, 1.9], [5.3, -10.4, 2.2]];
     this.plants("rock-moss", fill(rocks, 28, () => { const x = (random() * 2 - 1) * 24, z = -28 + random() * 19; return pathAway(x, z) > 2 && [x, z, .6 + random() * 1.7]; }));
     // What grows low, thicker towards the trees. Nothing on the bare ground.
+    const bare = (x, z, from, r) => near(x, z, 0, 0) < from || pathAway(x, z) < .9 + r || near(x, z, 6.4, 1.9) < 2.6 + r || near(x * .5, z, 0, -6) < 2.2 + r || near(x, z, 15, 0) < 3 + r || near(x, z, -14, 0) < 2.2 + r * 5;
     const low = (from, r) => () => {
       const x = (random() * 2 - 1) * 21, z = -13 + random() * 20;
-      if (near(x, z, 0, 0) < from || pathAway(x, z) < .9 + r || near(x, z, 6.4, 1.9) < 2.6 + r || near(x * .5, z, 0, -6) < 2.2 + r || near(x, z, 15, 0) < 3 + r || near(x, z, -14, 0) < 2.2 + r * 5) return;
+      if (bare(x, z, from, r)) return;
       return r && z > 2 && Math.abs(x) < 24 ? undefined : [x, z, .8 + random() * .7 + r];
     };
-    this.plants("fern", fill([[-4.6, -1.9, 1.7], [-4.9, -3, 1.5], [4.6, -3.5, 1.6], [6, -3.9, 1.7], [-5.7, -4.6, 1.5], [5, -5.2, 1.4], [-4.4, 2.2, 1.2]], 58, low(4.4, .5)));
-    this.plants("bush", fill([[-6.3, -3.1, 1.3], [6.4, -4.9, 1.5], [-2.4, -9.2, 1.5], [2.4, -9.4, 1.6]], 16, low(6.4, .4)));
+    // Bushes and ferns are as wide as the gaps between the trees: each steps aside, or grows smaller where it is
+    // tight, until none of it reaches a trunk, a stump or the low boughs of a young pine. `r` is how far it spreads.
+    const round = (list, wide) => list.map(([x, z, s]) => [x, z, s * wide]), wood = [...round(old, .36), ...round(young, 1.09), ...round(stumps, .42)];
+    const aside = (r, from, edge, solid) => ([x, z, size]) => {
+      for (const s of [size, size * .8, size * .65]) for (let d = 0; d < 4; d += .1) for (let i = 0; i < 24; i++) {
+        const X = x + Math.sin(i / 24 * TAU) * d, Z = z + Math.cos(i / 24 * TAU) * d;
+        if (d && bare(X, Z, from, edge) || solid.some(([a, b, wide]) => near(X, Z, a, b) < wide + s * r + .08)) continue;
+        return [[X, Z, s]];
+      }
+      return []; // no room anywhere near
+    };
+    this.plants("fern", fill([[-4.6, -1.9, 1.7], [-4.9, -3, 1.5], [4.6, -3.5, 1.6], [6, -3.9, 1.7], [-5.7, -4.6, 1.5], [5, -5.2, 1.4], [-4.4, 2.2, 1.2]], 58, low(4.4, .5)).flatMap(aside(.58, 4.4, .5, wood)));
+    // Bushes keep off the boulders, the feast, the lamp post and each other as well.
+    const taken = [...wood, ...round(rocks, .6), [...WON, 3.6], [7.95, -.35, .4]], apart = aside(.72, 6.4, .4, taken);
+    this.plants("bush", fill([[-6.3, -3.1, 1.3], [6.4, -4.9, 1.5], [-4.3, -7.75, .85], [2, -10.7, 1.1]], 16, low(6.4, .4)).flatMap(spot => { const at = apart(spot); taken.push(...round(at, .5)); return at; }));
     this.tufts = this.plants("tuft", fill([], 430, low(3.7, 0)));
     this.plants("mushrooms", [[-4.1, .9, 1.2], [-5, -4.2, 1.4], [4.6, -4.9, 1.3]]);
     this.plants("pebbles", fill([[1.7, 3, 1], [-2.6, 2.6, 1.2]], 26, low(2.6, 0)));

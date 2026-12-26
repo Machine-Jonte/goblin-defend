@@ -15,12 +15,11 @@ export function still(k, ground) {
 const WOOD = 0x6b4a2e, WOODTIP = 0x9a7147, DARK = 0x3d2a1c, STONE = 0x7d7a78, STONETIP = 0xa9a49b, BONE = 0xe6d9b8, IRON = 0x8d97a3, ROPE = 0xb79a66;
 
 // An old conifer of the north, for eye level: bare for a man's height and more, with
-// dead snags and moss on the trunk, then boughs like the arena's pines, but longer.
+// dead snags on the trunk, then boughs like the arena's pines, but longer.
 export function giant(seed, tiers = 8) {
   const k = new Kit(); k.seed = seed;
   trunk(k, 4.3, .13, 0x3a2a22, 0x6b4f3c);
   for (let i = 0; i < 5; i++) { const a = k.random() * 6.28, y = .75 + i * .16, l = .2 + k.random() * .3; k.spike(0x33261f, [Math.sin(a) * .08, y, Math.cos(a) * .08], [Math.sin(a) * l, y - .04 + k.random() * .1, Math.cos(a) * l], .022, { n: 3, tip: 0x57483c }); }
-  for (let i = 0; i < 4; i++) { const a = i * 1.57 + .5; k.ball(0x3f6233, [Math.sin(a) * .17, .05 + i % 2 * .05, Math.cos(a) * .17], [.1, .07, .1], { rough: .4, tip: 0x6f9148, detail: 0 }); }
   for (let i = 0; i < tiers; i++) {
     const t = i / tiers;
     skirt(k, i % 2 ? 0x1b4034 : 0x16362d, i % 2 ? 0x3c6e50 : 0x315f47, 1.35 + t * 3, (.95 - t * .74) * (.88 + k.random() * .24), .72 - t * .2, 9 - (i >> 1), [(k.random() - .5) * .08, (k.random() - .5) * .08]);
