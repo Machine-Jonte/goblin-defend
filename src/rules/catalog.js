@@ -85,7 +85,7 @@ const sendingRoster = {
     n: 4,
     close: .6,
     tint: null,
-    scale: .74,
+    scale: .61,
     slowed: 1.5
   },
   orc: {
@@ -113,7 +113,7 @@ const sendingRoster = {
     lives: 5,
     n: 1,
     tint: null,
-    scale: 1.45,
+    scale: 1.3,
     regrowth: .01
   },
   skeleton: {
@@ -235,7 +235,7 @@ const sendingRoster = {
     lives: 1,
     n: 1,
     tint: null,
-    scale: 1
+    scale: .58
   },
   sovereign: {
     name: "Abyss Sovereign",

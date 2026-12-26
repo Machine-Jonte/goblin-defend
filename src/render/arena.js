@@ -332,6 +332,7 @@ export const ArenaView = class {
     const size = look.scale * lookScale(e.key, visual.look);
     visual.obj.scale.setScalar(size);
     visual.height = modelHeight(visual.obj, look.model) * size;
+    visual.top = modelTop(visual.obj, look.model) * size;
     visual.dying = false;
     visual.passageGeneration = (visual.passageGeneration || 0) + 1;
     visual.exiting = false;
@@ -900,13 +901,13 @@ export const ArenaView = class {
       if (l.status && !l.dying && dots < 395) {
         const active = STATUS_LOOKS.filter(([bit]) => l.status & bit);
         active.forEach(([, color], index) => {
-          s.copy(l.obj.position), s.y += l.height + .22;
+          s.copy(l.obj.position), s.y += l.top + .22;
           s.add(this.frameOffset.set((index - (active.length - 1) / 2) * .18, .16, 0).applyQuaternion(i));
           n.compose(s, i, a.set(1, 1, 1)), this.statusDots.setMatrixAt(dots, n), this.statusDots.setColorAt(dots++, c.set(color));
         });
       }
       if (l.dying || l.hp >= 100 || o >= 200 || l.obj.position.z < this.world.entrancePortal.position.z || l.obj.position.z > this.world.exitPortal.position.z) continue;
-      s.copy(l.obj.position), s.y += l.height + 0.22, n.compose(s, i, a.set(0.56, 0.1, 1)), this.barBg.setMatrixAt(o, n);
+      s.copy(l.obj.position), s.y += l.top + 0.22, n.compose(s, i, a.set(0.56, 0.1, 1)), this.barBg.setMatrixAt(o, n);
       let h = Math.max(0, l.hp) / 100,
         u = this.frameOffset.set(-(1 - h) * 0.26, 0, 0).applyQuaternion(i);
       n.compose(s.add(u), i, a.set(0.52 * h, 0.065, 1)), this.barFg.setMatrixAt(o, n), this.barFg.setColorAt(o, c.set(h > 0.5 ? 6217822 : h > 0.25 ? 16763196 : 16734797)), o++;
@@ -988,12 +989,14 @@ export function stepOut(visual, moved, dt) {
   walk.weight = 1 - mix, run.weight = mix, walk.timeScale = rate * slow, run.timeScale = rate * fast;
 }
 // Up to the top of its hat, but not to the top of a flag.
-function modelHeight(object, model) {
+function modelTop(object, model) {
   const { size } = spec(model);
-  let top = size;
+  let top = 0;
   object.traverse(mesh => { if (mesh.isSkinnedMesh && mesh.geometry.boundingBox && mesh.material.userData.unit) top = Math.max(top, mesh.geometry.boundingBox.max.y); });
-  return Math.min(top, size * 1.25);
+  return Math.min(top || size, size * 1.25);
 }
+// The troll goes on all fours, but is as big as one standing up.
+const modelHeight = (object, model) => Math.max(spec(model).size, modelTop(object, model));
 function angleDelta(r, e) {
   return Math.atan2(Math.sin(e - r), Math.cos(e - r));
 }
