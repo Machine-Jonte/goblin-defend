@@ -874,7 +874,7 @@ export const ArenaView = class {
         const feet = Math.max(.7, l.height * .65);
         if (l.dying && l.lies) {
           // From under its feet to under the whole of the body, as that comes down.
-          const { lies } = l, down = Math.min(1, l.deathAge / lies.time) ** 2, size = l.obj.scale.x * 1.5, left = 1 - l.sunk;
+          const { lies } = l, down = Math.min(1, l.deathAge / lies.time) ** 4, size = l.obj.scale.x * 1.5, left = 1 - l.sunk;
           this.fallenAt(l, down);
           a.set((feet + (lies.wide * size / .9 - feet) * down) * left, 1, (feet + (lies.long * size / .65 - feet) * down) * left);
           s.y = .11;
