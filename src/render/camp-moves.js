@@ -1,5 +1,5 @@
-// How the clan behaves when a match is over: moves for a won fight and for a lost one, as clips on
-// the units' own rigs. A pose is written as in kit.js: degrees, and model units off the rest pose.
+// How the clan behaves when a match is over: moves for a won fight, a lost one and a lost connection,
+// as clips on the units' own rigs. A pose is written as in kit.js: degrees, and model units off the rest pose.
 import { Euler, Matrix4, Quaternion, Vector3 } from "../vendor/three/three.module.js";
 
 const SIDES = [[1, "L"], [-1, "R"]];
@@ -186,6 +186,41 @@ const MOVES = {
     const breath = wave(t), p = { root: [0, 0, 0, 0, 0, 0], hips: [5, 0, 2 * wave(t, .3), 0, -.10 + .008 * breath, 0], chest: [15 - 3 * breath, 0, 0], head: [26 + 4 * wave(t, .85), 7 * wave(t, .4), 6] };
     return brace(rig, p, s => [s * .09, 0, .15]);
   }, 40),
+  // ---- cut off ----
+  // A hand over its eyes, it looks as far as it can to one side, then to the other, and back again: was that something?
+  peer: rig => rig.loop("Peer", 4.2, t => {
+    const up = ease(t, [[0, 0], [.10, 1], [.90, 1], [1, 0]]), look = ease(t, [[0, 0], [.08, 0], [.20, 1], [.40, .9], [.54, -1], [.66, -.92], [.73, .1], [.80, -1.08], [.90, -.9], [1, 0]]), far = Math.abs(look);
+    const p = stand(rig, .035 + .03 * far * up, { wide: 7, lean: 10 * up });
+    p.hips[1] = 14 * look; p.hips[3] = .035 * look; p.chest[1] = (look < 0 ? 44 : 34) * look; p.chest[2] = -5 * look; p.head = [-6 + 3 * wave(t * 5) * up, (look < 0 ? 16 : 30) * look, -10 * up];
+    // The hand keeps to its brow as the head turns.
+    const [x, out, bend, turn] = ease(look, [[-1, [43, 111, -39, 56]], [0, [26, 97, -52, 46]], [1, [-17, 90, -52, 20]]]);
+    arm(p, "L", ease(up, [[0, [-14, 6, -40]], [1, [x, out, bend]]]), turn * up); arm(p, "R", [22 * up - 12, 22 * up + 4, -44]);
+    trail(p, t, .7);
+    for (const [s, side] of SIDES) p["ear" + side][2] += s * 14 * up;
+    return p;
+  }, 64),
+  // Bent double to look into or under something: one side, the other side, once more from closer by.
+  stoop: rig => rig.loop("Stoop", 3.4, t => {
+    const low = ease(t, [[0, 0], [.16, 1], [.56, .9], [.66, 1.15], [.82, 1.1], [1, 0]]), side = ease(t, [[0, 0], [.14, 0], [.28, 1], [.42, -1], [.54, -.9], [.66, .2], [1, 0]]);
+    const p = stand(rig, .10 * low, { wide: 9, lean: 50 * low });
+    p.hips[5] = -.05 * low; p.hips[3] = .03 * side; p.chest[1] = 14 * side; p.head = [-24 * low, 26 * side, 20 * side];
+    arm(p, "L", [-30 * low, 16, -44 + 8 * low]); arm(p, "R", [34 * low - 10, 18 + 12 * low, -46]);
+    return trail(p, t, .8);
+  }, 54),
+  // Nothing. Both hands out, a shake of the head, and its ears and shoulders sink.
+  shrug: rig => rig.loop("Shrug", 3.6, t => {
+    const up = ease(t, [[0, 0], [.14, 1], [.46, .92], [.62, 0], [1, 0]]), sad = ease(t, [[0, 0], [.46, 0], [.64, 1], [.86, 1], [1, 0]]), no = up * wave(t * 5);
+    const p = stand(rig, .03 + .05 * sad - .02 * up, { wide: 6, lean: 18 * sad - 7 * up });
+    p.head = [12 * sad - 10 * up, 15 * no, 13 * up]; p.chest[1] = 0;
+    for (const [, side] of SIDES) arm(p, side, ease(up, [[0, [-10 - 8 * sad, 0, -34 + 20 * sad]], [1, [-34, 52, -74]]]), 62 * up);
+    return trail(p, t, .4, 30 * sad);
+  }, 58),
+  // Off the ground between .28 and .72 of the way, its knees up; camp.js carries it across.
+  hop: rig => rig.loop("Hop", .62, t => {
+    const u = Math.min(1, Math.max(0, (t - .28) / .44)), air = 4 * u * (1 - u), p = stand(rig, ease(t, [[0, .02], [.2, .10], [.34, 0], [.68, 0], [.82, .10], [1, .02]]), { wide: 5, lean: ease(t, [[0, 6], [.2, 28], [.5, 8], [.82, 26], [1, 6]]) });
+    for (const [s, side] of SIDES) { p["leg" + side][0] -= 56 * air; p["shin" + side][0] += 74 * air; arm(p, side, [ease(t, [[0, -10], [.2, 40], [.5, -70], [.82, -20], [1, -10]]), 18 + 26 * air, -40]); }
+    return trail(p, t, 1.4);
+  }, 22),
 };
 // Made once for each kind of creature: their rigs are alike.
 const made = new Map();
