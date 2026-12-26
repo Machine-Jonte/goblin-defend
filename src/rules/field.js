@@ -239,9 +239,9 @@ export const Field = class {
     if (this.dead) return "you are out";
     if (this.researched.has(key)) return "already researched";
     if (!this.building("hub")) return "build an Engineering Hub first";
-    if (this.researching) return "the Engineering Hub is busy";
     const { needs, cost } = RESEARCH[key];
     if (needs && !this.researched.has(needs)) return `research ${RESEARCH[needs].name} first`;
+    if (this.researching) return "the Engineering Hub is busy";
     return this.gold < cost ? "not enough gold" : null;
   }
   // `now` is the match clock, which runs below zero during the building time

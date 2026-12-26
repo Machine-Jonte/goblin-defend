@@ -7,7 +7,7 @@ import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
 import { SEND_KEYS, SPELLS, SPELL_KEYS, SPELL_COST, TRAINING, lookOf, packSize, spellAmount, trainedLevel, trainingCost, unitStats } from "../rules/training.js";
 import { soloWave, waveCounts } from "../rules/waves.js";
-import { RESEARCH, RESEARCH_BRANCHES, towerUnlocked } from "../rules/research.js";
+import { RESEARCH, RESEARCH_BRANCHES, missingFor, towerUnlocked } from "../rules/research.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
 import { soundSettings, bindSoundSettings } from "./sound-settings.js";
@@ -243,6 +243,7 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 .study .about h3 { margin:0; font:400 17px/1.15 var(--title); }
 .study .about p { margin:0; grid-column:1; font-size:12px; line-height:1.3; }
 .study .about .slab { grid-column:2; grid-row:1 / span 3; min-width:112px; min-height:46px; font-size:15px; }
+.study .about .locked { color:var(--gold); } .study .about .lock { margin-right:5px; }
 .study .about .price { display:flex; align-items:center; justify-content:center; gap:4px; }
 .study .about .slab small { display:block; font:800 11px/1.2 var(--plain); letter-spacing:0; }
 /* The way to the large buildings, until they stand. */
@@ -902,12 +903,22 @@ export const Hud = class {
       if (state !== "open") button.append(state === "busy" ? el("span", "bar", "<i></i>") : el("i", state === "done" ? "mark tick" : "mark lock"));
     }
     const done = field.researched.has(this.studySel), active = busy?.[0] === this.studySel;
-    this.q("#research .about").innerHTML = `<h3>${name}</h3><p>${escapeHtml(tower ? TOWERS[tower].blurb : `Every tower can be raised to level ${level}. The Hub grows with it.`)}</p>` +
-      (done ? "<p><b>Researched.</b></p>" : !hub ? this.placeButton("hub", field) : active ? `<p><b>Ready in ${left}s.</b></p>` :
-        `${why && why !== "not enough gold" ? `<p><b>${escapeHtml(why[0].toUpperCase() + why.slice(1))}.</b></p>` : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : `Research, ${time}s`}</small></button>`);
+    const missing = missingFor(field.researched, this.studySel);
+    // What is missing is said in full; there is nothing to press while it is on its way.
+    const coming = missing[0] && busy?.[0] === missing[0], names = missing.map(id => RESEARCH[id].name);
+    const say = words => `<p><b>${escapeHtml(words)}.</b></p>`;
+    const about = `<h3>${name}</h3><p>${escapeHtml(tower ? TOWERS[tower].blurb : `Every tower can be raised to level ${level}. The Hub grows with it.`)}</p>` +
+      (done ? say("Researched") : !hub ? this.placeButton("hub", field) : active ? say(`Ready in ${left}s`) :
+        missing.length ? `<p class="locked"><i class="lock"></i><b>Locked. ${coming ? `${names[0]} is ready in ${left}s${names[1] ? `, then research ${names[1]}` : ""}` : `Research ${names.join(", then ")} first`}.</b></p>` +
+          (coming ? "" : `<button type="button" class="slab green go">Go to ${names[0]}</button>`) :
+        `${busy ? say(`The Hub is busy. ${RESEARCH[busy[0]].name} is ready in ${left}s`) : why && why !== "not enough gold" ? say(why[0].toUpperCase() + why.slice(1)) : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : `Research, ${time}s`}</small></button>`);
+    // Written only when it changed: a button replaced under a finger loses the tap.
+    if (about !== this.studyAbout) this.q("#research .about").innerHTML = this.studyAbout = about;
     this.bindBuilding("#research", "hub", field);
     const begin = this.q("#research .begin");
     if (begin) begin.onclick = () => this.h.research(this.studySel);
+    const go = this.q("#research .go");
+    if (go) go.onclick = () => this.showResearch(true, missing[0]);
     this.studyBars(busy, now);
   }
   studyBars(busy, now) {
