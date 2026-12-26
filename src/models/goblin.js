@@ -1,7 +1,7 @@
 // The goblin: big ears, a hooked nose, a cap it has long outgrown.
 import { biped } from "./kit.js";
 import { hoop, hoops, levels, plus, minus, cross, unit, between, flip } from "./cut.js";
-import { shingles, staves, leaf, feather, branch, trophy, PLANKS, BARK, MOSS, LICHEN, IVORY } from "./parts.js";
+import { shingles, staves, leaf, feather, branch, PLANKS, BARK, MOSS, LICHEN, IVORY } from "./parts.js";
 import { figure, mirrored, band, foot, palm, fingers, ear, earring, eye, brow, fold, strap, fitted, tread, TAU, TOOTH } from "./figure.js";
 import { Vector3 } from "../vendor/three/three.module.js";
 
@@ -170,19 +170,6 @@ function health(k) {
     fitted(k.on("head"), [0, .010, -.085], .90, () => k.both(s => { branch(k, [s * .15, 1.16, .06], [s * .3, 1.42, .02], .032, .13); leaf(k, [s * .05, 1.26, .08], [50, s * 40, 0], .16); }));
   });
 }
-// Count: they gather under a flag, then a bigger one. The pole is stuck in the belt and leans back
-// and to the right: straight up it would go through the head, which the goblin holds far back.
-function count(k) {
-  const flag = (w, h, top, more) => fitted(k.on("hips"), [-.100, .370, -.105], 1, () => {
-    k.limb(UMBER, [[0, 0, 0], [0, top, 0]], [.017, .015], { n: 5 });
-    k.limb(BARK, [[.05, top - .035, 0], [-.07 - w, top - .02, 0]], [.013, .012], { n: 4 });
-    k.plate(0x9a6b3c, [[0, 0], [-w, 0], [-w * .96, -h * .8], [-w * .7, -h], [-w * .45, -h * .82], [-w * .2, -h * 1.05], [0, -h * .85]], .02, { at: [-.03, top - .04, 0], tip: 0xc99a62 });
-    k.skin(RED, [-.016, .016].map(z => [[-w * .20, -h * .16], [-w * .80, -h * .16], [-w * .5, -h * .74]].map(([x, y]) => [x - .03, top - .04 + y, z])));
-    more?.();
-  }, [-35, 0, 30]);
-  k.gear("count", [1, 1], () => flag(.27, .21, 1.20));
-  k.gear("count", 2, () => flag(.38, .29, 1.30, () => trophy(k, [0, 1.335, 0], .058)));
-}
 // Speed: boots, hawk feathers behind the ears, then on the boots, and at last bigger ones
 // with leaves whirling round.
 function speed(k) {
@@ -203,7 +190,7 @@ export function goblin() {
   const body = torso(k);
   limbs(k, hand), knife(k.on("foreR"), hand), head(k), scarf(k), clothes(k, body);
   k.gear("health", [0, 7], () => cap(k));
-  health(k), count(k), speed(k);
+  health(k), speed(k);
   return k.creature("gd2-goblin", 1.3, scamper);
 }
 

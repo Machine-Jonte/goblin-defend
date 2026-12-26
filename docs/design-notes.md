@@ -340,8 +340,8 @@ the first); shamans already walking keep the one they left with.
 Training shows on the unit. `lookOf` packs the levels of its three subjects and
 the spell into one number that travels with every creature; the models dress by it
 (`gear` in `models/creatures-*.js`, `dressUnit` in `render/looks.js`): plates,
-shields, spikes, flags, mushrooms, a different costume for each spell, and 2%
-more size per level of health. The pictures in the menus are drawn from the same
+shields, spikes, mushrooms, a different costume for each spell, and 2%
+more size per level of health. Only the goblin's count does not show. The pictures in the menus are drawn from the same
 models in software (`render/unit-portrait.js`), as they change during a match
 when no spare WebGL context is around.
 
