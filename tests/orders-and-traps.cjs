@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 // What the two sides plan against each other: the order, the waits and the orcs' jobs of a
 // wave, and the traps that wait for it on the path.
 const {Field, STATUS, DUTY, GUARD_REACH, publicSnapshot} = require("../src/rules/field.js");
-const {TOWERS, UNITS, TICK, WAVE_SPREAD} = require("../src/rules/config.js");
+const {TOWERS, UNITS, TICK, WAVE_SPREAD, sendAllowance} = require("../src/rules/config.js");
 const {TRAP} = require("../src/rules/towers.js");
 const {WAIT_STEP, WAVE_WAIT, waveWait} = require("../src/rules/orders.js");
 const {START} = require("../src/rules/config.js");
@@ -60,11 +60,30 @@ const only = (field, unit) => field.creeps.filter(c => c.unit === unit);
   const wave = structuredClone(field.outbox);
   field.endRound();
   assert.deepEqual(waves[0], wave);
-  field.sendGold = 1e5;
+  assert.deepEqual([field.outbox, field.leftOut], [wave, []], "The whole plan carries over");
+  field.clearWave(), field.sendGold = 1e5;
   assert(field.repeatWave());
   assert.deepEqual(field.outbox, wave);
   assert(field.repeatWave());
   assert(waveWait(field.outbox) <= WAVE_WAIT);
+}
+{
+  // What the next round cannot pay for is left out by name, until it is bought after all.
+  const field = open();
+  field.sendGold = 1000;
+  for (const unit of ["orc", "troll", "goblin", "troll", "troll"]) field.queueUnit(unit);
+  field.arrangeWave({at: 0, unit: "orc", job: "troll", wait: 4});
+  field.sendGold = 0, field.endRound();
+  assert.equal(sendAllowance(2), 120);
+  assert.deepEqual(field.outbox, [["orc", 1, {job: "troll", wait: 4}], ["troll", 1]]);
+  assert.deepEqual(field.leftOut, [["goblin", 1, "not enough send gold"], ["troll", 2, "not enough send gold"]]);
+  const copy = new Field(1);
+  copy.restore(JSON.parse(JSON.stringify(field.snapshot(true, true))));
+  assert.deepEqual(copy.leftOut, field.leftOut);
+  field.sendGold = 80, field.queueUnit("troll");
+  assert.deepEqual(field.leftOut, [["goblin", 1, "not enough send gold"], ["troll", 1, "not enough send gold"]]);
+  field.endRound();
+  assert.deepEqual(field.leftOut, [["troll", 1, "not enough send gold"]], "Told anew every round");
 }
 {
   // Groups come out in the order chosen, a wait on top of the way between them.

@@ -591,6 +591,7 @@ export const Match = class {
     }
     if (action.op === "unsend") return field.outbox.some(([key]) => key === action.k) ? null : "not in the wave";
     if (action.op === "arrange") return field.whyNotArrange(action);
+    if (action.op === "clear") return field.outbox.length ? null : "no wave to clear";
     if (action.op === "repeat") return field.lastWave.length ? field.lastWave.every(([key]) => field.whyNotSend(key)) ? field.whyNotSend(field.lastWave[0][0]) : null : "no wave sent yet";
     if (action.op === "train") return field.whyNotTrain(action.k);
     if (action.op === "research") return field.whyNotResearch(action.k);
@@ -615,6 +616,7 @@ export const Match = class {
     else if (action.op === "unsend") field.unqueueUnit(action.k, action.i);
     else if (action.op === "arrange") field.arrangeWave(action);
     else if (action.op === "repeat") field.repeatWave();
+    else if (action.op === "clear") field.clearWave();
     else if (action.op === "train") field.train(action.k);
     else if (action.op === "research") field.research(action.k, Math.min(this.T, 0) || field.T);
     else if (action.op === "build") field.build(action.c, action.r, action.k);
@@ -699,7 +701,7 @@ export const Match = class {
   // What you build or send shows at once, when the host's rules allow it on what this
   // player last saw. The host still decides.
   predict(action) {
-    if (!["build", "upgrade", "sell", "send", "unsend", "arrange", "repeat", "train", "research"].includes(action.op) || !this.field?.readOnly) return;
+    if (!["build", "upgrade", "sell", "send", "unsend", "arrange", "repeat", "clear", "train", "research"].includes(action.op) || !this.field?.readOnly) return;
     if (this.actionError(this.mySeat, action, this.field)) return;
     const tower = this.field.towers.get(action.r * 11 + action.c);
     const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, at: action.at, unit: action.unit, to: action.to, job: action.job, wait: action.wait, type: tower?.type, lvl: tower?.lvl, now: this.T, since: this.now(), T: null};
@@ -740,6 +742,7 @@ export const Match = class {
   unsend(k, i) { return this.submit("unsend", {k, i}); }
   arrangeWave(at, unit, change) { return this.submit("arrange", {...change, at, unit}); }
   repeatWave() { return this.submit("repeat", {}); }
+  clearWave() { return this.submit("clear", {}); }
   setReady(value) { return this.submit("ready", {value, rd: this.field?.round}); }
   receiveIntent(action, sender) {
     const cached = this.intentReplies.get(sender)?.get(action.id);

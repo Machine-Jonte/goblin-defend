@@ -152,6 +152,8 @@ export const Bot = class {
     const f = this.f, L = this.skill;
     if (f.dead || this.ready) return;
     this.sentRound = f.round;
+    // It thinks of a new wave every round instead of changing the last one.
+    f.clearWave();
     const style = this.liking, seen = L.scouts ? scout(rivals) : null;
     const weights = seen ? {
       goblin: style.weights.goblin * Math.max(.2, 1.4 + 2 * (seen.single - seen.splash) - 2 * seen.slows),

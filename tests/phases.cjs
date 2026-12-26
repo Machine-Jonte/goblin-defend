@@ -77,7 +77,8 @@ function chain() {
   assert.equal(guest.send("goblin"), null, "A last pick still goes along");
   room.drain();
   near(until(room, 4), WAVE_PAUSE);
-  assert.equal(host.field.sent, 2 * packSize("goblin", {}));
+  // One goblin first, then the same again with one more.
+  assert.equal(host.field.sent, 3 * packSize("goblin", {}));
   assert.equal(boards(room).get(2).sent, 2 * packSize("goblin", {}));
   assert(host.field.left && boards(room).get(2).left, "Both waves walk");
 }

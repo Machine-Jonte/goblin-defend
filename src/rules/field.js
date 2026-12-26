@@ -38,7 +38,7 @@ const GUARD_LEAD = 1, GUARD_LAG = .5;
 const SNARE_REACH = .3;
 // What rivals are not shown of a player's arena: their gold, the wave they put together,
 // what they train and research, and traps nobody has stepped on yet.
-const SECRETS = ["g", "sg", "q", "lw", "tr", "rs", "rn"], SECRET_EVENTS = ["train", "research"];
+const SECRETS = ["g", "sg", "q", "lw", "lo", "tr", "rs", "rn"], SECRET_EVENTS = ["train", "research"];
 export function publicSnapshot(snapshot) {
   const shown = {...snapshot};
   for (const key of SECRETS) delete shown[key];
@@ -77,7 +77,7 @@ export const Field = class {
     this.eventLog = [];
     // Takes this player's queue, [[unit, count], ...], when it sets out.
     this.launch = t.launch || null;
-    this.id = e, this.lives = START_LIVES, this.gold = buildAllowance(1), this.sendGold = sendAllowance(1), this.round = 1, this.outbox = [], this.lastWave = [], this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.arcs = [], this.queue = [], this.nextId = 1, this.waves = 0, this.tv = 0, this.events = t.events || null;
+    this.id = e, this.lives = START_LIVES, this.gold = buildAllowance(1), this.sendGold = sendAllowance(1), this.round = 1, this.outbox = [], this.lastWave = [], this.leftOut = [], this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.arcs = [], this.queue = [], this.nextId = 1, this.waves = 0, this.tv = 0, this.events = t.events || null;
     // Chance (lightning) is drawn from here, so a restored arena rolls the same.
     this.luck = (t.seed ?? e) >>> 0;
     this.comboAt = {};
@@ -375,6 +375,8 @@ export const Field = class {
     if (entry?.[0] === key && !orders && !ordersOf(entry).job) entry[1]++;
     else this.outbox.push(queueEntry(key, 1, orders));
     this.sendGold -= UNITS[key].cost;
+    const out = this.leftOut.findIndex(([unit]) => unit === key);
+    if (out >= 0 && !--this.leftOut[out][1]) this.leftOut.splice(out, 1);
     return true;
   }
   // Takes one back from the group at `index`, or from the last group of its kind.
@@ -385,13 +387,26 @@ export const Field = class {
     this.sendGold += UNITS[key].cost;
     return true;
   }
-  // As much of the last wave again as the send gold allows.
+  // As much of the last wave again as the send gold allows, in its order and with its jobs and
+  // waits. What does not fit any more is in `leftOut`: [[unit, count, why]].
   fillFromLastWave() {
     let added = false;
     const spare = WAVE_WAIT - waveWait(this.outbox) - waveWait(this.lastWave);
-    for (const [key, count, {job, wait} = {}] of this.lastWave) for (let i = 0; i < count && !this.whyNotSend(key); i++) added = this.putInQueue(key, i && !job ? null : {job, wait: i || spare < 0 ? 0 : wait});
+    this.leftOut = [];
+    for (const [key, count, {job, wait} = {}] of this.lastWave) for (let i = 0; i < count; i++) {
+      const why = this.whyNotSend(key);
+      if (!why) { added = this.putInQueue(key, i && !job ? null : {job, wait: i || spare < 0 ? 0 : wait}); continue; }
+      const out = this.leftOut.find(([unit]) => unit === key);
+      if (out) out[1] += count - i; else this.leftOut.push([key, count - i, why]);
+      break;
+    }
     joinGroups(this.outbox);
     return added;
+  }
+  emptyQueue() {
+    for (const [key, count] of this.outbox) this.sendGold += UNITS[key].cost * count;
+    this.outbox = [], this.leftOut = [];
+    return true;
   }
   queueUnit(key) { return !this.readOnly && !this.whyNotSend(key) && this.putInQueue(key); }
   unqueueUnit(key, index) { return !this.readOnly && !this.dead && this.takeFromQueue(key, index); }
@@ -403,11 +418,16 @@ export const Field = class {
     return true;
   }
   repeatWave() { return !this.readOnly && !this.dead && this.fillFromLastWave(); }
+  clearWave() { return !this.readOnly && !this.dead && this.emptyQueue(); }
   // Everything queued leaves together, the next round pays, and every trap is set again.
+  // The same wave is queued for the next round, as the plan to change; a player who sent
+  // nothing goes on sending nothing.
   endRound() {
+    const sends = this.outbox.length > 0;
     this.round++;
+    this.leftOut = [];
     for (const tower of this.towers.values()) if (TOWERS[tower.type].trap) tower.state = TRAP.set, tower.seen = false, this.tv++;
-    if (this.outbox.length) {
+    if (sends) {
       this.sent += this.outboxCount;
       this.lastWave = this.outbox;
       this.outbox = [];
@@ -416,6 +436,7 @@ export const Field = class {
     const build = buildAllowance(this.round), send = sendAllowance(this.round);
     this.gold += build;
     this.sendGold = send + Math.min(this.sendGold, SEND_KEPT);
+    if (sends && !this.dead) this.fillFromLastWave();
     this.emit("round", {n: this.round, build, send});
   }
   // The creatures one unit is made of when it sets out at the end of `round`.
@@ -889,6 +910,7 @@ export const Field = class {
       cl: this.left,
       q: this.outbox.map(entry => [...entry]),
       lw: this.lastWave.map(entry => [...entry]),
+      lo: this.leftOut.map(entry => [...entry]),
       rs: [...this.researched],
       rn: this.researching && [...this.researching],
       tr: {...this.trained},
@@ -959,7 +981,7 @@ export const Field = class {
     this.removedRocks = new Set(e.rm || t.removedRocks || []);
     this.rockRemovals = e.rc ?? t.rockRemovals ?? this.removedRocks.size;
     for (const cell of this.removedRocks) this.obstacles[cell] = 0;
-    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = knownUnits(e.q), this.lastWave = knownUnits(e.lw), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
+    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = knownUnits(e.q), this.lastWave = knownUnits(e.lw), this.leftOut = knownUnits(e.lo), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
     this.blocked.set(this.obstacles);
     for (let n of t.towers) {
       let i = cellIndex(n.c, n.r);
@@ -1002,6 +1024,7 @@ export const Field = class {
     this.mirrorLeft = s.cl;
     this.outbox = knownUnits(s.q);
     this.lastWave = knownUnits(s.lw);
+    this.leftOut = knownUnits(s.lo);
     this.researched = new Set(s.rs);
     this.researching = simulationCopy(s.rn || null);
     this.trained = {...s.tr};
@@ -1057,6 +1080,7 @@ Field.prototype.predict = function (action) {
   if (action.op === "unsend") return this.takeFromQueue(action.k, action.i);
   if (action.op === "arrange") return !this.whyNotArrange(action) && (arrange(this.outbox, action), true);
   if (action.op === "repeat") return this.fillFromLastWave();
+  if (action.op === "clear") return this.emptyQueue();
   if (action.op === "train") return !this.whyNotTrain(action.k) && this.learn(action.k);
   if (action.op === "research") return !this.whyNotResearch(action.k) && this.beginResearch(action.k, action.now);
   const i = cellIndex(action.c, action.r), tower = this.towers.get(i);

@@ -25,18 +25,22 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, SEND_KEPT, build
   assert.deepEqual(waves.map(([, units]) => units), [[["goblin", 1]]]);
   assert.equal(field.round, 2);
   assert.equal(field.gold, saved + buildAllowance(2), "Build gold carries over");
-  assert.equal(field.sendGold, sendAllowance(2) + SEND_KEPT, "Of send gold the price of a Troll does");
+  assert.deepEqual(field.outbox, [["goblin", 1]], "The wave just sent is the plan for the next one");
+  assert.equal(field.sendGold, sendAllowance(2) + SEND_KEPT - UNITS.goblin.cost, "Of send gold the price of a Troll carries over");
+  assert(field.clearWave());
+  assert.deepEqual([field.outbox, field.sendGold], [[], sendAllowance(2) + SEND_KEPT]);
   assert.equal(SEND_KEPT, Math.max(...Object.values(UNITS).map(unit => unit.cost)));
-  // An empty queue sends nothing and keeps the last wave for repeating.
+  // An empty queue sends nothing, stays empty and keeps the last wave for repeating.
   field.endRound();
   assert.equal(field.round, 3);
   assert.equal(waves.length, 1);
+  assert.deepEqual(field.outbox, []);
   assert(field.repeatWave());
   assert.deepEqual(field.outbox, [["goblin", 1]]);
   field.endRound();
   assert.equal(waves.length, 2);
   // A wave has a limit.
-  field.sendGold = 1e6;
+  field.sendGold = 1e6, field.clearWave();
   for (let i = 0; i < 100; i++) field.queueUnit("troll");
   assert.equal(field.outboxCount, WAVE_LIMIT);
   assert.equal(field.whyNotSend("goblin"), "this wave is full");
