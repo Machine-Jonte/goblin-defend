@@ -13,12 +13,14 @@ export const GOAL = {
 };
 export const TICK = 1 / 30;
 export const START_LIVES = 20;
-// A match runs in rounds (rounds.js). Players build and queue units until the sending
-// phase is over, then everything queued walks out together and the next round pays.
-// Its sending phase starts once every board is clear. Round 1 is the building time
-// before the clock reaches 0:00.
+// A match runs in rounds (rounds.js). Everything queued walks out together, which pays
+// everyone for the next wave, and that one sets out once every board is clear. With several
+// players that is WAVE_PAUSE later, so that a last pick still reaches the host, but never
+// within ROUND_SECONDS of the wave before; alone, always ROUND_SECONDS later. Round 1 is the
+// building time before the clock reaches 0:00.
 export const SETUP_SECONDS = 60;
 export const ROUND_SECONDS = 30;
+export const WAVE_PAUSE = 2;
 // What a round pays into the two purses. Build gold is kept, and pays for towers, research
 // and training; send gold pays for units alone, and only change is kept of it.
 const allowance = (first, growth) => round => {

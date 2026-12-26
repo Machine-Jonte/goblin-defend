@@ -138,12 +138,12 @@ export const Bot = class {
   }
   // Whether its wave for this round is queued.
   get ready() { return this.sentRound === this.f.round; }
-  // Once a round, when its board is clear: queue a wave out of the send gold, with a
+  // Once a round, as soon as it is paid: queue a wave out of the send gold, with a
   // shaman in the middle when there is one. `rivals` are the arenas the wave goes to;
   // only a bot that scouts looks at them.
   fillWave(send, rivals = []) {
     const f = this.f, L = this.skill;
-    if (f.dead || f.left || this.ready) return;
+    if (f.dead || this.ready) return;
     this.sentRound = f.round;
     const style = this.liking, seen = L.scouts ? scout(rivals) : null;
     const weights = seen ? {

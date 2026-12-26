@@ -188,7 +188,9 @@ function authorityChecks() {
   assert.equal(host.authoritativeFields.get(2).queue.length, UNITS.orc.n);
   assert.equal(guest.repeatWave(), null);
   room.drain();
-  assert.equal(room.results(2).at(-1).error, "clear your board first");
+  assert.equal(room.results(2).at(-1).error, null, "The next wave can be queued in the fight");
+  assert.equal(guest.unsend("goblin"), null);
+  room.drain();
   const facing = authoritative.queue;
   authoritative.queue = [];
   assert.equal(guest.repeatWave(), null);

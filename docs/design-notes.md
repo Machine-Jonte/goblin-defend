@@ -237,22 +237,29 @@ Lilita One, bundled unmodified; body text stays in the system font.
 
 ## Rounds and gold
 
-A match runs in rounds (`src/rules/rounds.js`). Each has two parts:
+A match runs in rounds (`src/rules/rounds.js`). It opens with 60 seconds of building
+time (`SETUP_SECONDS`), which ends early when everyone has pressed Ready.
 
-1. The sending phase: 30 seconds (`ROUND_SECONDS`) to queue units. It ends early
-   when everyone has pressed Ready. Before the first wave it is the 60-second
-   building time, which Ready cuts short too.
-2. The wave: every queue walks out, and the next sending phase starts once every
-   board of a player still in the game is clear, each creature killed or through
-   the exit. There is no time limit.
+With several players the waves then follow each other. Every queue walks out together,
+which pays everyone for the next wave, and that one sets out once every board of a
+player still in the game is clear, each creature killed or through the exit. There is
+no time limit and nothing to press. Two details:
 
-A player whose own board is clear can queue for the next wave and press Ready while
-others still fight. If everyone is ready by the time the last board is clear, the
-next wave leaves at once. Nobody can queue with creatures on their own board.
-Ready can be taken back, and the queue can still change after it. Bots queue as soon
-as their board is clear and are then ready; a wave is only called early if a
-player who is there wants it. A player who lost their connection counts as ready, but
-their board has to be clear like any other.
+- A round lasts at least 30 seconds (`ROUND_SECONDS`) from its wave setting out, also when
+  nobody sent anything. If the boards are clear sooner, the next wave waits until then.
+- In a longer round the next wave leaves `WAVE_PAUSE` (2 seconds) after the last creature
+  is gone, so that what a guest picks at the last moment still reaches the host.
+
+All boards share one round. If each had its own, whoever clears faster would be paid
+faster too, and could pile waves on a rival who is still fighting.
+
+Units can be queued at any time, also with creatures on the own board. Bots queue as soon
+as they are paid. The board of a player who lost their connection has to be clear like
+any other. The screen names a round after the wave fought in it, so it shows
+`Field.round` less one.
+
+Alone there is a sending phase of 30 seconds between a clear board and the next wave, which
+Ready cuts short; it is there to build for the wave the screen announces.
 
 Each round pays every player the same two sums, both growing round by round:
 
@@ -283,7 +290,7 @@ the exit is refused.
 
 The host steps the rounds (`Match.stepRounds`) once all fields have reached the same
 moment, and then hands the waves over. Queue, round, both purses and the creatures
-left travel in the snapshots, the end of the sending phase and who is ready in the
+left travel in the snapshots, when the next wave sets out and who is ready in the
 lobby message and the checkpoint, so a guest sees them at once and a new host
 carries on with them.
 
@@ -460,6 +467,11 @@ Easy 10%, Normal 38%, Hard 70%. Solo games ended around rounds 21 to 26.
 Then send gold came to be paid in multiples of 40 (80, 80, 120, ...; before, 16 more each
 round from 70), with change kept. That gave most to who sends only Trolls, 59% before and 86%
 after, as an odd 40 used to be lost; at 540 health (was 590) it is 63%.
+
+Then waves came to follow each other without a sending phase. Bot against bot (16 maps,
+Normal and Hard) a round went from about 57 seconds to 30, the least it can last, and a
+match from about 20 minutes to 10, in nearly as many rounds (19; 21 and 22 before). The first
+leak came in round 14 and 16 (17 before), so prices and pay stayed.
 
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:
