@@ -10,9 +10,10 @@
 import { START, UNITS, TOWERS, WAVE_LIMIT, sellValue, buildAllowance, sendAllowance } from "./config.js";
 import { cellIndex } from "./path.js";
 import { WAIT_STEP, WAVE_WAIT, marchTime, waveWait } from "./orders.js";
+import { goodMarks, spellsOf } from "./marks.js";
 import { goblinWait, throwPlaces } from "./throws.js";
 import { RESEARCH, RESEARCH_KEYS, towerUnlocked } from "./research.js";
-import { TRAINING_KEYS, packSize, trainingCost } from "./training.js";
+import { SPELL_KEYS, TRAINING_KEYS, packSize, trainingCost } from "./training.js";
 import { comboOf } from "./towers.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
@@ -25,13 +26,15 @@ export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
 // further tower of a kind is worth to it. jobs: how often it gives its orcs something to do.
 // traps: how many of each trap it lays, from round trapsFrom on. sly: whether it moves them
 // about, and sends a goblin ahead into a rival's snare. throws: how often a troll of its
-// throws goblins. nets: how many nets it lays once trolls throw here.
+// throws goblins. nets: how many nets it lays once trolls throw here. marks: how often it
+// picks where its shamans cast, and spells how many they learn for it. breakers: how many
+// Spell Breakers it lays where spells were cast here.
 const LEVELS = {
-  easy: {think: 2, sends: 0.6, trains: 0.05, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85, jobs: .3, traps: 0, sly: false, throws: .15, nets: 0,
+  easy: {think: 2, sends: 0.6, trains: 0.05, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85, jobs: .3, traps: 0, sly: false, throws: .15, nets: 0, marks: .2, spells: 1, breakers: 0,
     roster: ["archer", "mage", "siege", "poison"]},
-  normal: {think: 1, sends: 0.9, trains: 0.2, answers: 0.5, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85, jobs: .7, traps: 1, trapsFrom: 4, sly: false, throws: .4, nets: 1,
+  normal: {think: 1, sends: 0.9, trains: 0.2, answers: 0.5, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85, jobs: .7, traps: 1, trapsFrom: 4, sly: false, throws: .4, nets: 1, marks: .6, spells: 2, breakers: 1,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum"]},
-  hard: {think: 0.6, sends: 1, trains: 0.25, answers: 1, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85, jobs: 1, traps: 2, trapsFrom: 3, sly: true, throws: .7, nets: 2,
+  hard: {think: 0.6, sends: 1, trains: 0.25, answers: 1, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85, jobs: 1, traps: 2, trapsFrom: 3, sly: true, throws: .7, nets: 2, marks: .9, spells: 3, breakers: 2,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
 // What to research, in order; a bot settles on one of these for the match and
@@ -104,7 +107,9 @@ export const Bot = class {
     this.drilled = 0;
     // The round it last saw to its traps, and those it last met each kind at a rival's.
     this.trapRound = 0;
-    this.met = {snare: -1, mud: -1, net: -1, throw: -1};
+    this.met = {snare: -1, mud: -1, net: -1, throw: -1, breaker: -1, cast: -1};
+    // Where spells were cast here lately, and where rivals broke its own: [[c, r], ...].
+    this.casts = [], this.breakers = [];
     // What has been sent at it, by gold; the last rounds count most.
     this.faced = {goblin: 0, orc: 0, troll: 0, shaman: 0};
   }
@@ -115,8 +120,8 @@ export const Bot = class {
   get walls() { return WALLS; }
   // What a checkpoint keeps, so a new host carries the same bot on.
   state() {
-    const {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip, plan, studied, style, drilled, faced, trapRound, met} = this;
-    return {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip: [...skip], plan, studied, style, drilled, faced: {...faced}, trapRound, met: {...met}};
+    const {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip, plan, studied, style, drilled, faced, trapRound, met, casts, breakers} = this;
+    return {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip: [...skip], plan, studied, style, drilled, faced: {...faced}, trapRound, met: {...met}, casts: casts.map(cell => [...cell]), breakers: breakers.map(cell => [...cell])};
   }
   restore(saved) {
     for (const key of ["seed", "nextThink", "lastLives", "sentRound", "facedRound", "leakAt", "studied", "drilled", "trapRound"]) if (typeof saved[key] === "number") this[key] = saved[key];
@@ -125,6 +130,7 @@ export const Bot = class {
     if (SEND_STYLES[saved.style]) this.style = saved.style;
     for (const unit in this.faced) if (saved.faced?.[unit] > 0) this.faced[unit] = saved.faced[unit];
     for (const type in this.met) if (typeof saved.met?.[type] === "number") this.met[type] = saved.met[type];
+    for (const key of ["casts", "breakers"]) if (Array.isArray(saved[key])) this[key] = saved[key].map(cell => [...cell]);
     if (Array.isArray(saved.skip)) this.skip = saved.skip.filter(Number.isInteger);
   }
   rand() {
@@ -188,7 +194,15 @@ export const Bot = class {
     if (goblin > 0) wave.unshift(...wave.splice(goblin, 1));
     for (const key of wave) send(key);
     if (this.rand() < L.jobs) this.command();
+    if (shaman) this.markSpells(rivals);
     if (this.rand() < L.throws * (this.lately("net") ? .5 : 1)) this.aimThrow(rivals);
+  }
+  // Picks where its shamans cast on one rival's board, clear of the Spell Breakers it met.
+  markSpells(rivals) {
+    const f = this.f, L = this.skill, alive = rivals.filter(field => !field.dead), known = spellsOf(f.trained), first = this.lessons.spell;
+    if (!alive.length || this.rand() >= L.marks) return void f.markSpells([]);
+    known.sort((a, b) => (b === first) - (a === first));
+    f.markSpells(goodMarks(alive[Math.floor(this.rand() * alive.length)], known, {rand: () => this.rand(), avoid: L.sly ? this.breakers : []}));
   }
   // Has a troll throw goblins over one rival's towers, from one of the better places: which
   // is up to chance, or a net would soon be there. The goblins go last and set out late
@@ -213,7 +227,14 @@ export const Bot = class {
   // troll last stood here to throw.
   watch(rivals = []) {
     for (const field of rivals) for (const tower of field.towers.values()) if (tower.seen) this.met[tower.type] = this.f.round;
-    if (this.f.creeps.some(creep => creep.place)) this.met.throw = this.f.round;
+    const f = this.f, broken = rivals.flatMap(field => [...field.towers.values()].filter(tower => tower.type === "breaker" && tower.seen).map(({c, r}) => [c, r]));
+    if (broken.length) this.breakers = broken;
+    if (f.creeps.some(creep => creep.place)) this.met.throw = f.round;
+    // A cast is in the log for longer than it takes to think again; one counted twice does no harm.
+    const casts = f.eventLog.filter(([, time, kind]) => kind === "cast" && time > f.T - this.skill.think * 1.2).map(([, , , {x, y}]) => [Math.floor(x), Math.floor(y)]);
+    if (!casts.length) return;
+    if (this.met.cast !== f.round) this.casts = [];
+    this.met.cast = f.round, this.casts.push(...casts);
   }
   lately(what, rounds = 1) { return this.met[what] >= this.f.round - rounds; }
   // Gives its orcs their jobs: one looks after the shaman, or else a troll, and one brings
@@ -251,7 +272,9 @@ export const Bot = class {
       const heaviest = Math.max(...Object.values(weights)), favourites = Object.keys(weights).filter(key => weights[key] === heaviest);
       const cheapest = units => TRAINING_KEYS.filter(key => units.includes(key.split(".")[0]) && trainingCost(f.trained, key) !== null)
         .sort((a, b) => trainingCost(f.trained, a) - trainingCost(f.trained, b))[0];
-      const wish = !f.trained.spell || spell === "ward" && f.trained.spell !== spell ? `spell.${spell}` :
+      // The more spells its shamans know, the more they can do with their circles.
+      const known = spellsOf(f.trained), another = taught >= known.length * 5 && known.length < this.skill.spells && SPELL_KEYS.find(key => !known.includes(key));
+      const wish = !f.trained.spell || spell === "ward" && f.trained.spell !== spell ? `spell.${spell}` : another ? `spell.${another}` :
         taught % 7 === 6 && cheapest(["shaman"]) || cheapest(favourites);
       if (!wish) return false;
       const cost = trainingCost(f.trained, wish);
@@ -338,7 +361,7 @@ export const Bot = class {
     if (this.walls.some(cell => !f.blocked[cell] && !this.skip.includes(cell))) return;
     this.trapRound = f.round;
     const laid = type => [...f.towers.values()].filter(tower => tower.type === type), guns = [...f.towers.values()].filter(tower => TOWERS[tower.type].lv[tower.lvl].cd);
-    if (L.sly && this.rand() < .3) for (const type of ["snare", "mud", "net"]) for (const trap of laid(type)) f.sell(trap.c, trap.r);
+    if (L.sly && this.rand() < .3) for (const type of ["snare", "mud", "net", "breaker"]) for (const trap of laid(type)) f.sell(trap.c, trap.r);
     const fire = ([c, r]) => guns.reduce((sum, {type, lvl, c: x, r: y}) => {
       const {dmg, cd, range} = TOWERS[type].lv[lvl];
       return sum + (Math.hypot(x - c, y - r) <= range ? dmg / cd : 0);
@@ -348,10 +371,21 @@ export const Bot = class {
       const [{cell}] = places.splice(Math.floor(this.rand() * places.length), 1);
       if (!f.build(...cell, type)) break;
     }
+    if (this.lately("cast", 3)) this.layBreakers(laid);
     // Once trolls have thrown here: nets where it would have its own throw from, or the goblins land.
     if (!this.lately("throw", 3)) return;
     const spots = throwPlaces(f).flatMap(({at, to, gain}) => [{at, gain}, {at: to, gain}]).filter(({at}) => !f.whyNot(...at, "net"));
     while (spots.length && laid("net").length < L.nets) if (!f.build(...this.pickThrow(spots).at, "net")) break;
+  }
+  // Once shamans have cast here: Spell Breakers where most of it was, each for casts out of the
+  // reach of the other.
+  layBreakers(laid) {
+    const f = this.f, {range} = TOWERS.breaker.lv[0], within = ([c, r]) => ([x, y]) => Math.hypot(c - x, r - y) <= range;
+    while (laid("breaker").length < this.skill.breakers) {
+      const open = this.casts.filter(cast => !laid("breaker").some(({c, r}) => within([c, r])(cast)));
+      const [best] = this.routeCells().filter(([c, r]) => !f.whyNot(c, r, "breaker")).map(cell => ({cell, casts: open.filter(within(cell)).length})).sort((a, b) => b.casts - a.casts);
+      if (!best?.casts || !f.build(...best.cell, "breaker")) return;
+    }
   }
   // Next wall cell; null when the maze is complete, false when it is waiting
   // for gold or for a creep to move.

@@ -44,12 +44,11 @@ const castEvery = level => 6 * (1 - level * HASTE_CASTING);
 // Casting sooner is no use to a spell that has not run out yet; reaching further always is.
 const castReach = level => SPELL_RANGE + level * CASTING_REACH;
 
-// A player's shamans know one spell at a time; another can be bought in its place, for
-// those yet to set out, and going back to one bought before is free. They cast by themselves on their player's own creatures within
-// SPELL_RANGE tiles (more with Quick casting), themselves included. `shows` is how long a spell with nothing left
+// Each spell is learned once and kept. Shamans cast by themselves the one learned or picked
+// last, on their player's own creatures within SPELL_RANGE tiles (more with Quick casting),
+// themselves included; in the circles their player laid out (marks.js), the spell of the circle. `shows` is how long a spell with nothing left
 // to run stays visible.
 export const SPELL_COST = 40;
-export const SPELL_SWITCH_COST = 60;
 export const SPELL_RANGE = 2.6;
 export const SPELLS = {
   haste: { name: "War Chant", amount: .6, lasts: 5, color: 0xff7a1f, blurb: amount => `Everyone near walks ${percent(amount)} faster for 5s.` },
@@ -74,7 +73,7 @@ export function trainingGrowth({ spell, ...levels }) {
 }
 export function trainingCost(trained, key) {
   const [unit, what] = key.split(".");
-  if (unit === "spell") return trained.spell === what ? null : trained[key] ? 0 : trained.spell ? SPELL_SWITCH_COST : SPELL_COST;
+  if (unit === "spell") return trained.spell === what ? null : trained[key] ? 0 : SPELL_COST;
   return TRAINING[unit][what].costs[trainedLevel(trained, key)] ?? null;
 }
 export function teach(trained, key) {
@@ -109,6 +108,6 @@ export function unitStats(key, trained = {}, round = 1) {
   if (unit.resist) stats.resist = unit.resist + RESIST_STEP * level("splash");
   if (unit.slowed) stats.slowed = unit.slowed;
   if (unit.regrowth) stats.regrowth = unit.regrowth + REGROWTH_STEP * level("regrowth");
-  if (key === "shaman" && trained.spell) stats.spell = { key: trained.spell, amount: spellAmount(trained), every: castEvery(level("casting")), reach: castReach(level("casting")) };
+  if (key === "shaman" && trained.spell) stats.spell = { key: trained.spell, amount: spellAmount(trained), every: castEvery(level("casting")), power: 1 + POWER_STEP * level("power"), reach: castReach(level("casting")) };
   return stats;
 }

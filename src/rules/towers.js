@@ -78,7 +78,8 @@ export const TOWERS = {
   }, {role: "Support"}),
   // Traps lie on the path and are walked over. Rivals do not see one until a creature has
   // stepped on it. Each is set again for every wave, a new one from the next wave on, and
-  // sells for what it cost, so it can be moved between waves.
+  // sells for what it cost, so it can be moved between waves. Those that `lasts` go on working
+// for the whole wave once they have shown themselves.
   snare: tower("Snare", "Traps", 0xc9b27a, "Holds the first creature to step on it. Rivals cannot see it.", {
     cost: [25], dmg: 0, range: 0, hold: 3
   }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
@@ -87,7 +88,10 @@ export const TOWERS = {
   }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
   net: tower("Net", "Traps", 0xd8c08a, "No Troll can throw goblins from or to a tile near it. Rivals cannot see it until it has stopped one.", {
     cost: [30], dmg: 0, range: 1.5
-  }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
+  }, {kind: "none", role: "Trap", trap: true, lasts: true, limit: 2, refund: 1, levels: 1}),
+  breaker: tower("Spell Breaker", "Traps", 0xb27cf0, "No spell works near it, and those already on a creature end there. Rivals cannot see it until it has broken one.", {
+    cost: [60], dmg: 0, range: 2
+  }, {kind: "none", role: "Trap", trap: true, lasts: true, limit: 2, refund: 1, levels: 1}),
   // Kept so that games saved with a mine still load; it cannot be built.
   mine: tower("Gold Mine", "Economy", 0xf2d35e, "From older games. No resale value.", {
     cost: [120, 360, 900, 2250, 5400], dmg: 0, cd: 0, range: 0

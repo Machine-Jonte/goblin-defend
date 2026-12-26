@@ -66,11 +66,12 @@ export const marchTime = ([unit, count, { wait = 0 } = {}]) => wait + count * UN
 // `specsOf(unit)` are the creatures of one unit bought. Each guard joins the first unit of
 // its kind that has none, walks out with it, and one left over walks by itself.
 export function marchingOrder(queue, specsOf, nextPair) {
-  const bought = queue.flatMap(([unit, count, { job, wait = 0, spot } = {}]) =>
-    Array.from({ length: count }, (_, n) => ({ unit, job, spot, wait: n ? 0 : wait, specs: specsOf(unit) })));
+  const bought = queue.flatMap(([unit, count, { job, wait = 0, spot, marks } = {}]) =>
+    Array.from({ length: count }, (_, n) => ({ unit, job, spot, marks: unit === "shaman" && marks, wait: n ? 0 : wait, specs: specsOf(unit) })));
   const guards = new Set();
   for (const one of bought) {
     if (one.job === "plank") one.specs[0].plank = true;
+    if (one.marks) one.specs[0].spell.marks = one.marks;
     if (one.job === "throw") one.specs[0].throwAt = one.spot || "best";
     const ward = GUARDED.includes(one.job) && bought.find(other => other.unit === one.job && !other.guard);
     if (ward) ward.guard = one, ward.wait += one.wait, guards.add(one);
