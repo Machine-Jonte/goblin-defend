@@ -959,7 +959,7 @@ export function stepOut(visual, moved, dt) {
   const [slow, fast] = [walk, run].map(action => action.getClip().duration), rate = visual.walkRate * pace / visual.fullPace / (slow + (fast - slow) * mix);
   walk.weight = 1 - mix, run.weight = mix, walk.timeScale = rate * slow, run.timeScale = rate * fast;
 }
-// Up to the top of its hat, but not to the top of a flag.
+// Up to the top of its hat, but not to the top of what sticks far out of it.
 function modelTop(object, model) {
   const { size } = spec(model);
   let top = 0;
