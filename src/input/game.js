@@ -2,7 +2,7 @@
 // that ticks the Match, updates the HUD and asks the views to draw.
 import { Vector3 } from "../vendor/three/three.module.js";
 import { TOWERS, GOAL } from "../rules/config.js";
-import { COMBOS, footprint } from "../rules/towers.js";
+import { COMBOS, footprint, wallCells } from "../rules/towers.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
@@ -101,6 +101,12 @@ export const Game = class {
           this.hud.pop(a.x, a.y, COMBOS[t.key].name + "!", COMBOS[t.key].color);
         }
         break;
+      case "snare": case "plank":
+        {
+          const a = s(t.c + .5, t.r + .5);
+          this.hud.pop(a.x, a.y, e === "snare" ? "Snared!" : "Plank down!", e === "snare" ? "#ffb08a" : "#e8c08a");
+          break;
+        }
       case "leak":
         {
           if (i) {
@@ -187,7 +193,12 @@ export const Game = class {
         else this.lastLesson = {key, at: now}, this.sound && this.sound.upgrade();
       },
       unsend: (key, at) => this.waveChanged(this.order("unsend", {k: key, i: at})),
+      arrange: (at, unit, change) => {
+        const error = this.order("arrange", {at, unit, ...change});
+        return this.waveChanged(error), error;
+      },
       repeatWave: () => this.waveChanged(this.order("repeat")),
+      clearWave: () => this.waveChanged(this.order("clear")),
       ready: on => {
         const error = this.match.setReady(on);
         this.hud.hint(error ? capitalize(error) : "");
@@ -418,17 +429,18 @@ export const Game = class {
         if (layout !== this.shownTv) {
           this.shownTowers = a.towers;
           this.shownTv = layout;
-          let o = own ? [...own.towers.values()] : (a.towers || []).map(([c, l, h, u]) => ({
+          let o = own ? [...own.towers.values()] : (a.towers || []).map(([c, l, h, u, , , , , state]) => ({
             c,
             r: l,
             type: h,
-            lvl: u
+            lvl: u,
+            state
           }));
           this.view.syncTowers(o), this.scratch.blocked.fill(0);
           const rocks = arenaRockCells(t.obstacles, own ? {rm: own.removedRocks} : a.cur);
           this.view.setObstacles(rocks);
           for (let cell of rocks) this.scratch.blocked[cell] = 1;
-          for (let c of o) for (const cell of footprint(c.type, c.c, c.r)) this.scratch.blocked[cell] = 1;
+          for (let c of o) for (const cell of wallCells(c.type, c.c, c.r)) this.scratch.blocked[cell] = 1;
           this.scratch.checkpoints = t.checkpoints, this.scratch.reroute(), this.view.setRoute(this.scratch.route());
           if (n === t.mySeat && this.buildType && this.ghostCell) this.hover(this.ghostCell);
         }

@@ -21,17 +21,21 @@ export const queueEntry = (unit, count, { job, wait } = {}) =>
   job || wait ? [unit, count, { ...(job && { job }), ...(wait && { wait }) }] : [unit, count];
 
 // Neighbours of a kind with the same job become one group, unless the later one waits.
-export function joinGroups(queue) {
+// Tells where the group at `at` is afterwards.
+export function joinGroups(queue, at = 0) {
   for (let i = queue.length - 1; i > 0; i--) {
     const [before, group] = [queue[i - 1], queue[i]];
     if (before[0] !== group[0] || ordersOf(before).job !== ordersOf(group).job || ordersOf(group).wait) continue;
     before[1] += group[1];
     queue.splice(i, 1);
+    if (i <= at) at--;
   }
+  return at;
 }
 // `at` is a group's place and `unit` what is expected there; `to` is where it should go
 // instead, `job` and `wait` what it should do. Only what is given changes. Jobs are given to
-// one orc at a time: it leaves its group, which walks on behind it.
+// one orc at a time: it leaves its group, which walks on behind it. `arrange` returns the
+// place of the group afterwards.
 export function whyNotArrange(queue, { at, unit, to, job, wait }) {
   if (!Number.isInteger(at) || queue[at]?.[0] !== unit) return "not in the wave";
   if (to !== undefined && !(Number.isInteger(to) && to >= 0 && to < queue.length)) return "no such place in the wave";
@@ -46,7 +50,7 @@ export function arrange(queue, { at, to = at, job, wait }) {
   let [[unit, count, now = {}]] = queue.splice(at, 1);
   if (job !== undefined && count > 1 && (job || undefined) !== now.job) queue.splice(at, 0, queueEntry(unit, count - 1, { job: now.job })), count = 1;
   queue.splice(to, 0, queueEntry(unit, count, { ...now, ...(job !== undefined && { job }), ...(wait !== undefined && { wait }) }));
-  joinGroups(queue);
+  return joinGroups(queue, to);
 }
 
 // Everything in the queue in the order it comes out: [{spec, gap, wait}], where `gap` is how

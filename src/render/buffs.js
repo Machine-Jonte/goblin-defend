@@ -1,18 +1,20 @@
 // What a shaman's spell looks like on the creatures it helps, for as long as it lasts:
 // a glowing disc in the spell's colour under each, and around it gold streaks (War
 // Chant), a blue bubble (Bone Shield), rising green crosses (Mending) or turning white
-// bands (Free Step). One draw call per shape, however many creatures there are.
+// bands (Free Step). Also what orcs are there for: a shield over one that guards, a gold
+// ring round what it guards, a plank on the back. One draw call per shape, however many
+// creatures there are.
 import { BufferGeometry, Color, Euler, Float32BufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from "../vendor/three/three.module.js";
-import { STATUS } from "../rules/field.js";
+import { DUTY, STATUS } from "../rules/field.js";
 import { SPELLS } from "../rules/training.js";
 
 const TURN = Math.PI * 2, SPELL_BITS = Object.keys(SPELLS).map(key => [STATUS[key], new Color(SPELLS[key].color)]);
 
-// Triangles whose corners are [x, y, z, alpha].
+// Triangles whose corners are [x, y, z, alpha, how bright].
 function shape(triangles) {
   const geometry = new BufferGeometry(), corners = triangles.flat();
   geometry.setAttribute("position", new Float32BufferAttribute(corners.flatMap(([x, y, z]) => [x, y, z]), 3));
-  geometry.setAttribute("color", new Float32BufferAttribute(corners.flatMap(([, , , alpha]) => [1, 1, 1, alpha]), 4));
+  geometry.setAttribute("color", new Float32BufferAttribute(corners.flatMap(([, , , alpha, tone = 1]) => [tone, tone, tone, alpha]), 4));
   return geometry;
 }
 const quad = (a, b, c, d) => [[a, b, c], [a, c, d]];
@@ -40,6 +42,24 @@ const band = () => shape([0, 1, 2].flatMap(arc => Array.from({ length: 8 }, (_, 
   return quad(corner(i, -.09), corner(i + 1, -.09), corner(i + 1, .09), corner(i, .09));
 }).flat()));
 
+// A shield as on a coat of arms, dark at the rim, with a boss.
+const shield = () => {
+  const rim = [[0, .5], [.42, .36], [.4, -.08], [.24, -.36], [0, -.56], [-.24, -.36], [-.4, -.08], [-.42, .36]], out = [];
+  const fan = (size, z, tone) => rim.forEach(([x, y], i) => { const [u, v] = rim[(i + 1) % rim.length]; out.push([[0, 0, z, 1, tone], [u * size, v * size, z, 1, tone], [x * size, y * size, z, 1, tone]]); });
+  fan(1.22, 0, .12), fan(1, .01, 1), fan(.4, .02, .55);
+  return shape(out);
+};
+const ring = () => shape(rings([[.78, 0], [.84, .9], [.94, .9], [1, 0]], 28, (x, z) => [x, 0, z]));
+// A board with two battens, across the back.
+const board = () => {
+  const box = ([x, y, z], [w, h, d], tones) => {
+    const p = (i, j, k, tone) => [x + i * w / 2, y + j * h / 2, z + k * d / 2, 1, tone];
+    return [[tones[0], (a, b) => [a, 1, b]], [tones[1], (a, b) => [a, b, 1]], [tones[1], (a, b) => [a, b, -1]], [tones[2], (a, b) => [1, a, b]], [tones[2], (a, b) => [-1, a, b]]]
+      .flatMap(([tone, at]) => quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => p(...at(a, b), tone))));
+  };
+  return shape([...box([0, 0, 0], [1.5, .07, .34], [1, .7, .55]), ...[-.45, .45].flatMap(x => box([x, .05, 0], [.1, .05, .36], [.6, .45, .4]))]);
+};
+
 export class BuffEffects {
   constructor(root) {
     const layer = (name, geometry, count, order, depthTest = true) => {
@@ -54,8 +74,11 @@ export class BuffEffects {
     this.band = layer("band", band(), 240, 5);
     this.bubble = layer("bubble", bubble(), 120, 6);
     this.cross = layer("cross", cross(), 360, 7);
-    this.layers = [this.disc, this.streak, this.band, this.bubble, this.cross];
-    this.pale = new Color(0xe4ffd2);
+    this.ring = layer("ring", ring(), 120, 3);
+    this.board = layer("board", board(), 60, 5);
+    this.shield = layer("shield", shield(), 60, 8);
+    this.layers = [this.disc, this.streak, this.band, this.bubble, this.cross, this.ring, this.board, this.shield];
+    this.pale = new Color(0xe4ffd2), this.gold = new Color(0xffd04d), this.wood = new Color(0xc98d4f);
     this.time = 0;
     this.matrix = new Matrix4(), this.at = new Vector3(), this.size = new Vector3(), this.turn = new Quaternion(), this.euler = new Euler();
   }
@@ -64,6 +87,15 @@ export class BuffEffects {
     mesh.setMatrixAt(mesh.count, this.matrix.compose(this.at, turn, this.size.setScalar(scale)));
     mesh.setColorAt(mesh.count++, color);
   }
+  duty({ status, height: tall, face, obj }, facing) {
+    const { x, y, z } = obj.position, { at } = this;
+    if (status & DUTY.guarded) at.set(x, .13, z), this.put(this.ring, this.turn.identity(), (.3 + tall * .2) * 1.3, this.gold);
+    if (status & DUTY.guarding) at.set(x, y + tall * 1.32, z), this.put(this.shield, facing, .3, this.gold);
+    if (status & DUTY.plank) {
+      at.set(x - Math.sin(face) * tall * .2, y + tall * .62, z - Math.cos(face) * tall * .2);
+      this.put(this.board, this.turn.setFromEuler(this.euler.set(1.15, face, .35, "YXZ")), .62, this.wood);
+    }
+  }
   frame(creeps, dt, facing) {
     this.time += dt;
     const { at, time, euler } = this, had = this.layers.map(mesh => mesh.count);
@@ -71,7 +103,9 @@ export class BuffEffects {
     let nth = 0;
     for (const creep of creeps) {
       nth++;
-      if (creep.dying || creep.exiting || !(creep.status & (STATUS.haste | STATUS.shield | STATUS.heal | STATUS.ward))) continue;
+      if (creep.dying || creep.exiting) continue;
+      if (creep.status & (DUTY.guarded | DUTY.guarding | DUTY.plank)) this.duty(creep, facing);
+      if (!(creep.status & (STATUS.haste | STATUS.shield | STATUS.heal | STATUS.ward))) continue;
       const { x, y, z } = creep.obj.position, tall = creep.height, wide = .3 + tall * .2;
       SPELL_BITS.filter(([bit]) => creep.status & bit).forEach(([bit, color], i) => {
         at.set(x, .115 + i * .004, z);

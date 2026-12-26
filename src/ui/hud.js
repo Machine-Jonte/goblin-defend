@@ -4,13 +4,14 @@ import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SEND_KEPT, SETUP
 import { playerPortrait, unitFace } from "../render/face-thread.js";
 import { unitPicture } from "../render/unit-portrait.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
-import { towerFacts, towerCombos } from "../rules/towers.js";
+import { TRAP, towerFacts, towerCombos } from "../rules/towers.js";
 import { SEND_KEYS, SPELLS, SPELL_KEYS, SPELL_COST, TRAINING, lookOf, packSize, spellAmount, trainedLevel, trainingCost, unitStats } from "../rules/training.js";
 import { soloWave, waveCounts } from "../rules/waves.js";
 import { RESEARCH, RESEARCH_BRANCHES, missingFor, towerUnlocked } from "../rules/research.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
 import { patch } from "./patch.js";
+import { WaveQueue } from "./wave-queue.js";
 import { soundSettings, bindSoundSettings } from "./sound-settings.js";
 const HUD_CSS = `
 #hud { position:fixed; inset:0; pointer-events:none; font-family:var(--plain); color:#fff; user-select:none; -webkit-user-select:none; }
@@ -124,7 +125,27 @@ const HUD_CSS = `
 .wave .units p { margin:0; font-size:12px; line-height:13px; white-space:normal; color:var(--cream); }
 .wave .unit { flex:none; display:flex; align-items:center; gap:2px; height:36px; padding:0 7px 0 2px; font:inherit; font-size:14px; color:#fff; cursor:pointer; border-radius:9px; background:var(--plum2); border:2px solid #8b5d52; box-shadow:0 0 0 1.5px var(--ink); }
 .wave .unit unit-face { width:30px; height:30px; flex:none; border-width:1px; }
-.wave .unit i { font-style:normal; font-size:15px; line-height:1; color:#ff9a86; margin-left:3px; }
+.wave .unit { position:relative; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.wave .unit.picked { border-color:var(--gold); }
+.wave .unit.lifted { z-index:3; opacity:.9; pointer-events:none; }
+.wave .unit.before::before, .wave .unit.after::after { content:""; position:absolute; top:-1px; bottom:-1px; width:4px; border-radius:2px; background:var(--gold); }
+.wave .unit.before::before { left:-6px; } .wave .unit.after::after { right:-6px; }
+.wave .unit.out { opacity:.65; border-style:dashed; }
+.wave .unit small { margin-left:3px; font-size:10px; line-height:10px; color:#ff9a86; }
+.wave .unit .wait { margin:0 3px 0 5px; font-size:12px; color:var(--gold); }
+.wave .unit span { display:flex; margin-left:3px; } .wave .unit .idle { opacity:.4; }
+.job { width:17px; height:17px; fill:#fff; stroke:var(--ink); stroke-width:1.2; stroke-linejoin:round; flex:none; }
+.job.goblin { fill:#e0a24e; } .job.shaman { fill:#9c84e8; } .job.troll { fill:#5fb3b4; } .job.plank { fill:#c98d4f; }
+.orders { height:112px; padding:4px 2px 8px; display:flex; flex-direction:column; justify-content:center; gap:8px; box-sizing:border-box; }
+.orders[hidden], .orders:not([hidden]) + .cards { display:none; }
+.orders .line { display:flex; gap:5px; align-items:center; }
+.orders p { margin:0; font-size:13px; line-height:16px; white-space:normal; color:var(--cream); text-align:center; }
+.orders button { flex:1 1 auto; min-width:40px; height:44px; padding:0 5px; font:inherit; font-size:12px; line-height:13px; white-space:normal; color:#fff; cursor:pointer; border-radius:9px; background:var(--plum2); border:2px solid #8b5d52; box-shadow:0 0 0 1.5px var(--ink); }
+.orders button:disabled { opacity:.4; cursor:default; } .orders button[aria-pressed=true], .orders .done { border-color:var(--gold); }
+.orders button:focus-visible, .wave .unit:focus-visible { outline:3px solid #fff; outline-offset:1px; }
+.orders .waits { display:flex; align-items:center; gap:5px; font-size:13px; white-space:nowrap; } .orders .waits button { font-size:18px; }
+.orders .waits b { display:inline-block; min-width:26px; color:var(--gold); }
+.orders .jobs button { flex:1 1 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; font-size:11px; line-height:11px; }
 .wave .again { flex:none; font-size:13px; min-height:36px; padding:0 4px 1px; border-width:5px 9px; border-image-width:10px 18px; }
 .wave .again[hidden] { display:none; }
 .wave .again:disabled { opacity:.5; cursor:default; }
@@ -302,6 +323,8 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
   #tray .round { flex-basis:100%; }
   #tray .wave { height:auto; padding-bottom:8px; flex-direction:column; align-items:stretch; flex:none; }
   #tray .wave .units { flex-wrap:wrap; max-height:122px; overflow:hidden auto; touch-action:pan-y; }
+  #tray .orders { height:auto; padding:0 0 10px; flex:none; } #tray .orders:not([hidden]) + .cards { display:grid; }
+  #tray .orders .line { flex-wrap:wrap; } #tray .orders .waits { flex:1 0 100%; order:-1; justify-content:space-between; } #tray .orders .jobs button { flex:1 0 40%; }
   #tray .tabs { width:100%; }
   #tray .tab[data-tab] { flex:1; text-align:center; min-height:36px; }
   #tray .tower-groups { height:auto; flex-wrap:wrap; overflow:visible; flex:none; padding:2px 0 8px; }
@@ -346,9 +369,11 @@ export const Hud = class {
           <button type="button" class="tab slab" data-group="Splash" aria-pressed="false">Splash</button>
           <button type="button" class="tab slab" data-group="Control" aria-pressed="false">Control</button>
           <button type="button" class="tab slab" data-group="Support" aria-pressed="false">Support</button>
+          <button type="button" class="tab slab" data-group="Traps" aria-pressed="false">Traps</button>
           <button type="button" class="tab slab" data-group="Base" aria-pressed="false">Base</button>
         </div>
         <div class="wave txt" hidden><div class="units"></div><button type="button" class="again slab">Same again</button></div>
+        <div class="orders txt" hidden></div>
         <div class="cards"></div>
       </div><div class="hint txt"></div></div>`, document.body.appendChild(i), this.q = a => i.querySelector(a), this.tab = "build", this.sel = null;
     this.towerGroup = "Damage";
@@ -360,7 +385,11 @@ export const Hud = class {
       this.h.tab && this.h.tab(this.tab);
       this.makeCards();
     };
-    this.q(".wave .again").onclick = () => this.h.repeatWave();
+    this.queue = new WaveQueue(this.q(".wave"), this.q(".orders"), {
+      arrange: (at, unit, change) => this.h.arrange(at, unit, change), unsend: (unit, at) => this.h.unsend(unit, at),
+      send: unit => this.h.card("send", unit), hint: text => this.hint(text)
+    });
+    this.q(".wave .again").onclick = () => this.queue.count ? this.h.clearWave() : this.h.repeatWave();
     this.q("#ready").onclick = () => this.h.ready(this.q("#ready").getAttribute("aria-pressed") !== "true");
     this.q("#watching").onclick = () => this.h.watch(null), this.makeCards(), this.seatEls = new Map();
     this.studySel = "mage";
@@ -492,7 +521,7 @@ export const Hud = class {
         ctx.fillText(i + 1, x + 5, y + 8.2);
       });
       for (const tower of towers) {
-        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : tower.type === "hub" ? "#3fa7b8" : tower.type === "training" ? "#d4573a" : "#286bb5";
+        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "puddle" ? "#5fb3cc" : tower.type === "snare" ? "#aab4c0" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : tower.type === "hub" ? "#3fa7b8" : tower.type === "training" ? "#d4573a" : "#286bb5";
         const side = (TOWERS[tower.type]?.size || 1) * 10 - 2;
         ctx.fillRect(tower.c * 10 + 1, tower.r * 10 + 1, side, side);
         ctx.strokeStyle = "#173954";
@@ -595,6 +624,7 @@ export const Hud = class {
     let e = this.q(".cards");
     this.q(".tower-groups").hidden = this.tab !== "build";
     this.q(".wave").hidden = this.tab !== "send";
+    this.queue.picked = null, this.q(".orders").hidden = true;
     e.innerHTML = "", this.cards = new Map();
     e.scrollLeft = 0;
     let t = this.tab === "build" ? TOWER_KEYS.filter(key => TOWERS[key].category === this.towerGroup) : this.solo ? SEND_KEYS : [...SEND_KEYS, "training"];
@@ -955,24 +985,15 @@ export const Hud = class {
     count.hidden = !waiting;
     count.textContent = waiting;
   }
-  // What is queued for the next wave; a tap takes one back.
+  // What is queued for the next wave (wave-queue.js).
   wave(field) {
     if (this.tab !== "send") return;
     if (this.solo) return this.soloNote(field.round);
-    const again = this.q(".wave .again");
-    again.hidden = !field.lastWave.length;
-    again.disabled = field.dead || !field.lastWave.some(([key]) => !field.whyNotSend(key));
-    const key = JSON.stringify([field.outbox, field.trained]);
-    if (key === this.waveKey) return;
-    this.waveKey = key;
-    const units = this.q(".wave .units");
-    if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = "<p>Pick units at any time: they walk in the order you picked, as soon as this round is over. Up to " + SEND_KEPT + " send gold you do not use is kept.</p>");
-    patch(units, field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back.">${unitFace(unit, lookOf(unit, field.trained))}\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join(""));
-    for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
-    // The newest is at the end; keep it in view.
-    const count = field.outboxCount;
-    if (count > (this.waveCount || 0)) units.scrollLeft = units.scrollWidth, units.scrollTop = units.scrollHeight;
-    this.waveCount = count;
+    const again = this.q(".wave .again"), empty = !field.outbox.length;
+    again.hidden = empty && !field.lastWave.length;
+    again.textContent = empty ? "Same again" : "Clear";
+    again.disabled = field.dead || empty && !field.lastWave.some(([key]) => !field.whyNotSend(key));
+    this.queue.show(field);
   }
   soloNote(round) {
     const { name, tip } = soloWave(round), key = "solo" + round;
@@ -1080,7 +1101,7 @@ export const Hud = class {
     let s = TOWERS[t.type],
       o = s.lv[t.lvl + 1],
       c = sellValue(t);
-    i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (n.upgradeNeeds(t) ? `<button class="study slab"><i class="lock"></i> Needs ${RESEARCH[n.upgradeNeeds(t)].name}</button>` : o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell slab red">${t.type === "mine" ? "Remove mine" : `Sell +${c}`}</button>`;
+    i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : (s.trap ? `<div class="st">${TRAP_SAYS[t.state]}</div>` : "") + factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (n.upgradeNeeds(t) ? `<button class="study slab"><i class="lock"></i> Needs ${RESEARCH[n.upgradeNeeds(t)].name}</button>` : o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell slab red">${t.type === "mine" ? "Remove mine" : `Sell +${c}`}</button>`;
     const needs = n.upgradeNeeds(t), study = i.querySelector(".study");
     if (study) study.onclick = f => {
       f.stopPropagation(), this.showResearch(true, needs);
@@ -1123,6 +1144,7 @@ function combosHtml(type) {
   return combos.length ? `<div class="combos">${combos.map(combo =>
     `<div><b style="--combo:${combo.color}">${combo.name}</b> with ${combo.other}: ${combo.text.replace(`${combo.other}: `, "")}</div>`).join("")}</div>` : "";
 }
+const TRAP_SAYS = { [TRAP.set]: "Set. Rivals see it once a creature steps on it.", [TRAP.waiting]: "Works from the next wave on.", [TRAP.used]: "Done for this wave. Set again for the next." };
 function buildTip(key) {
   const spec = buildSpec(key);
   return `<div class="h txt">${spec.name}</div><div class="st">${escapeHtml(spec.blurb)}</div>` + (key === "rockRemover" ? "" : factsHtml(key, 0) + combosHtml(key));

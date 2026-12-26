@@ -1,12 +1,15 @@
 // Which model, colours and pose each tower level and creature uses.
 import { Group } from "../vendor/three/three.module.js";
 import { TOWERS, UNITS } from "../rules/config.js";
+import { TRAP } from "../rules/towers.js";
 import { readLook } from "../rules/training.js";
 import { clips, dress, make } from "../models/models.js";
-// A large building carries the look of every stage; those still to come go.
-export function towerModel(type, stage = 0) {
+// A large building carries the look of every stage; those still to come go. A trap has one
+// for when it is set and one for when a creature has been at it.
+export function towerModel(type, stage = 0, state = TRAP.set) {
   const model = make("gd2-tower-" + type);
   if (TOWERS[type]?.grows) for (let i = stage + 1; i < TOWERS[type].lv.length; i++) model.getObjectByName("stage" + i).removeFromParent();
+  if (TOWERS[type]?.trap) model.getObjectByName(state === TRAP.used ? "set" : "used").removeFromParent();
   return model;
 }
 const TOWER_AIM = {

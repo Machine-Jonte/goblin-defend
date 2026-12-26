@@ -67,6 +67,9 @@ export function cueFor(event, payload) {
     case "research": return "upgrade";
     // The curse tower's whisper suits a spell.
     case "cast": return "fire.curse";
+    // Iron snapping shut, and wood put down.
+    case "snare": return "fire.executioner";
+    case "plank": return "build";
     case "incoming":
     case "leak": return event;
     case "dead": return "out";
