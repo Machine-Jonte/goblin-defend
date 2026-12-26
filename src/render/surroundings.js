@@ -8,7 +8,7 @@ import { blow } from "./wind.js";
 
 // How far a piece reaches at size 1, so that nothing grows into the board or a gate.
 const REACH = { "tree-oak": 1.1, "tree-olive": 1.1, "tree-pine": 1, bush: .55, fern: .45, tuft: .26, mushrooms: .32, "rock-moss": .65, pebbles: .26 };
-// The tree line: pines closing in behind the skull gate, oaks round the fort,
+// The tree line: pines closing in behind the skull gate, oaks round the blue portal,
 // both down the sides, with nothing tall near the board.
 const TREES = [
   ["tree-pine", -8, -8.4, .9], ["tree-pine", -7.1, -9.6, 1.1], ["tree-pine", -5.9, -10.7, .95], ["tree-pine", -4.4, -10.9, .8], ["tree-pine", -3, -11, .9], ["tree-pine", -1.5, -11.1, .7],

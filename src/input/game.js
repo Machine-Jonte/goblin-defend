@@ -377,7 +377,7 @@ export const Game = class {
       this.view.setObstacles(t.obstacles);
       this.view.setCheckpoints(t.checkpoints);
       let a = t.seatOf(n);
-      a && (this.view.setColor(a.color), this.world.setKeepColor(a.color)), this.hud.watching(n !== t.mySeat && a ? a.name : null), this.relayout();
+      a && this.view.setColor(a.color), this.hud.watching(n !== t.mySeat && a ? a.name : null), this.relayout();
     }
     if (n === t.mySeat && t.field && t.net.isHost) {
       let a = t.field;
