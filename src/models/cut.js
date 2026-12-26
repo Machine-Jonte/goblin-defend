@@ -230,7 +230,7 @@ export class Cut extends Kit {
           const own = normals[k].normalize(), same = own.dot(n) > .9996 ? n : own;
           for (const [side, v] of part.tris[k].entries()) {
             const at = tri * 3 + side, a = part.p[v];
-            a.toArray(position, at * 3);
+            position[at * 3] = a.x, position[at * 3 + 1] = a.y, position[at * 3 + 2] = a.z;
             normal[at * 4] = Math.round(same.x * 127), normal[at * 4 + 1] = Math.round(same.y * 127), normal[at * 4 + 2] = Math.round(same.z * 127);
             color[at * 4] = clamp(base.r, 0, 1) * 65535, color[at * 4 + 1] = clamp(base.g, 0, 1) * 65535, color[at * 4 + 2] = clamp(base.b, 0, 1) * 65535, color[at * 4 + 3] = part.mat * 65535;
             this.follow(part, a, bones, weights, at);
