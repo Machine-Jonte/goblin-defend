@@ -107,11 +107,11 @@ every frame.
   one in a wreck (`wreck()`: broken gear, embers, smoke and low mist), both in the same
   woods. What the clan does there is in camp-moves.js: poses made for this scene only,
   each creature with its own order and start so that no two move together. At the feast
-  three shamans dance round the fire (`circle`), after the toe-heel step of powwow and
+  the shaman dances round the fire (`circle`), after the toe-heel step of powwow and
   circle dances: ball down, heel on the beat, the other knee up. Its footprints lie on a
   circle of `round` and the legs are bent to reach them, so the feet hold only if camp.js
   moves the dancer by the clip's own `round` and `turn`. Keep it a dance: no war whoops, no
-  tomahawks and no war bonnet (War Chant's feathers stay out of the ring). The fallen
+  tomahawks and no war bonnet (no War Chant feathers on the dancer). The fallen
   play the "Death" clip of the matches; `fallen` is the wait in seconds before it. The table on the New game screen
   holds an example map (camp-map.js): one fixed seed, laid out by the rules' own
   rocks, checkpoints and route. It follows the settings; matches draw their own.

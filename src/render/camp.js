@@ -302,8 +302,7 @@ export class Camp {
       add(this.creature("goblin", x + 2.9, z + 1.8, -.5, { size: .98, phase: .4, look: { health: 8 }, moves: [["brandish", 2], ["leap", 3]] }));
       add(this.creature("troll", x - .7, z - 3.9, .15, { size: 1.5, phase: .9, pace: .92, moves: [["pound", 1]] }));
       add(this.creature("goblin", x - .75, z + 2, .1, { size: .82, phase: .3, pace: 1.12, look: { speed: 2 }, moves: [["leap", 5], ["brandish", 1]] }));
-      // Three shamans dance round the fire, each at its own place in the dance.
-      for (const [i, size] of [1.06, .98, 1.02].entries()) Object.assign(add(this.creature("shaman", fx, fz, 0, { size, phase: i * 7.68 / 3, look: { spell: ["heal", "ward", null][i] }, moves: [["circle", 1]] })), { ring: .5 - i * TAU / 3 });
+      Object.assign(add(this.creature("shaman", fx, fz, 0, { size: 1.06, phase: 0, look: { spell: "heal" }, moves: [["circle", 1]] })), { ring: 1.1, since: 0 }); // dances round the fire
     });
   }
   // Lost: a hearth kicked apart, broken gear, and the few who are left.
@@ -454,9 +453,10 @@ export class Camp {
       this.lamp.visible = name !== "defeat";
       for (const o of this.remains) o.visible = name === "defeat";
       for (const o of this.honours) o.visible = name === "victory"; // or they show between the trees round the fire
-      this.tufts.count = name === "victory" || name === "defeat" ? 200 : 430; // pays for the crowd there
+      this.tufts.count = name === "victory" || name === "defeat" ? 300 : 430; // pays for the crowd there
       const cast = { title: ["camp", "patrol"], create: ["camp", "create"], lobby: ["lobby"], victory: ["victory"], defeat: ["defeat"], closed: ["lost"] }[name];
       for (const a of this.everyone) a.root.visible = cast.includes(a.group);
+      for (const a of this.actors.victory) if (a.ring !== undefined) a.since = this.time; // in front of the fire as the scene opens
       // One of them holds out until the scene is on. Whoever wants no movement finds them down already.
       for (const a of this.actors.defeat) if (a.fallen !== undefined) { a.wait = state.still ? 0 : a.fallen; a.action.reset().play(); a.action.time = a.wait ? 0 : a.action.getClip().duration - .01; }
       this.renderer.shadowMap.needsUpdate = true;
@@ -538,7 +538,7 @@ export class Camp {
       action.reset().play().crossFadeFrom(last, .28); action.timeScale = a.pace; a.action = action; a.left += times * action.getClip().duration;
     }
     if (a.ring !== undefined) { // round and round the fire, on the circle the dance was made for
-      const { round, turn } = a.action.getClip(), r = round * a.size, d = a.ring - t * turn;
+      const { round, turn } = a.action.getClip(), r = round * a.size, d = a.ring - (t - a.since) * turn;
       a.root.position.set(HEARTH[0] + Math.sin(d) * r, 0, HEARTH[1] + Math.cos(d) * r); a.root.rotation.y = d - Math.PI / 2;
     }
     if (a.march !== undefined) { // out of the woods, past the fire and back in
