@@ -222,10 +222,15 @@ self.onmessage = event => {
         node.visible = !!transforms[at + 1];
       }
     }
+    let dressed = false;
     for (const state of data.extras || data.states || []) {
       const node = objects.get(state.id);
       if (!node) continue;
       if (state.matrix) { node.matrix.fromArray(state.matrix); node.matrix.decompose(node.position, node.quaternion, node.scale); node.visible = state.visible; }
+      if (state.material) {
+        node.material = Array.isArray(state.material) ? state.material.map(id => libraries.materials[id]) : libraries.materials[state.material];
+        dressed = true;
+      }
       if (state.morph) node.morphTargetInfluences = state.morph;
       for (const name of ["instanceMatrix", "instanceColor"]) if (state[name] && node[name]) {
         node[name].array.set(state[name]); node[name].needsUpdate = true;
@@ -261,7 +266,7 @@ self.onmessage = event => {
       World.prototype.lightPortalMaterials(scene);
       retired = prune();
       // DirtyRegions already invalidates stationary topology, not actor spawns.
-    }
+    } else if (dressed) World.prototype.lightPortalMaterials(scene);
     const update = performance.now() - started;
     // Submit and yield; never read pixels or wait for GPU completion, except for the
     // one frame the loading screen is waiting for.

@@ -41,6 +41,22 @@ const {initialQuality, qualityRatio, shadowSize, QualityMonitor} = require("../s
   events = await stream.events();
   assert.equal(events.spawns.length, 1);
   assert(stream.nodes.get(mesh.uuid).id > id, "Reparent/reuse receives a fresh numeric identity");
+  // Another material on a creature that is there already: sent once, then only named.
+  state = stream.capture(state.buffer, world); await stream.events();
+  const bare = mesh.material, coated = bare.clone();
+  coated.userData.coat = [1, 0, 0, 0];
+  const dress = async material => {
+    mesh.material = material;
+    state = stream.capture(state.buffer, world); events = await stream.events();
+    assert.equal(events.spawns.length, 0);
+    assert.equal(state.extras.find(extra => extra.id === mesh.uuid).material, material.uuid);
+    return events.resources.materials || [];
+  };
+  assert.deepEqual((await dress(coated)).map(({uuid, userData}) => [uuid, userData.coat]), [[coated.uuid, [1, 0, 0, 0]]]);
+  assert.equal((await dress(bare)).length, 0);
+  assert.equal((await dress(coated)).length, 0);
+  state = stream.capture(state.buffer, world);
+  assert(!state.extras.some(extra => extra.material), "Only when it changes");
   const batch = new THREE.InstancedMesh(mesh.geometry, mesh.material, 2);
   root.add(batch);
   state = stream.capture(state.buffer, world);

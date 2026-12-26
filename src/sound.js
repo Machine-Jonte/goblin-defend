@@ -70,6 +70,7 @@ export function cueFor(event, payload) {
     // Iron snapping shut, and wood put down.
     case "snare": return "fire.executioner";
     case "plank": return "build";
+    case "blast": return "hit.siege";
     case "incoming":
     case "leak": return event;
     case "dead": return "out";
