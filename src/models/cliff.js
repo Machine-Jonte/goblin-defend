@@ -1,78 +1,64 @@
-// The mountain the cave runs into. Its foot is a cliff in ledges across the top of the map,
-// coming forward in a spur on both sides; steep peaks stand close behind it, and paler
-// ranges behind those. The camera looks almost straight down, so height moves things up
-// the screen by about half of it: only what is low or near the foot is in the picture.
+// The mountain the cave runs into: a face of huge blocks across the top of the map, coming
+// forward in a spur on both sides, that goes up in rows and off the top of the screen. The
+// camera looks almost straight down, so an upright wall would hardly show: every block
+// leans back, and each row stands well behind the one below it.
 // world.js raises the ground behind the foot.
 import { Kit } from "./kit.js";
 
-const ROCK = 0x57564f, ROCKDARK = 0x43443f, ROCKTIP = 0x98968a, MOSSDEEP = 0x33502c, MOSSLIGHT = 0x63803f, ROOT = 0x5f4630, SNOW = 0xcfdde2, SNOWTIP = 0xf4f8f6;
+// The stone of the cave's mouth in a few shades, dark at the foot of a block and light on top.
+const STONES = [[0x43443f, 0x98968a], [0x4a4a44, 0xa9a698], [0x3a3c39, 0x82827a], [0x4b4841, 0xa39c8b]];
+const FLOOR = -.35;
 const ease = (from, to, v) => { const t = Math.max(0, Math.min(1, (v - from) / (to - from))); return t * t * (3 - 2 * t); };
-// Where its foot runs and how high the ledge above it stands over the forest floor.
+// Where its foot runs.
 export const cliffFoot = x => -8.95 + ease(7.5, 17, Math.abs(x)) * 4 + Math.sin(x * .7 + 1.6) * .16 * ease(2, 5, Math.abs(x));
-export const cliffHeight = x => 3.3 - ease(1.5, 3, Math.abs(x)) * 1.9 + Math.sin(x * .9 + .6) * .3 + Math.sin(x * 2.1 + 2) * .2;
 // How far up the ground has come at a point, hidden behind the stone.
 export const cliffRise = (x, z) => ease(.75, 1.75, cliffFoot(x) - z) * 1.1;
 
-// Peaks: x, how far behind the foot, height, reach. The one over the cave starts above it.
-const PEAKS = [
-  // Over the cave and to both sides of it.
-  [.5, 2.1, 1.8, 1.5, 2.6], [-3.5, 1.35, 3.35, 2], [3.7, 1.3, 3.5, 2.1], [-6.1, 1.6, 4.2, 2.5], [6.8, 1.35, 3.3, 2.3],
-  // The spurs.
-  [-9.4, 1.9, 4, 2.8], [-12.6, 2.4, 5.6, 3.5], [9.9, 1.8, 4.1, 2.8], [13.2, 2.3, 5.4, 3.6], [-16.6, 2.8, 5.4, 3.6], [17.4, 2.8, 5.2, 3.7]
+// The rows from the foot up: how far behind the foot, where the stone starts and ends,
+// how wide the blocks are and how deep.
+const ROWS = [
+  { back: 0, floor: FLOOR, top: 2.5, wide: [2.5, 3.5], deep: 2.6 },
+  { back: 1.7, floor: .6, top: 5, wide: [3.4, 4.8], deep: 3.4 },
+  { back: 4, floor: 2.4, top: 8.2, wide: [4, 5.8], deep: 4.2 },
+  { back: 7, floor: 4.6, top: 12, wide: [4.8, 6.6], deep: 5 }
 ];
-// Ranges further off, in the colours of the haze.
-const RANGES = [[0x3f5a5c, 0x6d8b8b, 4, 3.9, 3, 18], [0x4a6a6a, 0x86a3a2, 7, 4.6, 4.2, 26]];
 
-// A peak of stone in layers, each stepping back from the one below, ribs running down it.
-function peak(k, [x, z], high, reach, { snow = false, n = 10, layers = [[ROCKDARK, ROCKTIP], [ROCK, ROCKTIP], [ROCK, 0xa9a79b]], floor = -.35 } = {}) {
-  const r = (from, to) => from + k.random() * (to - from), turn = r(0, 1);
-  const ribs = [...Array(n)].map((_, i) => (i % 2 ? .8 : 1.14) + r(-.1, .1)), lifts = ribs.map(() => r(-.045, .045));
-  const at = (i, t, wide, out = 1) => { const a = (i + turn) / n * Math.PI * 2, R = reach * wide * (1 + (ribs[i] - 1) * (1 - t * .6)) * out; return [x + Math.sin(a) * R, floor + high * (t + (t && t < 1 ? lifts[i] : 0)), z + Math.cos(a) * R]; };
-  const skin = (color, tip, rings) => {
-    const p = [], f = [];
-    for (const ring of rings) for (let i = 0; i < n; i++) p.push(ring(i));
-    for (let m = 1; m < rings.length; m++) for (let i = 0; i < n; i++) { const j = (i + 1) % n, q = m * n; f.push([q - n + i, q - n + j, q + j], [q - n + i, q + j, q + i]); }
-    k.add(color, p, f, { tip, jitter: .13 });
-  };
-  const steps = layers.length === 1 ? [[0, 1, 1, .02]] : [[0, 1, .32, .76], [.34, .64, .56, .47], [.58, .39, 1, .02]];
-  layers.forEach(([color, tip], i) => {
-    const [low, wide, top, thin] = steps[i], next = steps[i + 1];
-    // The ledge on top of a layer runs in under the next one.
-    skin(color, tip, [j => at(j, low, wide), j => at(j, top, thin), ...(next ? [j => at(j, next[0], next[1] * .9)] : [])]);
-  });
-  // Snow on the top one, further down on every other rib.
-  if (snow) skin(SNOW, SNOWTIP, [j => { const t = j % 2 ? .6 : .76; return at(j, t, .39 - (t - .58) * .88, 1.07); }, j => at(j, 1.02, .01)]);
+// One block, its front foot at z: a slab with broken corners, leaning back, with a ledge
+// where the upper part has split off.
+function block(k, x, z, floor, high, wide, deep, turn = 0) {
+  const r = (from, to) => from + k.random() * (to - from), p = [], f = [], n = 8;
+  const W = wide / 2, D = deep / 2, cut = () => r(.2, .75), foot = [];
+  for (const [i, j] of [[1, -1], [1, 1], [-1, 1], [-1, -1]]) {
+    const a = [i * W, j * D * (1 - cut())], b = [i * W * (1 - cut()), j * D];
+    foot.push(...(i * j > 0 ? [a, b] : [b, a]));
+  }
+  const split = r(.42, .6), slope = r(-.13, .13), sin = Math.sin(turn), cos = Math.cos(turn);
+  for (const [t, size, tilt] of [[0, 1, 0], [split, .95, .6], [split + .05, .76, .6], [.88, .68, 1], [1, .42, 1]]) for (const [u, v] of foot) {
+    const a = u * size * r(.93, 1.07), b = v * size * r(.9, 1.1) - t * high * .34;
+    p.push([x + a * cos + b * sin, floor + high * (t + (slope * u / W + r(-.02, .02)) * tilt), z - D + b * cos - a * sin]);
+  }
+  for (let m = n; m < p.length; m += n) for (let i = 0; i < n; i++) { const j = (i + 1) % n; f.push([m - n + i, m - n + j, m + j], [m - n + i, m + j, m + i]); }
+  f.push([...Array(n).keys()].map(i => p.length - n + i));
+  const [low, tip] = STONES[Math.floor(k.random() * STONES.length)];
+  k.add(low, p, f, { tip, jitter: .15 });
 }
 
-export function cliff(reach = 30) {
-  const k = new Kit(), FLOOR = -.35;
+export function cliff(reach = 26) {
+  const k = new Kit();
   k.seed = 43;
   const r = (from, to) => from + k.random() * (to - from);
-  const moss = (x, y, z, w) => k.ball(MOSSDEEP, [x, y, z], [w, w * .3, w * .7], { rough: .5, detail: 1, tip: MOSSLIGHT, jitter: .14 });
-  // The ledges at its foot: slabs of uneven width. Over the mouth one run of its own, so
-  // that no gap opens beside it.
-  for (const [from, to] of [[-reach, -1.55], [-1.75, 1.75], [1.55, reach]]) for (let left = from; left < to - .1;) {
-    // Out where the mist has it the stones can be big.
-    const far = Math.abs(left + .8) > 15, rest = to - left, wide = far ? r(2.4, 3.6) : r(.95, 2.3), w = rest < wide + .8 ? Math.min(rest, 2.2) : wide, x = left + w / 2, foot = cliffFoot(x), high = cliffHeight(x) + r(-.35, .35);
-    left += w * .93;
-    const mouth = to === 1.75, out = r(-.15, .4), cuts = mouth ? [high] : [high * r(.42, .62), high];
-    let y = mouth ? 2.5 : 0;
-    cuts.forEach((top, i) => {
-      const back = (mouth ? .75 : .05) + i * r(.4, .65) - out + r(-.08, .08), deep = 1.7, tall = top - y + .3;
-      k.box(k.random() < .35 ? ROCKDARK : ROCK, [x, FLOOR + top - tall / 2, foot - back - deep / 2 + .45], [w * r(1, 1.1), tall, deep], { rot: [r(-4, 1), r(-12, 12) - Math.sign(x) * ease(8, 12, Math.abs(x)) * 22, r(-5, 5)], chamfer: Math.min(.2, w * .14), top: [r(.82, .95), .9], tip: ROCKTIP, jitter: .12 });
-      if (!far && k.random() < .4) moss(x + r(-.3, .3) * w, FLOOR + top + .02, foot - back + .1, w * r(.25, .4));
-      y = top;
-    });
-    if (far || mouth) continue;
-    // Fallen stone at its foot, but none in the way of the kerb.
-    if (k.random() < .6) { const s = r(.22, .5); k.ball(ROCK, [x + r(-.4, .4), FLOOR + s * .4, foot + .5 + s * .2], [s, s * .8, s * .8], { rough: .3, tip: ROCKTIP, jitter: .1 }); }
-  }
-  for (const [x, back, high, wide, floor] of PEAKS) peak(k, [x, cliffFoot(x) - back], high, wide, { snow: true, floor });
-  for (const [low, tip, back, high, wide, side] of RANGES) for (let x = -side; x <= side; x += wide * r(.75, 1.05)) peak(k, [x, -8.95 - back + r(-.5, .5)], high * r(.75, 1.2), wide * r(.8, 1.1), { n: 7, layers: [[low, tip]] });
-  // Roots of the pines, let down over the edge.
-  for (const [x, l, lean] of [[-6.9, 1.4, .4], [-4.9, 1.1, -.3], [5.4, 1.4, .4], [8.4, 1.2, -.4], [-10.6, 1.4, .3]]) {
-    const top = FLOOR + cliffHeight(x) + .15, z = cliffFoot(x) - .4;
-    k.tube(ROOT, [[x - lean * .5, top, z - .8], [x, top + .06, z + .22], [x + lean * .4, top - l * .5, z + .55], [x + lean, top - l, z + .72]], [.13, .11, .075, .015], { n: 5, tip: 0x94714c });
-  }
+  ROWS.forEach(({ back, floor, top, wide, deep }, row) => {
+    // The first one leaves the cave free: over the mouth stands a block of its own.
+    for (const side of row ? [0] : [-1, 1]) for (let from = side ? 1.75 : -reach; from < reach;) {
+      const w = r(...wide), at = from + w / 2, x = side ? side * at : at;
+      from += w * .86;
+      const z = cliffFoot(x) - back + (row ? r(-.7, .7) : r(-.5, .4));
+      // The spurs face the board.
+      block(k, x, z, floor, (top - floor) * r(.85, 1.15), w, deep, -Math.sign(x) * ease(8, 13, Math.abs(x)) * .4 + r(-.1, .1));
+    }
+  });
+  block(k, .1, -9.55, 2.6, 2.6, 4.4, 2.6);
+  // What has broken off it, in heaps, but none in the way of the kerb.
+  for (const [x, out, s] of [[-7.5, .5, 1.5], [-6.6, .25, .8], [-3.9, .3, .9], [4.9, .35, 1.2], [8.3, .5, 1.7], [9.4, .7, .9], [-11.2, .6, 1.8], [12.2, .6, 1.6]]) block(k, x, cliffFoot(x) + out, FLOOR - .1, s * .75, s, s * .9, r(-.6, .6));
   return k;
 }

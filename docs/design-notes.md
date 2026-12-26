@@ -116,13 +116,12 @@ sides. The earlier third-party models and their credits are gone.
 
 src/models/portals.js builds the cave the creatures come out of, 1.1 to each side
 and 2.5 high, so that the biggest troll fits. It is the mouth of a tunnel into the
-foot of a mountain (src/models/cliff.js): ledges across the top of the map, snowy
-peaks in layers of stone close behind them, a spur coming forward on both sides, and
-paler ranges further off that the mist takes. The camera looks almost straight down,
-so height moves things up the screen by about half of it. A desktop shows some three
-cells above the board, a phone five: keep the peaks low and near the foot, or their
-tops are off the screen. Nothing of a peak may reach the ground within 1.75 of the
-middle, or it stands in the cave. It is seen from
+foot of a mountain (src/models/cliff.js): a face of huge blocks in rows, each well
+behind and above the one below, with a spur coming forward on both sides. It runs off
+the top of the screen: no summits, no snow and nothing growing on it. The camera looks
+almost straight down, so an upright wall hardly shows and the blocks lean back. A
+desktop shows some three cells above the board, a phone five. Nothing of it may reach
+the ground within 1.75 of the middle, or it stands in the cave. It is seen from
 high above, so the brow over the mouth sits back from its sides and the dark
 between them shows. Behind the mouth is only a glow. Creatures are cut off by one
 clip plane a little inside it (CAVE in world.js), and dust comes off the floor as
