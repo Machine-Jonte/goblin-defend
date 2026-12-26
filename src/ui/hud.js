@@ -337,7 +337,7 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
   #tray .round { flex-basis:100%; }
   #tray .wave { height:auto; padding-bottom:8px; flex-direction:column; align-items:stretch; flex:none; }
   #tray .wave .units { flex-wrap:wrap; max-height:122px; overflow:hidden auto; touch-action:pan-y; }
-  #tray .orders { height:auto; padding:0 0 10px; flex:none; } #tray .orders:not([hidden]) + .cards { display:grid; }
+  #tray .orders { height:auto; padding:0 0 10px; flex:none; } #tray .orders:not([hidden]) + .cards { display:none; }
   #tray .orders .line { flex-wrap:wrap; } #tray .orders .waits { flex:1 0 100%; order:-1; justify-content:space-between; } #tray .orders .jobs button { flex:1 0 40%; }
   #tray .tabs { width:100%; }
   #tray .tab[data-tab] { flex:1; text-align:center; min-height:36px; }
