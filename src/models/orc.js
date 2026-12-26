@@ -3,10 +3,10 @@
 import { biped, METAL } from "./kit.js";
 import { flip, hoop, minus, mould, plus, unit } from "./cut.js";
 import { band, boot, ear, earring, eye, figure, fingers, fitted, flesh, palm, strap, TAU, TOOTH } from "./figure.js";
-import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, MOSS, LICHEN, IVORY } from "./parts.js";
+import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, IVORY } from "./parts.js";
 
 const RAD = Math.PI / 180, SKIN = 0x7e9064, LIGHT = 0xa5ac84, SHADE = 0x62734e, LEATHER = 0x5d3a24, TAN = 0x8a5a38, UMBER = 0x33211a, HIDE = 0x5a4636, FUR = 0x6d543c, TIPS = 0xa08258;
-const IRON = 0x5f6266, WORN = 0x8e9194, RUST = 0x7b4e33, EDGE = 0xc9ccca, HAIR = 0x241d1c, PALE = 0xf6ecd0, HORN = 0xb39a6c, PAINT = 0xa83222;
+const IRON = 0x5f6266, WORN = 0x8e9194, RUST = 0x7b4e33, EDGE = 0xc9ccca, HAIR = 0x241d1c, PAINT = 0xa83222, MANE = [0x2a1210, 0x47170f, 0x642318];
 const JOINTS = { hips: [0, .45, -.03], chest: [0, .57, -.05], head: [0, .95, .09], arm: [.345, .835, 0], fore: [.465, .575, -.015], hand: [.462, .355, .085], leg: [.135, .45, -.03], shin: [.195, .265, .030], foot: [.195, .085, -.045] };
 const both = make => [1, -1].map(make);
 
@@ -211,8 +211,6 @@ function head(k) {
       k.limb(HAIR, [[x * .2, 1.200, .050], [x * .7, 1.200 + y * .9, .050 + z * .35], [x * 1.3, 1.195 + y * .55, .050 + z * 1.05], [x * 1.7, 1.120 + y * .2, .040 + z * 1.45]], [r * .8, r, r * .85, 0], { n: 7, soft: 1 });
   });
 }
-// Curved, ringed near the root and pale at the point.
-const horn = (k, path, radii, n = 7) => k.limb((c, m, i) => i >= n * (path.length - 2) ? PALE : i % (2 * n) < n ? 0x8a6a44 : HORN, path, radii, { n });
 // A guard over a shoulder: plates that lap over each other, riveted at the ends.
 function pauldron(k, s, plates, wide = 52) {
   plates.forEach(([a0, a1, r], i) => {
@@ -221,10 +219,25 @@ function pauldron(k, s, plates, wide = 52) {
     for (const v of [.12, .88]) { const [p, out] = at(.80, v); rivet(k, plus(p, out, .018), .014); }
   });
 }
-// Armour goes on piece by piece, all of it hammered out of scrap: both shoulders, a breastplate, a
-// helmet with horns, bracers and greaves, and spikes on whatever is left.
+// Over the helmet: `way` is a direction out from its middle, `from` where that starts.
+const over = (k, pot, from, way, lift) => { const out = unit(way), at = plus([0, 1.090, .130], from); return [plus(k.meet(pot, plus(at, out, 1), minus([0, 0, 0], out)), out, lift), out]; };
+// A brush of coarse horsehair over the helmet from front to back, on a short iron holder: a rounded
+// top, every strand a little longer or shorter than the next, and longest where it hangs behind.
+function crest(k, pot) {
+  const N = 34, noise = i => Math.sin(i * 12.99) * 43758.5 % 1, spine = (t, lift) => { const a = (56 - 140 * t) * RAD; return over(k, pot, [0, 0, 0], [0, Math.cos(a), Math.sin(a)], lift); };
+  plate(k, IRON, (u, v) => { const [p, out] = spine(v, .012); return [plus(p, [(u - .5) * .044, 0, 0]), out]; }, [1, 9], .022);
+  const lock = i => {
+    const t = i / N, [p, out] = spine(t, .026), long = (.092 + .030 * t) * Math.min(1, .50 + 4 * t, .66 + 3 * (1 - t)), wide = Math.min(1, .55 + 5 * t, .6 + 5 * (1 - t)) * (i % 2 ? .86 : 1.08);
+    return [[-.016, 0], [-.030, .50], [-.034, .80], [-.020, .97], [0, 1.03], [.020, .97], [.034, .80], [.030, .50], [.016, 0]].map(([x, h], j) => plus(plus(p, out, h * long * (1 + (h > .6 ? .06 : .02) * noise(i * 9 + j) - (h > .6 && i % 2 ? .04 : 0))), [x * wide * (1 + .12 * noise(i + j * 31)), 0, 0]));
+  };
+  k.skin((c, n, i) => { const w = noise((i / 9 | 0) * 7 + 3); return w > .35 ? MANE[2] : w < -.3 ? MANE[0] : MANE[1]; }, Array.from({ length: N + 1 }, (_, i) => lock(i)), { edge: 65 });
+}
+// Armour goes on piece by piece, all of it hammered out of scrap and none of it with horns or
+// spikes: both shoulders, a breastplate, a plain pot of a helmet with a brush of horsehair, bracers and greaves, and then
+// a second layer: straps, bands and fur.
 function armour(k, body) {
   const { arm, fore, hand, shin, foot } = JOINTS;
+  let helmet;
   // One shoulder and one wrist, until there is something better.
   k.gear("armor", [0, 0], () => pauldron(k.on("armL"), 1, [[62, 104, .160], [28, 72, .170], [-14, 38, .180]], 50));
   k.gear("armor", 1, () => k.both((s, side) => {
@@ -244,18 +257,22 @@ function armour(k, body) {
     for (const y of [.600, .700, .800]) for (const a of [-50, 0, 50]) rivet(k, round(k, body, [a, a], [y, y], .036)(0, 0)[0], .014);
   });
   k.gear("armor", 3, () => {
-    // A pot of a helmet, a bar over the nose, horns.
-    const pot = (r, y) => hoop([0, y, .130], [0, 1, 0], r, r * 1.10, 14);
-    k.on("head").skin(iron(6), [pot(.150, 1.085), pot(.172, 1.080), pot(.168, 1.130), pot(.135, 1.185), pot(.075, 1.220), [[0, 1.232, .125]]], { mat: METAL, edge: 50 });
+    // A pot of a helmet, a bar over the nose, a dent on one side and a patch on the other.
+    const pot = (r, y, n = 14) => hoop([0, y, .130], [0, 1, 0], r, r * 1.10, n);
+    const dented = ring => ring.map(p => { const d = Math.hypot(p[0] + .105, p[1] - 1.165, p[2] - .245), w = Math.max(0, 1 - d / .075); return plus(p, [.040, -.016, -.034], w); });
+    helmet = k.on("head").skin(iron(6), [pot(.150, 1.085, 16), pot(.172, 1.080, 16), pot(.172, 1.110, 16), pot(.164, 1.142, 16), pot(.148, 1.172, 16), pot(.122, 1.198, 16), pot(.086, 1.217, 16), pot(.045, 1.228, 16), [[0, 1.232, .125]]].map(dented), { mat: METAL, edge: 50 }).parts.at(-1);
+    const patch = (u, v) => { const a = (22 + 42 * v) * RAD, up = (24 + 26 * u) * RAD; return over(k, helmet, [0, 0, 0], [Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)], .004); };
+    plate(k, WORN, patch, [2, 2], .010);
+    for (const u of [.14, .86]) for (const v of [.12, .88]) { const [p, out] = patch(u, v); rivet(k, plus(p, out, .011), .009); }
     k.skin(WORN, [pot(.160, 1.078), pot(.186, 1.076), pot(.184, 1.106), pot(.160, 1.110)], { mat: METAL, edge: 50 });
     k.box(IRON, [0, 1.055, .332], [.036, .125, .024], { rot: [-6, 0, 0], mat: METAL });
     for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; rivet(k, [Math.sin(a) * .186, 1.091, .130 + Math.cos(a) * .204], .012); }
-    k.both(s => horn(k, [[s * .145, 1.125, .125], [s * .235, 1.135, .115], [s * .315, 1.190, .125], [s * .345, 1.290, .165], [s * .325, 1.370, .205]], [.056, .052, .042, .027, 0]));
+    crest(k, helmet);
   });
   k.gear("armor", 4, () => {
     k.both((s, side) => {
       flesh(k.on("fore" + side), iron(s), [fore, hand], [[.12, .096], [.12, .130], [.18, .132], [.80, .108], [.88, .118], [.88, .076]], s, { n: 14, mat: METAL, edge: 50 });
-      for (const t of [.28, .66]) flesh(k, WORN, [fore, hand], [[t, .110], [t + .01, .134 - t * .03], [t + .08, .133 - t * .03], [t + .09, .108]], s, { n: 12, mat: METAL, edge: 50 });
+      for (const t of [.28, .66]) flesh(k, WORN, [fore, hand], [[t, .110], [t + .01, .146 - t * .03], [t + .08, .144 - t * .03], [t + .09, .108]], s, { n: 14, mat: METAL, edge: 50 });
       flesh(k.on("shin" + side), iron(s + 3), [shin, foot], [[.30, .096], [.30, .120], [.86, .108], [.92, .114], [.92, .080]], s, { n: 12, mat: METAL, edge: 50 });
       k.ball(iron(3), plus(flip(shin, s), [0, .010, .072]), [.070, .070, .045], { mat: METAL, detail: 1 });
       for (const [a, w] of [[38, .30], [78, .34]]) plate(k.on("hips"), iron(a), (u, v) => { const [p, out] = round(k, body, [s * a - w * 50, s * a + w * 50], [.450, .450], .022)(0, v); return [plus(p, [out[0] * .050, -.150, out[2] * .050], 1 - u), out]; }, [2, 3], .014);
@@ -263,14 +280,25 @@ function armour(k, body) {
   });
   k.gear("armor", 5, () => {
     k.both((s, side) => {
+      // A heavy cap on top of each shoulder, with a rim, and fur from under the lowest plate.
       k.on("arm" + side);
-      for (const [a, f, l] of [[-8, 0, .17], [26, -26, .16], [26, 26, .16], [62, 0, .15]]) { const [p, out] = dome(arm, a < 0 ? .215 : a < 50 ? .200 : .188, [a, a], f || 1, s)(0, 1); k.spike(EDGE, p, plus(p, out, l), .036, { n: 6, mat: METAL }); }
-      k.on("fore" + side);
-      for (const a of [20, 100]) { const p = plus(plus(fore, minus(hand, fore), .42), [Math.cos(a * RAD), 0, Math.sin(a * RAD)], .11), q = plus(p, [Math.cos(a * RAD), .25, Math.sin(a * RAD)], .11); k.spike(EDGE, flip(p, s), flip(q, s), .030, { n: 5, mat: METAL }); }
+      plate(k, iron(s + 4), dome(arm, .212, [-20, 44], 40, s), [2, 5], .018);
+      plate(k, WORN, dome(arm, .222, [36, 47], 42, s), [1, 5], .018);
+      for (const v of [.12, .50, .88]) { const [p, out] = dome(arm, .242, [41, 41], 42, s)(0, v); rivet(k, p, .014); }
+      ruff(k, flip([.400, .770, 0], s), [.140, .150], 11, .110);
     });
-    // A crest of dyed hair along the helmet.
-    for (const [z, y, back, l] of [[.225, 1.190, .02, .115], [.170, 1.220, -.02, .150], [.110, 1.225, -.06, .165], [.050, 1.200, -.10, .160], [.005, 1.150, -.13, .140]])
-      k.on("head").limb((c, m, i) => i < 7 ? HAIR : PAINT, [[0, y - .03, z], [0, y + l * .5, z + back * .35], [0, y + l, z + back]], [[.026, .046], [.024, .044], 0], { n: 7, soft: 1, ref: [1, 0, 0] });
+    // Two riveted bands crossed over the helmet.
+    k.on("head");
+    for (const [side, long] of [[0, 1], [1, 0]]) {
+      const strap = (u, v) => { const a = (v - .5) * 136 * RAD, x = (u - .5) * .048; return over(k, helmet, [x * long, 0, x * side], [Math.sin(a) * side, Math.cos(a), Math.sin(a) * long], long ? .009 : .002); };
+      plate(k, WORN, strap, [1, 8], .010);
+      for (const v of long ? [] : [.08, .27, .73, .92]) { const [p, out] = strap(.5, v); rivet(k, plus(p, out, .012), .011); }
+    }
+    // Two straps crossed over the breastplate, with a boss where they meet.
+    k.on("hips", "chest", .16);
+    for (const s of [1, -1]) plate(k, LEATHER, (u, v) => { const y = .590 + .180 * v + (u - .5) * .050; return round(k, body, [s * (39 - 78 * v), s * (39 - 78 * v)], [y, y], .034 + s * .004)(0, 0); }, [1, 6], .012, { mat: undefined });
+    const [boss] = round(k, body, [0, 0], [.680, .680], .058)(0, 0);
+    k.ball(WORN, boss, [.058, .058, .026], { mat: METAL, detail: 1 }), rivet(k, plus(boss, [0, 0, .026]), .016);
   });
 }
 // Against splash, a shield on the back that grows: hide, planks, and a slice of a great tree
@@ -286,14 +314,15 @@ function shield(k) {
   });
   k.gear("splash", 3, () => {
     disc([[BARK, 1, 0x7a5a3a], [HEARTWOOD, .88], [0x9c7440, .66], [HEARTWOOD, .56], [0x9c7440, .32], [HEARTWOOD, .2]], .38);
-    for (const a of [.75, 1.6, 2.5, 3.8, 4.7, 5.5]) k.spike(IVORY, spot([Math.sin(a) * .33, .02, Math.cos(a) * -.33]), spot([Math.sin(a) * .47, .12, Math.cos(a) * -.47]), .042, { n: 5 });
-    for (const [a, size] of [[-.35, .11], [.05, .13], [.4, .1]]) k.ball(MOSS, spot([Math.sin(a) * .35, .02, Math.cos(a) * -.35]), [size, size * .7, size * .6], { tip: LICHEN, detail: 0 });
+    // An iron hoop holds it together.
+    k.loft(IRON, [[-.008, .396], [.022, .396]], { n: 12, ...lying, mat: METAL });
+    for (let i = 0; i < 12; i += 2) { const a = (i + .5) / 6 * Math.PI; rivet(k, spot([Math.sin(a) * .392, .007, Math.cos(a) * .392]), .018); }
   });
 }
 // Health: a fur collar, war paint, trophies.
 function health(k, body) {
   const { arm, fore } = JOINTS;
-  k.gear("health", 3, () => { k.on("chest"); for (const [y, r, long, n] of [[.900, 0, .13, 11], [.945, -.03, .10, 9]]) for (let i = 0; i < n; i++) { const a = (i + .5) / n * TAU, out = [Math.sin(a), 0, Math.cos(a)], p = plus([0, y, .03], out, .130 + r); k.limb(i % 2 ? FUR : 0x84684a, [plus(p, out, -.03), plus(p, [out[0] * .075, .010, out[2] * .055]), plus(p, [out[0] * (.10 + long * .5), -long * .75, out[2] * (.07 + long * .5)])], [.045, .052, 0], { n: 6, soft: 1, tip: undefined }); } });
+  k.gear("health", 3, () => { k.on("chest"), ruff(k, [0, .905, .030], [.235, .205], 15, .150), ruff(k, [0, .950, .045], [.185, .175], 12, .110, [0x84684a, TIPS]); });
   k.gear("health", 6, () => k.both((s, side) => {
     flesh(k.on("arm" + side), PAINT, [arm, fore], [[.50, .092], [.51, .132], [.66, .128], [.67, .090]], s, { n: 14 });
     // A hand's breadth of red across the chest.
