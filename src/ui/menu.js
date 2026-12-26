@@ -194,9 +194,8 @@ export const Menu = class {
     this.framed = free;
     this.scene.resize(free);
   }
-  // The match is loading behind the menu: every frame is its own now.
+  // The match is loading behind the loading screen: every frame is its own now.
   opening() {
-    this.error("Opening arena...");
     this.scene.rest(true);
   }
   layoutScenery() {
