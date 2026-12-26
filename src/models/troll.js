@@ -1,13 +1,13 @@
 // The troll: a hill of a back on four limbs, moss and stones on top of it. It walks on its
 // knuckles as well as its feet, and its head hangs in front with the jaw first.
 import { addPose, biped, GLOW, METAL } from "./kit.js";
-import { flip, hoop, hoops, minus, mould, plus, unit } from "./cut.js";
+import { cross, dot, flip, hoop, hoops, minus, mould, plus, unit } from "./cut.js";
 import { band, ear, eye, figure, fitted, flesh, foot, mirrored, TAU, TOOTH } from "./figure.js";
 import { shingles, leaf, branch, trophy, PLANKS, BARK, HEARTWOOD, ROPE, LICHEN, IVORY, MOSS } from "./parts.js";
 import { Vector3 } from "../vendor/three/three.module.js";
 
 const RAD = Math.PI / 180;
-const SKIN = 0x758c48, BACK = 0x839a50, LIGHT = 0xa2b06c, PALE = 0xb4bb84, FUR = 0x54402e, TIPS = 0x8a6d4c, CORD = 0x3d2c1e, IRON = 0x77736c, LEATHER = 0x5e3324, NAIL = 0xa39a6a, HORN = 0xb39a6c, STONE = 0x74736a, WORN = 0xa3a08c, DAPPLE = 0x5c7639;
+const SKIN = 0x758c48, BACK = 0x839a50, LIGHT = 0xa2b06c, PALE = 0xb4bb84, FUR = 0x54402e, TIPS = 0x8a6d4c, CORD = 0x3d2c1e, IRON = 0x77736c, LEATHER = 0x5e3324, NAIL = 0xa39a6a, HORN = 0xb39a6c, STONE = 0x74736a, WORN = 0x98957f, STAIN = 0x666a48, DIRT = 0x46351a, CRUST = 0x99964c, PALECRUST = 0xa3aa86, DAPPLE = 0x5c7639;
 const JOINTS = { hips: [0, .46, -.36], chest: [0, .58, -.20], head: [0, .74, .25], arm: [.360, .740, .140], fore: [.480, .490, .040], hand: [.460, .220, .170], leg: [.165, .42, -.36], shin: [.205, .250, -.285], foot: [.200, .085, -.360] };
 const both = make => [1, -1].map(make);
 
@@ -181,11 +181,36 @@ function overgrown(k, body) {
   k.on("hips", "chest", .16);
   for (const [x, z, r, seed] of [[-.12, -.03, .175, 1], [.14, -.17, .150, 2], [.20, .08, .105, 3], [-.10, -.34, .115, 4], [.03, .16, .085, 5], [-.25, .10, .060, 6]]) {
     const n = 12, rag = i => r * (.92 + .13 * Math.sin(i * TAU / n * 3 + seed * 2) + .07 * Math.sin(i * 2.6 + seed)), ring = (f, h) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, u = x + Math.cos(a) * rag(i) * f, v = z + Math.sin(a) * rag(i) * f; return plus(on(u, v), lean(u, v), h); });
-    k.skin((c, m, i) => i < n * 2 ? 0x3f6126 : i % 3 ? MOSS : LICHEN, [ring(1, -.010), ring(.95, .020), ring(.58, .038), [plus(on(x, z), lean(x, z), .044)]], { edge: 100 });
+    k.skin((c, m, i) => i < n * 2 ? 0x3f6126 : i % 3 ? MOSS : LICHEN, [ring(1, -.010), ring(.95, .020), ring(.58, .038), [plus(on(x, z), lean(x, z), .044)]], { edge: 100, ends: [false, true] });
   }
-  for (const [x, z, r, h, seed] of [[.045, -.10, .125, .085, 1], [-.165, .085, .098, .068, 2], [.190, -.025, .078, .055, 3], [-.045, -.285, .090, .060, 4], [-.215, -.115, .060, .042, 5], [.115, -.290, .052, .038, 6], [.105, .125, .052, .036, 7]]) {
+  // Where each stone sits, its size, height and seed; how far moss hangs down it, and to which side.
+  for (const [x, z, r, h, seed, hang, to] of [[.045, -.10, .125, .085, 1, .85, 4.3], [-.165, .085, .098, .068, 2, .75, 3.2], [.190, -.025, .078, .055, 3, .75, 5.6], [-.045, -.285, .090, .060, 4, .85, 3.9], [-.215, -.115, .060, .042, 5], [.115, -.290, .052, .038, 6, .70, 5], [.105, .125, .052, .036, 7]]) {
     const n = 7, up = lean(x, z), foot = on(x, z), ring = (f, d) => hoop(plus(foot, up, d * h), up, r * f, r * f * .82, n, [Math.cos(seed), 0, Math.sin(seed)]).map((p, i) => plus(p, minus(p, foot), .16 * Math.sin(i * 2.7 + seed * 1.7)));
-    k.skin((c, m) => m[1] > .72 ? WORN : STONE, [ring(1.06, -.4), ring(1, .35), ring(.74, .92), ring(.36, 1.04)], { edge: 22, crisp: true });
+    const rings = [ring(1.06, -.4), ring(1, .35), ring(.74, .92), ring(.36, 1.04)];
+    // Dirt fills the crevice it sits in and thins out further up; some of its sides are stained.
+    k.skin((c, m, i) => m[1] > .72 ? i % 3 ? WORN : STAIN : i % 3 === seed % 3 ? STAIN : STONE, rings, { edge: 22, crisp: true, ends: [false, true], paint: (px, py, pz, i) => i < n ? [DIRT, .95] : i < n * 2 ? [DIRT, .50 + .25 * Math.sin(i * 2.3 + seed)] : [STAIN, .3 + .3 * Math.sin(i * 3.1 + seed)] });
+    if (hang) moss(k, rings, hang, to);
+    lichen(k, rings, hang ? to + Math.PI : seed, seed < 5 ? [[0, 0, .36, .45, .60], [1, 0, .24, .6, .5], [2, 1, .36, .5, .42]] : [[0, 0, .36, .5, .55], [3, 1, .36, .5, .42]]);
+  }
+}
+// Moss over the top of a stone, following its corners, ragged and hanging lowest on one side.
+function moss(k, [, low, high, top], hang, to) {
+  const n = low.length * 2, fine = ring => ring.flatMap((p, i) => [p, plus(p, minus(ring[(i + 1) % ring.length], p), .5)]), [a, b, c] = [low, high, top].map(fine);
+  const middle = ring => ring.reduce((s, p) => plus(s, p, 1 / n), [0, 0, 0]), heart = middle(c), core = middle(a), out = (p, d) => plus(p, unit(minus(p, core)), d);
+  const down = b.map((p, i) => { const q = minus(p, heart), side = Math.cos(Math.atan2(q[2], q[0]) - to); return side * .8 - .05 + (i % 2 ? .20 : -.14) + .10 * Math.sin(i * 2.6); });
+  // On the other side it ends on top, short of the edge.
+  const lip = b.map((p, i) => down[i] > 0 ? out(plus(p, minus(a[i], p), Math.min(1, down[i]) * hang), .001) : out(plus(p, minus(c[i], p), Math.min(.8, -down[i] * 1.6)), .001));
+  const swell = b.map((p, i) => out(down[i] > 0 ? p : c[i], .016));
+  k.skin((c, m, i) => i < n ? 0x3f6126 : i % 5 ? MOSS : LICHEN, [lip, swell, [out(heart, .03)]], { edge: 100, ends: [false, true] });
+}
+// Lichen on the bare side of a stone: crusts laid on its facets.
+function lichen(k, [, ...rings], to, spots) {
+  const n = rings[0].length, heart = rings[2].reduce((s, p) => plus(s, p, 1 / n), [0, 0, 0]), way = p => Math.atan2(p[2] - heart[2], p[0] - heart[0]);
+  const turned = i => Math.cos(way(plus(rings[1][i], minus(rings[1][(i + 1) % n], rings[1][i]), .5)) - to), sides = rings[0].map((_, i) => i).sort((a, b) => turned(b) - turned(a));
+  for (const [side, row, size, x, y] of spots) {
+    const i = sides[side], j = (i + 1) % n, [a, b, c, d] = [rings[row][i], rings[row][j], rings[row + 1][j], rings[row + 1][i]], out = unit(cross(minus(d, b), minus(c, a)));
+    const at = (u, v, lift) => plus([0, 1, 2].map(m => (a[m] * (1 - u) + b[m] * u) * (1 - v) + (d[m] * (1 - u) + c[m] * u) * v), out, lift * (dot(out, minus(a, heart)) < 0 ? -1 : 1));
+    k.skin(row ? CRUST : PALECRUST, [Array.from({ length: 7 }, (_, m) => { const t = m / 7 * TAU, f = size * (.82 + .22 * Math.sin(m * 2.4 + side)); return at(x + Math.cos(t) * f, y + Math.sin(t) * f, .002); }), [at(x, y, .006)]], { edge: 100, ends: [false, true] });
   }
 }
 // Regrowth: more and bigger grows on it, until it glows.
