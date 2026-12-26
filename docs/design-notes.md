@@ -174,6 +174,8 @@ build, npm run dev and npm test build it first, and npm run build:worker
 builds it alone, which a single test run by hand may need. Only AppFold's own
 repo holds a copy, as AppFold compiles the game from there:
 npm run to-appfold -- <its clone> builds the worker and copies the game over.
+It also writes the date of the last commit into src/version.js. A host tells a
+joining player with an older one, or none, to reload the page.
 
 What moves out there moves on the GPU. A material asks for it with
 `userData.sway` ("plant") and src/render/wind.js adds it to the
