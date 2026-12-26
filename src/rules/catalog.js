@@ -90,7 +90,7 @@ const sendingRoster = {
     name: "Troll",
     description: "Huge, slow and dear. Its wounds close all the time, even under fire: hit it hard, or poison it to halve its healing.",
     cost: 80,
-    hp: 590,
+    hp: 540,
     speed: 1.1,
     armor: 2,
     lives: 5,

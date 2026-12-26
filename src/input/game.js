@@ -8,6 +8,8 @@ import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
 import { RESEARCH } from "../rules/research.js";
 import { capitalize, interpolateCreeps, interpolateShots } from "../net/snapshot.js";
+// Milliseconds within which a second tap on Train is taken for part of the first.
+const DOUBLE_TAP = 500;
 const hexColor = r => "#" + r.toString(16).padStart(6, "0");
 export const Game = class {
   constructor({
@@ -177,9 +179,12 @@ export const Game = class {
         else this.sound && this.sound.build();
       },
       train: key => {
+        // The second tap of a double tap is not meant to buy the next level.
+        const now = performance.now(), last = this.lastLesson;
+        if (last?.key === key && now - last.at < DOUBLE_TAP) return;
         const error = this.order("train", {k: key});
         if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
-        else this.sound && this.sound.upgrade();
+        else this.lastLesson = {key, at: now}, this.sound && this.sound.upgrade();
       },
       unsend: (key, at) => this.waveChanged(this.order("unsend", {k: key, i: at})),
       repeatWave: () => this.waveChanged(this.order("repeat")),

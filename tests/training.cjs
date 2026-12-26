@@ -35,7 +35,7 @@ function grounds(seat, options) {
   }
   assert.equal(field.whyNotTrain("orc.magic"), "unknown training");
   assert.deepEqual(SEND_KEYS, ["goblin", "orc", "troll", "shaman"]);
-  assert(UNITS.goblin.n > 1 && UNITS.troll.hp > 2 * UNITS.orc.hp && UNITS.troll.speed < UNITS.orc.speed, "A pack, and a big slow one");
+  assert(UNITS.goblin.n > 1 && UNITS.troll.hp > 1.8 * UNITS.orc.hp && UNITS.troll.speed < UNITS.orc.speed, "A pack, and a big slow one");
 }
 
 // It takes the building, which grows with what is taught in it; what was taught
@@ -70,6 +70,12 @@ function grounds(seat, options) {
   assert(field.train("spell.heal"));
   assert.equal(field.trained.spell, "heal");
   assert.deepEqual([field.gold, field.sendGold], [1000 - SPELL_COST - SPELL_SWITCH_COST, 1000]);
+  // One it was taught before costs nothing, whatever the purse, and is no new lesson.
+  field.gold = 0;
+  const known = { ...field.trained };
+  assert(field.train("spell.ward") && field.train("spell.heal"));
+  assert.deepEqual([field.gold, field.trained], [0, known]);
+  assert.equal(field.whyNotTrain("spell.haste"), "not enough gold");
   for (const key of SEND_KEYS) assert(field.queueUnit(key));
 }
 
@@ -223,6 +229,21 @@ function party(spell, trained = {}) {
   field.T = SPELLS.ward.amount + .1;
   field.hurt(friend, 1, chill);
   assert(field.slowOf(friend) > 0);
+}
+
+// Every level of Quick casting reaches more of a crowd, with any spell and any Spell power.
+for (const spell of SPELL_KEYS) for (const power of [0, 4]) {
+  const reached = [0, 1, 2, 3].map(casting => {
+    const { field, shaman } = party(spell, { "shaman.casting": casting, "shaman.power": power });
+    for (let n = 1; n < 40; n++) {
+      field.spawn({ ...unitStats("orc"), unit: "orc", from: 2 });
+      Object.assign(field.creeps.at(-1), { x: shaman.x, y: shaman.y + n / 10, hp: 1, slow: .3, slowUntil: 9 });
+    }
+    field.castSpells();
+    assert.equal(field.eventLog.at(-1)[3].reach.toFixed(3), shaman.spell.reach.toFixed(3), "The ring is drawn as wide");
+    return field.creeps.filter(c => c.unit === "orc" && (spell === "heal" ? c.hp > 1 : field.has(c, spell))).length;
+  });
+  assert(reached.every((count, n) => !n || count > reached[n - 1]), `${spell}, power ${power}: ${reached}`);
 }
 
 // A new host carries on with the training, the spell and what is under way.

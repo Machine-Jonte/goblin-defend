@@ -87,10 +87,21 @@ const {createPeers} = require("./host-authority.cjs");
       next();
     }
     assert(drawn.slice(before).every(row => row.join() === "15,30,1"), "No jump and no way back");
-    assert.deepEqual([own.gold, own.sendGold, own.outbox, own.trained], [15, 30, [["shaman", 1]], {spell: "haste", "shaman.power": 1}]);
+    assert.deepEqual([own.gold, own.sendGold, own.outbox, own.trained], [15, 30, [["shaman", 1]], {spell: "haste", "spell.haste": 1, "shaman.power": 1}]);
 
     tap.unsend("shaman", 0);
     assert.deepEqual(next(), [15, 70, 0]);
+    room.drain();
+
+    // A double tap on Train buys one level; a tap on another lesson, or a later one, counts.
+    own.gold = 1000, room.time += 1, host.broadcastFields(true), room.drain();
+    const levels = () => (room.drain(), [own.trained["orc.health"], own.trained["orc.armor"]]);
+    tap.train("orc.health"), clock += 200, tap.train("orc.health");
+    assert.deepEqual(levels(), [1, undefined]);
+    tap.train("orc.armor");
+    assert.deepEqual(levels(), [1, 1]);
+    clock += 600, tap.train("orc.health");
+    assert.deepEqual(levels(), [2, 1]);
     room.drain();
   } finally { performance.now = real; }
 }
@@ -123,7 +134,7 @@ for (const [losing, seed] of [["", 3], ["A", 3], ["A", 77], ["P", 3], ["I", 3], 
         player.match.train(key);
         if (cost === null || cost > player.gold) continue;
         player.gold -= cost, bought++;
-        if (unit === "spell") player.trained.spell = what; else player.trained[key] = (player.trained[key] || 0) + 1;
+        if (unit === "spell") player.trained.spell = what, player.trained[key] = 1; else player.trained[key] = (player.trained[key] || 0) + 1;
       }
     }
     for (const {match} of room.peers.values()) match.tick();

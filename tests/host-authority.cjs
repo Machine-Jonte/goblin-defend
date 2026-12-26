@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const {Match} = require("../src/net/match.js");
 const {Field} = require("../src/rules/field.js");
-const {UNITS, TOWERS, START_LIVES, ROUND_SECONDS, buildAllowance, sendAllowance} = require("../src/rules/config.js");
+const {UNITS, TOWERS, START_LIVES, ROUND_SECONDS, buildAllowance, sendAllowance, SEND_KEPT} = require("../src/rules/config.js");
 const {interpolateCreeps} = require("../src/net/snapshot.js");
 const {RESEARCH_KEYS} = require("../src/rules/research.js");
 
@@ -183,7 +183,7 @@ function authorityChecks() {
   room.drain();
   assert.equal(authoritative.sent, UNITS.goblin.n);
   assert.equal(host.field.sent, UNITS.orc.n);
-  assert.equal(authoritative.sendGold, sendAllowance(2), "Send gold starts over");
+  assert.equal(authoritative.sendGold, sendAllowance(2) + SEND_KEPT, "Little send gold carries over");
   assert.equal(authoritative.gold, 1000 + buildAllowance(2), "Build gold carries over");
   assert.equal(host.authoritativeFields.get(2).queue.length, UNITS.orc.n);
   assert.equal(guest.repeatWave(), null);
@@ -456,7 +456,7 @@ function economyDeathChecks() {
   for (const dt of [.2, .2, ROUND_SECONDS]) room.advance(dt);
   assert.equal(guest.field.round, 3);
   assert.equal(guest.field.gold, buildAllowance(1) + buildAllowance(2) + buildAllowance(3));
-  assert.equal(guest.field.sendGold, sendAllowance(3));
+  assert.equal(guest.field.sendGold, sendAllowance(3) + SEND_KEPT);
   assert(room.peers.get(2).events.some(([kind, event]) => kind === "event" && event[0] === "round"));
   const field = host.authoritativeFields.get(2);
   field.spawn({...UNITS.goblin, unit: "goblin", from: 1});

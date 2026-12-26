@@ -13,6 +13,7 @@ const SPEED_STEP = .04;
 const RESIST_STEP = .05;
 const REGROWTH_STEP = .0025;
 const HASTE_CASTING = .1;
+const CASTING_REACH = .4;
 const POWER_STEP = .15;
 const armor = step("Armour", [75, 165, 275, 400, 550], level => `+${percent(level * ARMOR_STEP)} armour`);
 
@@ -36,14 +37,16 @@ export const TRAINING = {
   shaman: {
     health: health("shaman"),
     power: step("Spell power", [75, 160, 270, 390], level => `spell +${percent(level * POWER_STEP)} stronger`),
-    casting: step("Quick casting", [80, 180, 320], level => `casts every ${castEvery(level).toFixed(1)}s`)
+    casting: step("Quick casting", [80, 180, 320], level => `casts every ${castEvery(level).toFixed(1)}s, ${(level * CASTING_REACH).toFixed(1)} tiles further`)
   }
 };
 const castEvery = level => 6 * (1 - level * HASTE_CASTING);
+// Casting sooner is no use to a spell that has not run out yet; reaching further always is.
+const castReach = level => SPELL_RANGE + level * CASTING_REACH;
 
 // A player's shamans know one spell at a time; another can be bought in its place, for
-// those yet to set out. They cast by themselves on their player's own creatures within
-// SPELL_RANGE tiles, themselves included. `shows` is how long a spell with nothing left
+// those yet to set out, and going back to one bought before is free. They cast by themselves on their player's own creatures within
+// SPELL_RANGE tiles (more with Quick casting), themselves included. `shows` is how long a spell with nothing left
 // to run stays visible.
 export const SPELL_COST = 40;
 export const SPELL_SWITCH_COST = 60;
@@ -60,18 +63,24 @@ export const SEND_KEYS = Object.keys(TRAINING);
 // What a player can order in the Training Ground: "orc.armor" or "spell.haste".
 export const TRAINING_KEYS = [...SEND_KEYS.flatMap(unit => Object.keys(TRAINING[unit]).map(what => `${unit}.${what}`)), ...SPELL_KEYS.map(key => `spell.${key}`)];
 export const isTraining = key => TRAINING_KEYS.includes(key);
-// `trained` holds a level for each thing trained, and the shamans' spell as "spell".
+// `trained` holds a level for each thing trained, 1 for a spell taught, and the spell the
+// shamans cast now as "spell".
 export const trainedLevel = (trained, key) => trained[key] || 0;
 // How far the Training Ground itself has grown: a stage at each of these many lessons.
 const GROWTH = [4, 12, 24];
 export function trainingGrowth({ spell, ...levels }) {
-  const lessons = Object.values(levels).reduce((sum, level) => sum + level, spell ? 1 : 0);
+  const lessons = Object.values(levels).reduce((sum, level) => sum + level, 0);
   return GROWTH.filter(needed => lessons >= needed).length;
 }
 export function trainingCost(trained, key) {
   const [unit, what] = key.split(".");
-  if (unit === "spell") return trained.spell === what ? null : trained.spell ? SPELL_SWITCH_COST : SPELL_COST;
+  if (unit === "spell") return trained.spell === what ? null : trained[key] ? 0 : trained.spell ? SPELL_SWITCH_COST : SPELL_COST;
   return TRAINING[unit][what].costs[trainedLevel(trained, key)] ?? null;
+}
+export function teach(trained, key) {
+  const [unit, what] = key.split(".");
+  if (unit === "spell") trained.spell = what, trained[key] = 1;
+  else trained[key] = trainedLevel(trained, key) + 1;
 }
 export const spellAmount = (trained, spell = trained.spell) => SPELLS[spell].amount * (1 + POWER_STEP * trainedLevel(trained, "shaman.power"));
 export const packSize = (key, trained = {}) => UNITS[key].n + trainedLevel(trained, key + ".count");
@@ -100,6 +109,6 @@ export function unitStats(key, trained = {}, round = 1) {
   if (unit.resist) stats.resist = unit.resist + RESIST_STEP * level("splash");
   if (unit.slowed) stats.slowed = unit.slowed;
   if (unit.regrowth) stats.regrowth = unit.regrowth + REGROWTH_STEP * level("regrowth");
-  if (key === "shaman" && trained.spell) stats.spell = { key: trained.spell, amount: spellAmount(trained), every: castEvery(level("casting")) };
+  if (key === "shaman" && trained.spell) stats.spell = { key: trained.spell, amount: spellAmount(trained), every: castEvery(level("casting")), reach: castReach(level("casting")) };
   return stats;
 }
