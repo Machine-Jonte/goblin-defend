@@ -170,16 +170,18 @@ function health(k) {
     fitted(k.on("head"), [0, .010, -.085], .90, () => k.both(s => { branch(k, [s * .15, 1.16, .06], [s * .3, 1.42, .02], .032, .13); leaf(k, [s * .05, 1.26, .08], [50, s * 40, 0], .16); }));
   });
 }
-// Count: they gather under a flag, then a bigger one.
+// Count: they gather under a flag, then a bigger one. The pole is stuck in the belt and leans back
+// and to the right: straight up it would go through the head, which the goblin holds far back.
 function count(k) {
-  const flag = (w, h, top) => {
-    k.on("chest").limb(UMBER, [[-.105, .52, -.115], [-.135, top, -.250]], [.017, .015], { n: 5 });
-    k.limb(BARK, [[-.02, top - .035, -.248], [-.10 - w, top - .02, -.248]], [.013, .012], { n: 4 });
-    k.plate(0x9a6b3c, [[0, 0], [-w, 0], [-w * .96, -h * .8], [-w * .7, -h], [-w * .45, -h * .82], [-w * .2, -h * 1.05], [0, -h * .85]], .02, { at: [-.05, top - .04, -.244], tip: 0xc99a62 });
-    k.skin(RED, [-.260, -.228].map(z => [[-w * .20, -h * .16], [-w * .80, -h * .16], [-w * .5, -h * .74]].map(([x, y]) => [x - .05, top - .04 + y, z])));
-  };
-  k.gear("count", [1, 1], () => flag(.27, .21, 1.42));
-  k.gear("count", 2, () => { flag(.38, .29, 1.54); trophy(k, [-.135, 1.575, -.25], .058); });
+  const flag = (w, h, top, more) => fitted(k.on("hips"), [-.100, .370, -.105], 1, () => {
+    k.limb(UMBER, [[0, 0, 0], [0, top, 0]], [.017, .015], { n: 5 });
+    k.limb(BARK, [[.05, top - .035, 0], [-.07 - w, top - .02, 0]], [.013, .012], { n: 4 });
+    k.plate(0x9a6b3c, [[0, 0], [-w, 0], [-w * .96, -h * .8], [-w * .7, -h], [-w * .45, -h * .82], [-w * .2, -h * 1.05], [0, -h * .85]], .02, { at: [-.03, top - .04, 0], tip: 0xc99a62 });
+    k.skin(RED, [-.016, .016].map(z => [[-w * .20, -h * .16], [-w * .80, -h * .16], [-w * .5, -h * .74]].map(([x, y]) => [x - .03, top - .04 + y, z])));
+    more?.();
+  }, [-35, 0, 30]);
+  k.gear("count", [1, 1], () => flag(.27, .21, 1.20));
+  k.gear("count", 2, () => flag(.38, .29, 1.30, () => trophy(k, [0, 1.335, 0], .058)));
 }
 // Speed: boots, hawk feathers behind the ears, then on the boots, and at last bigger ones
 // with leaves whirling round.
