@@ -1,6 +1,6 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
-import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SEND_KEPT, SETUP_SECONDS, sellValue } from "../rules/config.js";
+import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SEND_KEPT, SETUP_SECONDS, buildAllowance, sendAllowance, sellValue } from "../rules/config.js";
 import { playerPortrait, unitFace } from "../render/face-thread.js";
 import { unitPicture } from "../render/unit-portrait.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
@@ -790,7 +790,7 @@ export const Hud = class {
         wear(f, d, t.trained);
         const locked = d === "shaman" && !t.trained.spell, count = packSize(d, t.trained);
         f.classList.toggle("locked", locked);
-        f.classList.toggle("poor", !locked && (t.left > 0 || t.sendGold < UNITS[d].cost));
+        f.classList.toggle("poor", !locked && t.sendGold < UNITS[d].cost);
         const cost = locked ? '<i class="lock"></i>Teach' : `<span class="coin s"></span>${UNITS[d].cost}`;
         if (f.dataset.cost !== cost) f.querySelector(".cost").innerHTML = f.dataset.cost = cost;
         const pack = f.querySelector(".n");
@@ -798,17 +798,20 @@ export const Hud = class {
         // A locked card still opens the Training Ground.
         f.setAttribute("aria-disabled", String(!locked && !!t.whyNotSend(d)));
       }
-      this.q("#clock .w").textContent = n === "count" ? "Setup" : `Round ${t.round}`;
+      this.q("#clock .w").textContent = n === "count" ? "Setup" : this.roundName(t.round);
       this.q("#clock").title = n === "count" ? "Building time: the first waves set out when it ends" : "Game time";
     }
   }
+  // With several players a round is named after the wave that is fought in it. Alone it
+  // is the one the sending phase leads up to.
+  roundName(round) { return `Round ${this.solo ? round : Math.max(1, round - 1)}`; }
   // The countdown to the wave, or whose creatures it still waits for, and the Ready button.
   stage(field, { until, ready, playing, players, readyPlayers, fighting }, T, setup) {
     const box = this.q(".round"), button = this.q("#ready"), left = until === null ? null : Math.max(0, until - T);
-    let title = setup ? "Building time" : `Round ${field.round}`, text = "Wave on its way";
+    let title = setup ? "Building time" : this.roundName(field.round), text = "Wave on its way";
     if (left !== null) {
       text = `Wave in ${Math.ceil(left)}s`;
-      if (players > 1) title = `${readyPlayers}/${players} ready`;
+      if (setup && players > 1) title = `${readyPlayers}/${players} ready`;
     } else if (field.left) title = "Your board", text = `${field.left} left`;
     else if (fighting.length) {
       title = `Waiting for ${fighting.length > 1 ? fighting.length + " players" : fighting[0].name}`;
@@ -817,10 +820,12 @@ export const Hud = class {
     const span = box.querySelector(".lbl span");
     if (span.textContent !== title) span.textContent = span.title = title;
     box.querySelector(".lbl b").textContent = text;
-    box.querySelector(".bar i").style.width = left === null ? 0 : Math.min(100, 100 - left / (setup ? SETUP_SECONDS : ROUND_SECONDS) * 100) + "%";
+    // The time between two waves differs, so the bar runs from where it was first seen.
+    if (until !== this.waveAt) this.waveAt = until, this.waveWait = left || 1;
+    box.querySelector(".bar i").style.width = left === null ? 0 : Math.min(100, 100 - left / (setup ? SETUP_SECONDS : this.solo ? ROUND_SECONDS : this.waveWait) * 100) + "%";
     box.classList.toggle("fight", left === null);
     box.classList.toggle("soon", left !== null && left <= 5);
-    button.hidden = !playing;
+    button.hidden = !playing || !this.solo && !setup;
     button.disabled = field.left > 0;
     button.setAttribute("aria-pressed", String(ready));
     button.title = field.left ? "Clear your board first" : ready ? "Not ready after all" : "The wave sets out once every board is clear and everyone is ready";
@@ -1005,6 +1010,7 @@ export const Hud = class {
       element.querySelector(".g").textContent = gold < 1e5 ? Math.floor(gold) : shortNumber(gold);
       if (this.paidRound && field.round > this.paidRound) element.classList.add("paid"), setTimeout(() => element.classList.remove("paid"), 1000);
     }
+    if (!this.solo && this.paidRound && field.round > this.paidRound) this.banner(this.roundName(field.round), `+${shortNumber(buildAllowance(field.round))} build gold, +${shortNumber(sendAllowance(field.round))} send gold`);
     this.paidRound = field.round;
     const count = this.q('[data-tab="send"] .count'), waiting = this.solo ? [...waveCounts(soloWave(field.round)).values()].reduce((sum, n) => sum + n) : field.outboxCount;
     count.hidden = !waiting;
@@ -1017,11 +1023,11 @@ export const Hud = class {
     const again = this.q(".wave .again");
     again.hidden = !field.lastWave.length;
     again.disabled = field.dead || !field.lastWave.some(([key]) => !field.whyNotSend(key));
-    const closed = field.left > 0, key = JSON.stringify([field.outbox, field.trained, closed]);
+    const key = JSON.stringify([field.outbox, field.trained]);
     if (key === this.waveKey) return;
     this.waveKey = key;
     const units = this.q(".wave .units");
-    if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = closed ? "<p>Opens once every creature on your board is gone. Then pick units for the next wave.</p>" : "<p>Pick units: when the wave sets out they walk in the order you picked. Up to " + SEND_KEPT + " send gold you do not use is kept.</p>");
+    if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = "<p>Pick units at any time: they walk in the order you picked, as soon as this round is over. Up to " + SEND_KEPT + " send gold you do not use is kept.</p>");
     patch(units, field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back.">${unitFace(unit, lookOf(unit, field.trained))}\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join(""));
     for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
     // The newest is at the end; keep it in view.

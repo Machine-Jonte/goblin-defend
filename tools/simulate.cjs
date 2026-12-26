@@ -30,7 +30,7 @@ function play({ seed, plans, rounds }) {
   const send = fields.map(field => key => !solo && field.queueUnit(key));
   for (let t = -60; t < 0; t += STEP) fields.forEach((field, i) => (field.study(t), players[i].prepare(send[i], t, rivals[i])));
   const lives = [], leak = fields.map(() => null);
-  const loop = new Rounds();
+  const loop = new Rounds({chained: !solo});
   let T = 0, round = 1;
   while (T < LIMIT && !(fields[0].round > rounds) && !fields.some(field => field.dead)) {
     T += STEP;
