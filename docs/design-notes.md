@@ -481,11 +481,11 @@ slow and burn stay. The host sends a `blast` for each, the word only now and the
 Frost and flame do not cancel each other: Shatter and Conduction reward frost already, and
 building both should not be punished.
 
-What is on a creature shows on its body: a faint tint of ice with icicles hanging off it, flames, yellow-green goo that
-drips, mud up to the knees. The shared unit shader paints the coat (`COATS` in
+What is on a creature shows on its body, its own colours always showing through: ice as a
+faint blue, flames, yellow-green goo that drips, mud up to the knees. The shared unit shader paints the coat (`COATS` in
 `models/unit-shader.js`), one material per base and combination, which `arena.js` swaps in;
 the drawing worker gets the swap as a change of the scene. `render/afflictions.js` adds the
-shards, flames, drops and blast, one draw call per shape. Dots over a creature are left for
+flames, drops and blast, one draw call per shape. Dots over a creature are left for
 what has no coat: held, stun, curse. A blast shakes the canvas element by a CSS animation,
 which draws nothing extra, at most every 2.5 s and not with reduced motion.
 

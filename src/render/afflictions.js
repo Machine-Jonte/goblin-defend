@@ -1,5 +1,5 @@
 // What a creature suffers, shown on the creature itself for as long as it lasts, on top of
-// the coat its body gets (unit-shader.js). Frozen: icicles hang off it. Burning: flames
+// the coat its body gets (unit-shader.js), which is all that ice shows. Burning: flames
 // all over it. Poisoned: goo dripping off it. In mud: brown clods flying off its feet. And
 // Combustion, when fire gets to the goo: a blast.
 import { Color, Vector3 } from "../vendor/three/three.module.js";
@@ -7,7 +7,7 @@ import { DUTY, STATUS } from "../rules/field.js";
 import { EffectLayers, TURN, quad, rings, shape } from "./effect-layers.js";
 import { Missiles } from "./missiles.js";
 
-const DROPS = 9, FLAMES = 8, ICICLES = 9, DRIPS = 5, BLOBS = 14;
+const DROPS = 9, FLAMES = 8, DRIPS = 5, BLOBS = 14;
 const BLAST = .8;
 // The bits that coat a body, in the order the shader has them: ice, fire, goo, mud.
 const COATS = [STATUS.frost, STATUS.burn, STATUS.poison, DUTY.wading];
@@ -28,11 +28,6 @@ const flame = () => {
   }
   return shape(out);
 };
-// Three sides and a point that hangs down, each lit differently.
-const icicle = () => shape([0, 1, 2].map(i => {
-  const [a, b] = [i, i + 1].map(k => [Math.sin(k / 3 * TURN) * .17, 0, Math.cos(k / 3 * TURN) * .17, .9, [.62, 1, .8][i]]);
-  return [a, b, [0, -1, 0, .95, 1.25]];
-}));
 // A ragged burst, as in a comic.
 const star = () => {
   const tips = 11, corner = i => { const far = i % 2 ? .52 : [1, .8, .92, .74][(i >> 1) % 4], turn = i / tips / 2 * TURN; return [Math.sin(turn) * far, Math.cos(turn) * far, 0, 1, 1]; };
@@ -43,7 +38,6 @@ const ring = () => shape(rings([[.55, 0], [.86, .75], [.95, 1], [1, 0]], 32, (x,
 export class Afflictions extends EffectLayers {
   constructor(root, quality) {
     super(root, "suffers-");
-    this.icicle = this.layer("icicle", icicle(), 540, 3);
     this.drop = this.layer("drop", drop(), 400, 4);
     this.drip = this.layer("drip", drip(), 300, 4);
     this.flame = this.layer("flame", flame(), 640, 5);
@@ -53,7 +47,7 @@ export class Afflictions extends EffectLayers {
     this.mud = [new Color(0x6b3f20), new Color(0x4a2a14), new Color(0x8a5a34)];
     this.goo = [new Color(0x9fd21c), new Color(0x7db80f), new Color(0xc6ea3a)];
     this.fire = [new Color(0xff5a0a), new Color(0xff7c12)], this.core = new Color(0xffe06a);
-    this.ice = [new Color(0xd2f0ff), new Color(0xb0e0fa)], this.shock = new Color(0xe9ff9a);
+    this.shock = new Color(0xe9ff9a);
     this.blasts = [], this.up = new Vector3(0, 0, 1);
     this.bursts = new Missiles(quality);
     this.bursts.name = "combustion";
@@ -78,22 +72,11 @@ export class Afflictions extends EffectLayers {
     for (const creep of creeps) {
       nth++;
       if (creep.dying || creep.exiting) continue;
-      if (creep.status & STATUS.frost) this.freeze(creep);
       if (creep.status & STATUS.poison) this.ooze(creep, nth, facing);
       if (creep.status & STATUS.burn) this.burn(creep, nth, facing);
       if (creep.status & DUTY.wading) this.wade(creep, nth, facing);
     }
     for (const blast of this.blasts) this.throwGoo(blast, facing);
-  }
-  // Along its shoulders, arms and chest, long and short, as from the edge of a roof. They hang
-  // on the side the player sees, a little towards the eye, or from above none would show.
-  freeze({ obj, height: tall }) {
-    const { x, y, z } = obj.position, { at } = this, wide = .1 + tall * .24;
-    for (let k = 0; k < ICICLES; k++) {
-      const turn = (k / (ICICLES - 1) - .5) * 3.9, long = (.08 + tall * .27) * [.7, 1, .6, 1.1, .7, 1.2, .65, 1.05, .75][k];
-      at.set(x + Math.sin(turn) * wide, y + tall * (k % 2 ? .74 : .66), z + Math.cos(turn) * wide * .8);
-      this.put(this.icicle, this.turn.setFromEuler(this.euler.set(-.55, 0, 0)), long, this.ice[k % 2]);
-    }
   }
   // The player looks down on them: flames and goo stand out from the body towards the eye.
   burn({ obj, height: tall }, nth, facing) {
