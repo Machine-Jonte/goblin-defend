@@ -322,7 +322,8 @@ export class Camp {
       fall(1.6, "orc", .1, 1.85, .4, { size: 1.08 });
     });
   }
-  // Cloth that hangs from a pole. All banners share one waving sheet.
+  // Cloth that hangs from a pole. All banners share one waving sheet, and it only ever
+  // blows forward: a swing back past its rest would go through the pole.
   banner(pole, y, size = 1) {
     if (!this.cloth) {
       this.cloth = new PlaneGeometry(1, 1.5, 6, 9); this.cloth.translate(0, -.75, 0);
@@ -509,7 +510,7 @@ export class Camp {
     const near = 1 - Math.exp(-dt * 3.5); this.firePlace.lerp(this.fireTo, near); this.power += (this.powerTo - this.power) * near;
     this.fire.intensity = 26 * this.burn * this.power * flicker; this.fire.position.copy(this.firePlace); this.fire.position.x += Math.sin(t * 7.1) * .05; this.fire.position.y += Math.sin(t * 9.7) * .06;
     const p = this.cloth.attributes.position, rest = this.clothRest;
-    for (let i = 0; i < p.count; i++) { const x = rest[i * 3], y = rest[i * 3 + 1], loose = -y / 1.5; p.setXYZ(i, x + Math.sin(t * 1.3 + y * 2) * .03 * loose, y + .02 * loose * Math.sin(t * 2), (Math.sin(t * 2.1 + y * 3.4 + x * 1.5) * .1 + Math.sin(t * 3.7 - y * 5) * .035) * loose); }
+    for (let i = 0; i < p.count; i++) { const x = rest[i * 3], y = rest[i * 3 + 1], loose = -y / 1.5; p.setXYZ(i, x + Math.sin(t * 1.3 + y * 2) * .03 * loose, y + .02 * loose * Math.sin(t * 2), (.15 + Math.sin(t * 2.1 + y * 3.4 + x * 1.5) * .1 + Math.sin(t * 3.7 - y * 5) * .035) * loose); }
     p.needsUpdate = true; this.cloth.computeVertexNormals();
     if (this.name === "create" && this.map.frame(dt)) this.renderer.shadowMap.needsUpdate = true;
     const shade = new Matrix4(), q = new Quaternion(), at = new Vector3(), size = new Vector3();
