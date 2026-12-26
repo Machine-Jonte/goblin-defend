@@ -353,7 +353,7 @@ export class Kit {
     root.updateMatrixWorld(true);
     mesh.bind(new Skeleton(made));
     const body = new Rig(this.bones, made, rest, scale, shape, dress ? shape.attributes.skinIndex.array.filter((_, i) => i % 4 === 0) : b.bone);
-    return { root, clips: motion(body), stride: body.stride, skinned: true, dress, triangles: (shape.index || shape.attributes.position).count / 3 };
+    return { root, clips: motion(body), stride: body.stride, rig: body, skinned: true, dress, triangles: (shape.index || shape.attributes.position).count / 3 };
   }
   // Which gear is worn at a look; 0 is the body itself.
   wears(levels) {
