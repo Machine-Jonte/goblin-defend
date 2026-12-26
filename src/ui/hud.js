@@ -1,6 +1,6 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
-import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue, sendAllowance, roundThatPays } from "../rules/config.js";
+import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue } from "../rules/config.js";
 import { playerPortrait, unitFace } from "../render/face-thread.js";
 import { unitPicture } from "../render/unit-portrait.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
@@ -207,6 +207,8 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #research .node .bar { position:absolute; left:4px; right:4px; bottom:-4px; border:1px solid var(--ink); }
 #research .node span { max-width:100%; letter-spacing:-.2px; }
 @media (max-width:370px) { #research .branch .node { font-size:9px; } #research .levels .node { gap:4px; font-size:11px; } }
+#training > .purse { flex:none; margin:0; display:flex; align-items:center; justify-content:center; gap:4px; font:800 12px/1.2 var(--plain); }
+#training > .purse .g { font:400 15px/1 var(--title); font-variant-numeric:tabular-nums; }
 #training .roster { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; display:grid; gap:6px; padding:3px 3px 5px; }
 #training .troop { display:grid; grid-template-columns:104px minmax(0,1fr); gap:6px; align-items:center; padding-bottom:6px; border-bottom:2px solid #6b4543; }
 #training .troop:last-child { border-bottom:0; padding-bottom:0; }
@@ -331,12 +333,12 @@ export const Hud = class {
       <div id="watching" class="hx txt"></div>
       <div id="hub-sign" class="hx slab" hidden></div>
       <section id="research" class="study hx wood-frame" aria-label="Research" hidden><h2 class="sign">Engineering Hub</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><div class="tree"></div><div class="about"></div></section>
-      <section id="training" class="study hx wood-frame" aria-label="Training Ground" hidden><h2 class="sign">Training Ground</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><div class="roster"></div><div class="about"></div></section>
+      <section id="training" class="study hx wood-frame" aria-label="Training Ground" hidden><h2 class="sign">Training Ground</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><p class="purse">Paid from <b>Build</b> gold: <span class="coin s"></span><span class="g">0</span></p><div class="roster"></div><div class="about"></div></section>
       <div id="popup" class="hx paper"></div><div id="card-tip" class="paper" role="tooltip"></div>
       <div id="tray"><div class="frame wood-frame hx"><i class="vine top"></i>
         <div class="row1">
           <div class="round txt"><div class="state"><div class="lbl"><span></span><b></b></div><div class="bar"><i></i></div></div><button type="button" id="ready" class="slab" aria-pressed="false">Ready</button></div>
-          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold: what you do not spend is lost when the wave sets out"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
+          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold, for towers, research and training: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold, for units only: what you do not spend is lost when the wave sets out"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
         </div>
         <div class="tower-groups" aria-label="Tower category">
           <button type="button" class="tab slab on" data-group="Damage" aria-pressed="true">Damage</button>
@@ -830,16 +832,17 @@ export const Hud = class {
   }
   train(field) {
     if (!this.trainingOpen) return;
-    const { trained, sendGold } = field, round = this.army.round;
-    const key = JSON.stringify([trained, sendGold, field.dead, field.round, this.trainSel, !!field.building("training"), field.gold < TOWERS.training.lv[0].cost]);
+    const { trained, gold } = field, round = this.army.round;
+    const key = JSON.stringify([trained, gold, field.dead, field.round, this.trainSel, !!field.building("training")]);
     if (key === this.trainKey) return;
     this.trainKey = key;
+    this.q("#training > .purse .g").textContent = gold < 1e5 ? Math.floor(gold) : shortNumber(gold);
     const face = (unit, change) => unitFace(unit, lookOf(unit, { ...trained, ...change }));
     // What a step of training adds may be on its feet: those are shown whole.
     const wearing = (unit, change) => `<img src="${unitPicture(unit, lookOf(unit, { ...trained, ...change }))}" alt="">`;
     const skill = (id, name, level, most, image = "") => {
       const cost = trainingCost(trained, id), full = cost === null;
-      return `<button type="button" class="skill${full ? " full" : sendGold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? most ? "fully trained" : "known" : cost + " send gold"}">${image}<span>${name}</span>` +
+      return `<button type="button" class="skill${full ? " full" : gold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? most ? "fully trained" : "known" : cost + " build gold"}">${image}<span>${name}</span>` +
         (most ? `<div class="pips">${'<i class="has"></i>'.repeat(level)}${"<i></i>".repeat(most - level)}</div>` : "") +
         `<em>${full ? most ? "Full" : "Known" : `<span class="coin s"></span>${cost}`}</em></button>`;
     };
@@ -865,7 +868,7 @@ export const Hud = class {
     this.q("#training .about").innerHTML = `<div class="looks">${looks}</div><h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
       (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))}${trained.spell && cost !== null ? ` Your next Shamans cast it instead of ${SPELLS[trained.spell].name}.` : ""}</p>` :
         `${level ? `<p>Now: ${escapeHtml(text(level))}.</p>` : ""}${cost === null ? "" : `<p>${level ? "Next: " + escapeHtml(text(level + 1)) : say(text(1))}.</p>`}`) +
-      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${cost > sendAllowance(field.round) ? `From round ${roundThatPays(cost)}` : why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`);
+      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`);
     this.bindBuilding("#training", "training", field);
     const begin = this.q("#training .begin");
     if (begin) begin.onclick = () => this.h.train(this.trainSel);

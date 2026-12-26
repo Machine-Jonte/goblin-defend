@@ -45,7 +45,7 @@ function randomPlan(random, name) {
 function randomSends(random) {
   return {
     sends: { goblin: random() ** 2, orc: random() ** 2, troll: random() ** 2 }, spell: pick(SPELL_KEYS, random),
-    skill: { trains: random() * .8, studies: .2 + random() * .4 }
+    skill: { trains: random() * .4, studies: .2 + random() * .4 }
   };
 }
 module.exports = { plan, research, MIXES, MONO, ATTACK, SUPPORT, randomPlan, randomSends, pick };

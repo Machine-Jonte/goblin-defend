@@ -73,8 +73,8 @@ const PARTS = {
     await contest("Shaman spells", SPELL_KEYS, everyPair(SPELL_KEYS), (spell, n) => ({ ...MIXES[n % MIXES.length], sends: FOCUS[n % 3], spell }));
   },
   async training() {
-    const all = { "no training": 0, "a fifth": .2, "two fifths": .4, "three fifths": .6, "four fifths": .8 };
-    await contest("Send gold put into training", Object.keys(all), everyPair(Object.keys(all)), (name, n) => ({ ...MIXES[n % MIXES.length], sends: FOCUS[n % 3], skill: { trains: all[name] } }));
+    const all = { "no training": 0, "a tenth": .1, "a fifth": .2, "three tenths": .3, "two fifths": .4 };
+    await contest("Build gold put into training", Object.keys(all), everyPair(Object.keys(all)), (name, n) => ({ ...MIXES[n % MIXES.length], sends: FOCUS[n % 3], skill: { trains: all[name] } }));
   },
   // Plans drawn at random, to find a strong one nobody thought of.
   async random() {

@@ -2,7 +2,7 @@
 // strong against, the shaman's four spells, and that all of it survives a snapshot.
 const assert = require("node:assert/strict");
 const { Field, STATUS, POISONED_REGROWTH } = require("../src/rules/field.js");
-const { sendAllowance, UNITS } = require("../src/rules/config.js");
+const { buildAllowance, sendAllowance, UNITS } = require("../src/rules/config.js");
 const { interpolateCreeps } = require("../src/net/snapshot.js");
 const { RESEARCH_KEYS } = require("../src/rules/research.js");
 const { TRAINING_KEYS, SEND_KEYS, SPELL_KEYS, SPELL_COST, SPELL_SWITCH_COST, SPELLS, lookOf, readLook, trainingCost, unitStats, packSize } = require("../src/rules/training.js");
@@ -15,19 +15,21 @@ function grounds(seat, options) {
   return field;
 }
 
-// The first lesson of every kind costs no more than round 7 pays, and none more than
-// a match has time for.
+// Lessons take build gold and leave send gold alone. The first of every kind costs no
+// more than two rounds pay early on, and none more than a match has time for.
 {
   const field = grounds(1);
   for (const key of TRAINING_KEYS) {
     field.trained = {};
-    assert(trainingCost({}, key) <= sendAllowance(7), key);
+    assert(trainingCost({}, key) <= 2 * buildAllowance(6), key);
     for (let cost; (cost = trainingCost(field.trained, key)) !== null;) {
-      assert(cost <= sendAllowance(25), `${key} at ${cost}`);
-      field.sendGold = cost;
+      assert(cost <= buildAllowance(25), `${key} at ${cost}`);
+      field.gold = cost - 1, field.sendGold = 1e5;
+      assert.equal(field.whyNotTrain(key), "not enough gold", "Send gold does not pay for it");
+      field.gold = cost, field.sendGold = 0;
       assert.equal(field.whyNotTrain(key), null);
       assert(field.train(key));
-      assert.equal(field.sendGold, 0);
+      assert.deepEqual([field.gold, field.sendGold], [0, 0]);
     }
     assert(["fully trained", "the Shaman knows this spell"].includes(field.whyNotTrain(key)));
   }
@@ -40,13 +42,12 @@ function grounds(seat, options) {
 // outlives it, and there is only one.
 {
   const field = new Field(1);
-  field.sendGold = 1e5;
+  field.gold = 1e5;
   assert.equal(field.whyNotTrain("orc.health"), "build a Training Ground first");
   assert.equal(field.train("orc.health"), false);
   const building = field.build(9, 11, "training");
   assert.equal(building.lvl, 0);
   assert.equal(field.towerAt(10, 12), building, "It covers two by two tiles");
-  field.gold = 1000;
   assert.equal(field.whyNot(2, 5, "training"), "you can have only one Training Ground");
   const stages = [];
   for (const key of TRAINING_KEYS) while (field.train(key)) stages.push(building.lvl);
@@ -60,22 +61,22 @@ function grounds(seat, options) {
 // No shaman without a spell, and another can be bought in its place.
 {
   const field = grounds(1);
-  field.sendGold = 1000;
+  field.gold = field.sendGold = 1000;
   assert.equal(field.whyNotSend("shaman"), "teach the Shaman a spell first");
   assert.equal(field.whyNotSend("golem"), "unknown unit", "Creatures the game no longer has cannot be sent");
   assert(field.train("spell.ward"));
-  assert.equal(field.sendGold, 1000 - SPELL_COST);
+  assert.equal(field.gold, 1000 - SPELL_COST);
   assert.equal(field.train("spell.ward"), false, "It knows that one");
   assert(field.train("spell.heal"));
   assert.equal(field.trained.spell, "heal");
-  assert.equal(field.sendGold, 1000 - SPELL_COST - SPELL_SWITCH_COST);
+  assert.deepEqual([field.gold, field.sendGold], [1000 - SPELL_COST - SPELL_SWITCH_COST, 1000]);
   for (const key of SEND_KEYS) assert(field.queueUnit(key));
 }
 
 // Training counts for what sets out after it, the queue included.
 {
   const waves = [], field = grounds(1, { launch: (...wave) => waves.push(wave) });
-  field.sendGold = 1000;
+  field.gold = field.sendGold = 1000;
   field.queueUnit("goblin");
   field.train("goblin.count"), field.train("goblin.health");
   assert.equal(field.outboxCount, UNITS.goblin.n + 1);
@@ -227,7 +228,7 @@ function party(spell, trained = {}) {
 // A new host carries on with the training, the spell and what is under way.
 {
   const { field, friend } = party("shield");
-  field.sendGold = 1000;
+  field.gold = 1000;
   field.train("spell.shield"), field.train("shaman.power");
   field.castSpells();
   const copy = new Field(1);
@@ -238,8 +239,8 @@ function party(spell, trained = {}) {
   const mirror = new Field(1, { readOnly: true });
   mirror.applySnapshot(field.snapshot(true));
   assert.deepEqual(mirror.trained, field.trained);
-  mirror.sendGold = 100;
+  mirror.gold = 100;
   assert(mirror.predict({ op: "train", k: "orc.health" }));
-  assert.deepEqual([mirror.trained["orc.health"], mirror.sendGold, field.trained["orc.health"]], [1, 100 - trainingCost({}, "orc.health"), undefined]);
+  assert.deepEqual([mirror.trained["orc.health"], mirror.gold, field.trained["orc.health"]], [1, 100 - trainingCost({}, "orc.health"), undefined]);
 }
 console.log("PASS: training prices and effects, splash against orcs, slows against goblins, the four spells, switching spells, troll regrowth, looks, restore and prediction.");
