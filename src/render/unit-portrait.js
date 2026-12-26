@@ -9,21 +9,43 @@ const SIZE = 112, SAMPLES = 2;
 const SUN = new Vector3(-.5, .75, .65).normalize(), SHINE = new Vector3(-.25, .5, .85).normalize();
 const is = (alpha, surface) => Math.abs(alpha - surface) < .1;
 
+// A painted unit's picture in linear colours, at half its size: about what a portrait shows of it.
+const paints = new WeakMap();
+function paintOf({ image }) {
+  let paint = paints.get(image);
+  if (!paint) {
+    let { data, width, height } = image;
+    if (!data) {
+      const canvas = document.createElement("canvas"), context = canvas.getContext("2d", { willReadFrequently: true });
+      canvas.width = width /= 2, canvas.height = height /= 2;
+      context.drawImage(image, 0, 0, width, height);
+      data = context.getImageData(0, 0, width, height).data;
+    }
+    paints.set(image, paint = { width, height, data: Float32Array.from(data, v => (v / 255) ** 2.2) });
+  }
+  return paint;
+}
+
 // `mesh` as it stands, seen a little from above, as `size` by `size` RGBA pixels.
 export function drawMesh(mesh, size = SIZE, yaw = -.45, pitch = .16) {
-  const { position, normal, color, skinIndex } = mesh.geometry.attributes, count = position.count, index = mesh.geometry.index;
+  const { position, normal, color, skinIndex, skinWeight, uv } = mesh.geometry.attributes, paint = mesh.material.map && paintOf(mesh.material.map), count = position.count, index = mesh.geometry.index;
   const view = new Matrix4().makeRotationX(pitch).multiply(new Matrix4().makeRotationY(yaw));
   const bones = mesh.skeleton.bones.map((bone, i) => new Matrix4().multiplyMatrices(bone.matrixWorld, mesh.skeleton.boneInverses[i]).premultiply(view));
-  const points = new Float32Array(count * 3), lit = new Float32Array(count * 3), p = new Vector3(), n = new Vector3();
+  const points = new Float32Array(count * 3), lit = new Float32Array(count * 3), glint = new Float32Array(count), p = new Vector3(), n = new Vector3(), bone = new Matrix4();
   let left = Infinity, right = -Infinity, low = Infinity, high = -Infinity;
   for (let i = 0; i < count; i++) {
-    const bone = bones[skinIndex.getX(i)], surface = color.getW(i);
+    const surface = color.getW(i);
+    bone.elements.fill(0);
+    for (let k = 0; k < 4; k++) {
+      const weight = skinWeight.getComponent(i, k), from = bones[skinIndex.getComponent(i, k)].elements;
+      if (weight) for (let e = 0; e < 16; e++) bone.elements[e] += from[e] * weight;
+    }
     p.fromBufferAttribute(position, i).applyMatrix4(bone).toArray(points, i * 3);
     left = Math.min(left, p.x), right = Math.max(right, p.x), low = Math.min(low, p.y), high = Math.max(high, p.y);
     n.fromBufferAttribute(normal, i).transformDirection(bone);
     const light = is(surface, GLOW) ? 1.7 : .62 + .22 * n.y + .95 * Math.max(0, n.dot(SUN));
-    const shine = surface < MATTE - .1 && !is(surface, GLOW) ? Math.max(0, n.dot(SHINE)) ** 12 * (is(surface, METAL) ? .5 : .25) : 0;
-    lit[i * 3] = color.getX(i) * light + shine, lit[i * 3 + 1] = color.getY(i) * light + shine, lit[i * 3 + 2] = color.getZ(i) * light + shine;
+    glint[i] = surface < MATTE - .1 && !is(surface, GLOW) ? Math.max(0, n.dot(SHINE)) ** 12 * (is(surface, METAL) ? .5 : .25) : 0;
+    lit[i * 3] = color.getX(i) * light, lit[i * 3 + 1] = color.getY(i) * light, lit[i * 3 + 2] = color.getZ(i) * light;
   }
   const wide = size * SAMPLES, scale = wide * .95 / Math.max(right - left, high - low);
   const x0 = wide / 2 - (left + right) / 2 * scale, y0 = wide / 2 + (low + high) / 2 * scale;
@@ -41,7 +63,13 @@ export function drawMesh(mesh, size = SIZE, yaw = -.45, pitch = .16) {
       const z = a * points[A + 2] + b * points[B + 2] + c * points[C + 2], at = y * wide + x;
       if (z <= depth[at]) continue;
       depth[at] = z;
-      for (let k = 0; k < 3; k++) shade[at * 3 + k] = a * lit[A + k] + b * lit[B + k] + c * lit[C + k];
+      const shine = a * glint[A / 3] + b * glint[B / 3] + c * glint[C / 3];
+      let texel = -1;
+      if (paint) {
+        const u = a * uv.getX(A / 3) + b * uv.getX(B / 3) + c * uv.getX(C / 3), v = a * uv.getY(A / 3) + b * uv.getY(B / 3) + c * uv.getY(C / 3);
+        texel = 4 * (Math.min(paint.height - 1, Math.floor(v * paint.height)) * paint.width + Math.min(paint.width - 1, Math.floor(u * paint.width)));
+      }
+      for (let k = 0; k < 3; k++) shade[at * 3 + k] = (a * lit[A + k] + b * lit[B + k] + c * lit[C + k]) * (paint ? paint.data[texel + k] : 1) + shine;
     }
   }
   const pixels = new Uint8ClampedArray(size * size * 4);

@@ -5,6 +5,7 @@ import { MeshoptDecoder } from "../vendor/three/addons/libs/meshopt_decoder.modu
 import { GLTFLoader } from "../vendor/three/addons/loaders/GLTFLoader.js";
 import { clone } from "../vendor/three/addons/utils/SkeletonUtils.js";
 import { CREATURES } from "./creatures.js";
+import { UNITS, unitFrom } from "./units.js";
 import { TOWERS } from "./towers.js";
 import { props } from "./props.js";
 import { scenery } from "./scenery.js";
@@ -33,6 +34,14 @@ const MODELS = {
 for (const name in CREATURES) MODELS["gd2-" + name] = {
   build: CREATURES[name],
   // Its height for the health bar and the portals.
+  size: 1.3,
+  walk: "Walk",
+  die: "Death",
+  idle: "Idle"
+};
+for (const name in UNITS) MODELS["gd2-" + name] = {
+  file: "unit-" + name + ".glb",
+  unit: UNITS[name],
   size: 1.3,
   walk: "Walk",
   die: "Death",
@@ -86,6 +95,12 @@ export async function loadAll(r) {
       s = await readAsset(i.file),
       a = await new Promise((h, u) => gltfLoader.parse(s, "", h, u)),
       o = a.scene;
+    if (i.unit) {
+      const made = unitFrom(o, n, i.unit);
+      i.stride = made.stride;
+      loaded.set(n, { ...made, spec: i });
+      return r && r(++t, e.length);
+    }
     hideParts(o, i);
     let c = i.walk && a.animations.find(h => h.name === i.walk);
     c && stripRootMotion(c);

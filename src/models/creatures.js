@@ -1,6 +1,6 @@
 // Every creature built in code, by the name models.js knows it by.
 import * as small from "./creatures-small.js";
 import * as large from "./creatures-large.js";
-const named = (m, list) => Object.fromEntries(list.map(n => [n, m[n]]));
 import * as boss from "./creatures-boss.js";
-export const CREATURES = { ...small, ...named(large, ["troll", "golem", "necromancer", "deathknight"]), ...boss };
+const named = (m, list) => Object.fromEntries(list.map(n => [n, m[n]]));
+export const CREATURES = { ...small, ...named(large, ["golem", "necromancer", "deathknight"]), ...boss };

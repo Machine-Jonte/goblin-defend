@@ -30,12 +30,14 @@ export function through(points) {
 }
 
 let material;
-export function unitMaterial() {
-  if (!material) {
-    material = new MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: 0 });
-    material.name = "unit";
-    material.userData.unit = true;
-    shadeUnits(material);
+export function unitMaterial(map) {
+  if (!material || map) {
+    const made = new MeshStandardMaterial({ vertexColors: true, roughness: .85, metalness: 0 });
+    made.name = "unit";
+    made.userData.unit = true;
+    shadeUnits(made);
+    if (map) return made.map = map, made;
+    material = made;
   }
   return material;
 }
@@ -325,7 +327,7 @@ export class Kit {
   // One skinned mesh standing on the ground, `height` tall, with its clips.
   // With gear it stands there bare; dress(levels) gives the shape of another look.
   creature(name, height, motion) {
-    const b = this.bake(), bare = this.wears({});
+    const b = this.bake(), bare = wears(this.gears, {});
     let low = Infinity, high = -Infinity;
     for (let i = 1; i < b.position.length; i += 3) if (bare[b.gear[Math.floor(i / 9)]]) low = Math.min(low, b.position[i]), high = Math.max(high, b.position[i]);
     const scale = height / (high - low), g = this.geometry(b, scale, [0, -low * scale, 0]);
@@ -333,49 +335,55 @@ export class Kit {
     for (let i = 0; i < b.count; i++) index[i * 4] = b.bone[i], weight[i * 4] = 1;
     g.setAttribute("skinIndex", new BufferAttribute(index, 4));
     g.setAttribute("skinWeight", new BufferAttribute(weight, 4));
-    const rest = new Map(this.bones.map(j => [j.name, new Vector3(j.at[0], j.at[1] - low, j.at[2]).multiplyScalar(scale)]));
-    const made = this.bones.map(j => {
-      const bone = new Bone();
-      bone.name = j.name;
-      bone.position.copy(rest.get(j.name));
-      if (j.parent) bone.position.sub(rest.get(j.parent));
-      return bone;
-    });
-    this.bones.forEach((j, i) => j.parent && made[this.bones.findIndex(k => k.name === j.parent)].add(made[i]));
-    const dress = this.gears.length ? this.wardrobe(g, b.gear, this.fine && b.corner) : null, shape = dress ? dress({}) : g;
-    const mesh = new SkinnedMesh(shape, unitMaterial()), root = new Group(), rig = new Group();
-    mesh.name = name; rig.name = name + "_rig"; root.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    rig.add(made[0], mesh); root.add(rig);
-    root.updateMatrixWorld(true);
-    mesh.bind(new Skeleton(made));
-    const body = new Rig(this.bones, made, rest, scale, shape, dress ? shape.attributes.skinIndex.array.filter((_, i) => i % 4 === 0) : b.bone);
-    return { root, clips: motion(body), stride: body.stride, skinned: true, dress, triangles: (shape.index || shape.attributes.position).count / 3 };
+    return skinned({ name, joints: this.bones, low, scale, whole: g, owner: b.bone, gears: this.gears, gear: b.gear, corner: this.fine && b.corner, material: unitMaterial(), motion });
   }
-  // Which gear is worn at a look; 0 is the body itself.
-  wears(levels) {
-    const fits = ([what, when]) => what === "spell" ? (levels.spell || null) === when :
-      Array.isArray(when) ? (levels[what] || 0) >= when[0] && (levels[what] || 0) <= when[1] : (levels[what] || 0) >= when;
-    return [true, ...this.gears.map(all => all.every(fits))];
-  }
-  // One shape for each look asked for; the least used go when there are many.
-  // `corner` numbers the points that triangles share, which a phone then works out only once.
-  wardrobe(whole, gear, corner) {
-    const made = new Map();
-    return levels => {
-      const worn = this.wears(levels), key = worn.map(Number).join("");
-      let g = made.get(key);
-      if (!g) {
-        const keep = [];
-        gear.forEach((id, i) => worn[id] && keep.push(i));
-        g = pick(whole, keep, corner);
-        g.computeBoundingBox();
-      }
-      made.delete(key), made.set(key, g);
-      if (made.size > WARDROBE) { const [oldest, shape] = made.entries().next().value; made.delete(oldest), shape.dispose(); }
-      return g;
-    };
-  }
+}
+// Which gear is worn at a look; 0 is the body itself.
+export function wears(gears, levels) {
+  const fits = ([what, when]) => what === "spell" ? (levels.spell || null) === when :
+    Array.isArray(when) ? (levels[what] || 0) >= when[0] && (levels[what] || 0) <= when[1] : (levels[what] || 0) >= when;
+  return [true, ...gears.map(all => all.every(fits))];
+}
+// One shape for each look asked for; the least used go when there are many.
+// `gear` says what each triangle belongs to; `corner` numbers the points that triangles
+// share, which a phone then works out only once.
+function wardrobe(whole, gears, gear, corner) {
+  const made = new Map();
+  return levels => {
+    const worn = wears(gears, levels), key = worn.map(Number).join("");
+    let g = made.get(key);
+    if (!g) {
+      const keep = [];
+      gear.forEach((id, i) => worn[id] && keep.push(i));
+      g = pick(whole, keep, corner);
+      g.computeBoundingBox();
+    }
+    made.delete(key), made.set(key, g);
+    if (made.size > WARDROBE) { const [oldest, shape] = made.entries().next().value; made.delete(oldest), shape.dispose(); }
+    return g;
+  };
+}
+// A shape on its skeleton, standing on the ground at rest, with its clips. The joints are
+// in kit space; `owner` is the bone each point of the shape moves with most.
+export function skinned({ name, joints, low, scale, whole, owner, gears, gear, corner, material, motion }) {
+  const rest = new Map(joints.map(j => [j.name, new Vector3(j.at[0], j.at[1] - low, j.at[2]).multiplyScalar(scale)]));
+  const made = joints.map(j => {
+    const bone = new Bone();
+    bone.name = j.name;
+    bone.position.copy(rest.get(j.name));
+    if (j.parent) bone.position.sub(rest.get(j.parent));
+    return bone;
+  });
+  joints.forEach((j, i) => j.parent && made[joints.findIndex(k => k.name === j.parent)].add(made[i]));
+  const dress = gears.length ? wardrobe(whole, gears, gear, corner) : null, shape = dress ? dress({}) : whole;
+  const mesh = new SkinnedMesh(shape, material), root = new Group(), rig = new Group();
+  mesh.name = name; rig.name = name + "_rig"; root.name = name;
+  mesh.castShadow = mesh.receiveShadow = true;
+  rig.add(made[0], mesh); root.add(rig);
+  root.updateMatrixWorld(true);
+  mesh.bind(new Skeleton(made));
+  const body = new Rig(joints, made, rest, scale, shape, dress ? shape.attributes.skinIndex.array.filter((_, i) => i % 4 === 0) : owner);
+  return { root, clips: motion(body), stride: body.stride, skinned: true, dress, triangles: (shape.index || shape.attributes.position).count / 3 };
 }
 // The points and faces of a ball, worked out once for each level of detail.
 const spheres = [];
@@ -390,13 +398,14 @@ function sphere(detail) {
   }
   return spheres[detail] = [points, faces];
 }
-// The triangles in `keep` as a shape of their own.
+// The triangles in `keep` as a shape of their own. The points of an indexed shape are
+// numbered already, those of the kit's lie at the corners of its triangles.
 function pick(whole, keep, corner) {
   const g = new BufferGeometry();
   if (corner) {
     const point = new Int32Array(corner.length).fill(-1), index = [], first = [];
     for (const i of keep) for (let c = i * 3; c < i * 3 + 3; c++) {
-      if (point[corner[c]] < 0) point[corner[c]] = first.push(c) - 1;
+      if (point[corner[c]] < 0) point[corner[c]] = first.push(whole.index ? corner[c] : c) - 1;
       index.push(point[corner[c]]);
     }
     keep = first;
@@ -405,7 +414,7 @@ function pick(whole, keep, corner) {
   for (const [name, a] of Object.entries(whole.attributes)) {
     const n = a.itemSize * (corner ? 1 : 3), out = new a.array.constructor(keep.length * n);
     keep.forEach((from, to) => { for (let i = 0; i < n; i++) out[to * n + i] = a.array[from * n + i]; });
-    g.setAttribute(name, new BufferAttribute(out, a.itemSize));
+    g.setAttribute(name, new BufferAttribute(out, a.itemSize, a.normalized));
   }
   return g;
 }
