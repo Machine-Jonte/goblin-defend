@@ -6,7 +6,7 @@ import { band, boot, ear, earring, eye, figure, fingers, fitted, flesh, palm, st
 import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, MOSS, LICHEN, IVORY } from "./parts.js";
 
 const RAD = Math.PI / 180, SKIN = 0x7e9064, LIGHT = 0xa5ac84, SHADE = 0x62734e, LEATHER = 0x5d3a24, TAN = 0x8a5a38, UMBER = 0x33211a, HIDE = 0x5a4636, FUR = 0x6d543c, TIPS = 0xa08258;
-const IRON = 0x5f6266, WORN = 0x8e9194, RUST = 0x7b4e33, EDGE = 0xc9ccca, HAIR = 0x241d1c, PAINT = 0xa83222;
+const IRON = 0x5f6266, WORN = 0x8e9194, RUST = 0x7b4e33, EDGE = 0xc9ccca, HAIR = 0x241d1c, PAINT = 0xa83222, MANE = [0x2a1210, 0x47170f, 0x642318];
 const JOINTS = { hips: [0, .45, -.03], chest: [0, .57, -.05], head: [0, .95, .09], arm: [.345, .835, 0], fore: [.465, .575, -.015], hand: [.462, .355, .085], leg: [.135, .45, -.03], shin: [.195, .265, .030], foot: [.195, .085, -.045] };
 const both = make => [1, -1].map(make);
 
@@ -221,8 +221,19 @@ function pauldron(k, s, plates, wide = 52) {
 }
 // Over the helmet: `way` is a direction out from its middle, `from` where that starts.
 const over = (k, pot, from, way, lift) => { const out = unit(way), at = plus([0, 1.090, .130], from); return [plus(k.meet(pot, plus(at, out, 1), minus([0, 0, 0], out)), out, lift), out]; };
+// A brush of coarse horsehair over the helmet from front to back, on a short iron holder: a rounded
+// top, every strand a little longer or shorter than the next, and longest where it hangs behind.
+function crest(k, pot) {
+  const N = 34, noise = i => Math.sin(i * 12.99) * 43758.5 % 1, spine = (t, lift) => { const a = (56 - 140 * t) * RAD; return over(k, pot, [0, 0, 0], [0, Math.cos(a), Math.sin(a)], lift); };
+  plate(k, IRON, (u, v) => { const [p, out] = spine(v, .012); return [plus(p, [(u - .5) * .044, 0, 0]), out]; }, [1, 9], .022);
+  const lock = i => {
+    const t = i / N, [p, out] = spine(t, .026), long = (.092 + .030 * t) * Math.min(1, .50 + 4 * t, .66 + 3 * (1 - t)), wide = Math.min(1, .55 + 5 * t, .6 + 5 * (1 - t)) * (i % 2 ? .86 : 1.08);
+    return [[-.016, 0], [-.030, .50], [-.034, .80], [-.020, .97], [0, 1.03], [.020, .97], [.034, .80], [.030, .50], [.016, 0]].map(([x, h], j) => plus(plus(p, out, h * long * (1 + (h > .6 ? .06 : .02) * noise(i * 9 + j) - (h > .6 && i % 2 ? .04 : 0))), [x * wide * (1 + .12 * noise(i + j * 31)), 0, 0]));
+  };
+  k.skin((c, n, i) => { const w = noise((i / 9 | 0) * 7 + 3); return w > .35 ? MANE[2] : w < -.3 ? MANE[0] : MANE[1]; }, Array.from({ length: N + 1 }, (_, i) => lock(i)), { edge: 65 });
+}
 // Armour goes on piece by piece, all of it hammered out of scrap and none of it with horns or
-// spikes: both shoulders, a breastplate, a plain pot of a helmet, bracers and greaves, and then
+// spikes: both shoulders, a breastplate, a plain pot of a helmet with a brush of horsehair, bracers and greaves, and then
 // a second layer: straps, bands and fur.
 function armour(k, body) {
   const { arm, fore, hand, shin, foot } = JOINTS;
@@ -256,6 +267,7 @@ function armour(k, body) {
     k.skin(WORN, [pot(.160, 1.078), pot(.186, 1.076), pot(.184, 1.106), pot(.160, 1.110)], { mat: METAL, edge: 50 });
     k.box(IRON, [0, 1.055, .332], [.036, .125, .024], { rot: [-6, 0, 0], mat: METAL });
     for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; rivet(k, [Math.sin(a) * .186, 1.091, .130 + Math.cos(a) * .204], .012); }
+    crest(k, helmet);
   });
   k.gear("armor", 4, () => {
     k.both((s, side) => {
@@ -280,7 +292,7 @@ function armour(k, body) {
     for (const [side, long] of [[0, 1], [1, 0]]) {
       const strap = (u, v) => { const a = (v - .5) * 136 * RAD, x = (u - .5) * .048; return over(k, helmet, [x * long, 0, x * side], [Math.sin(a) * side, Math.cos(a), Math.sin(a) * long], long ? .009 : .002); };
       plate(k, WORN, strap, [1, 8], .010);
-      for (const v of [.08, .27, .73, .92]) { const [p, out] = strap(.5, v); rivet(k, plus(p, out, .012), .011); }
+      for (const v of long ? [] : [.08, .27, .73, .92]) { const [p, out] = strap(.5, v); rivet(k, plus(p, out, .012), .011); }
     }
     // Two straps crossed over the breastplate, with a boss where they meet.
     k.on("hips", "chest", .16);
