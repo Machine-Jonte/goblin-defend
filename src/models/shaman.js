@@ -103,7 +103,7 @@ const gait = foot => rig => {
   // Holds the staff at a tilt, its foot at `z` and `y` from where it stands at rest.
   const lean = (p, pitch, y = 0, z = 0) => rig.plant(p, "", rest.clone().add(new Vector3(0, y, z).multiplyScalar(rig.scale)).sub(new Vector3(...turned(foot, [pitch, 0, 0])).multiplyScalar(rig.scale)), pitch, ["armL", "foreL", "staff"]);
   const clips = biped({
-    speed, step, duty, lean: 5, idle: 2.6, look: 6, crouch: .035,
+    speed, step, duty, lean: 5, idle: 2.6, look: 6, crouch: .035, death: "staff",
     arms: { R: { arm: [-16, 0, 4], fore: [-30, 0, 0] } },
     extra(p, t, wave, still) {
       p.skirt = [0, wave(t), 0], p.halo = [0, 0, wave(t) * 7, 0, wave(t, .3) * .03, 0], p.crown = [wave(t, -.2) * 1.5, 0, wave(t, .1) * 2], p.cape = [wave(t, -.1), 0, 0];

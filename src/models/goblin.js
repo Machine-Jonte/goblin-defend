@@ -202,7 +202,7 @@ export function goblin() {
   k.gear("health", [0, 7], () => cap(k));
   health(k), count(k), speed(k);
   return k.creature("gd2-goblin", 1.3, biped({
-    speed: 2.6 / .74, step: .56, duty: .42, lift: .17, bob: .05, sway: .012, lean: 24, twist: 13, swing: 46, crouch: .02, nod: 4, look: 18, idle: 1.3,
+    speed: 2.6 / .74, step: .56, duty: .42, lift: .17, bob: .05, sway: .012, lean: 24, twist: 13, swing: 46, crouch: .02, nod: 4, look: 18, death: "crumple", idle: 1.3,
     arms: { both: { arm: [10, 0, -8], fore: [-58, 0, 0] } },
     extra(p, t, wave, still) {
       p.scarf = [still ? -50 + wave(t) * 5 : -12 + wave(t * 2) * 12, wave(t, .2) * 12, 0];

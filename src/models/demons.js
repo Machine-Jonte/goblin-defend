@@ -165,7 +165,7 @@ export function sovereign() {
   crown(k, gold, [0, 1.180, .085], .168, .18, 8, glow);
   k.ball(wine, [0, 1.190, .085], [.152, .080, .152], { tip: rose, detail: 1 });
   return k.creature("gd2-sovereign", 1.42, biped({
-    speed: 1.9 / 1.95, step: .32, duty: .6, lift: .07, bob: .022, sway: .025, lean: 7, twist: 6, roll: 4, swing: 6, crouch: .01, heavy: 1.2, idle: 3, look: 13,
+    speed: 1.9 / 1.95, step: .32, duty: .6, lift: .07, bob: .022, sway: .025, lean: 7, twist: 6, roll: 4, swing: 6, crouch: .01, heavy: 1.2, death: "staff", idle: 3, look: 13,
     arms: { L: { arm: [-10, 0, 14], fore: [-14, 0, 0] }, R: { arm: [-8, 0, 10], fore: [6, 0, 0] } },
     extra(p, t, wave, still) { const beat = still ? wave(t) * 7 : wave(t * 2, .1) * 14; p.wingL = [0, 0, beat]; p.wingR = [0, 0, -beat]; p.robe = [still ? 0 : 5 + wave(t * 2) * 3, wave(t) * (still ? 1 : 5), 0]; },
     rest: { wingL: [0, 22, -20], wingR: [0, -22, 20], robe: [-6, 0, 0] }

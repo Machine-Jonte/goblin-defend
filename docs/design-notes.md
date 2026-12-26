@@ -66,6 +66,19 @@ every frame.
   painted by `Cut.ink`: a field in the shape of the sign cuts the facets along its edge and
   colours what is inside. Its walk (`gait`) goes round once in four steps, and the staff stands
   still on the ground for one of them. `STRIDE.step` and `STAFF` set how far they reach.
+- Deaths are in src/models/fall.js. A style (`DEATHS`: back, crumple, front, staff,
+  heap; the troll has its own) is only a few poses with their times, the last one
+  roughly lying. `fall()` does the rest from the creature's own shape: it lets the
+  joints give way until arms, head, wings and weapon lie on the ground, bakes the
+  fall at 30 Hz and at every moment lets the ground carry whatever is lowest. The
+  ground gives a little and ears, wings and cloth don't bear weight, or one ear tip
+  would hold the whole body in the air. So never set the height of a dying body
+  by hand; `hop` lifts it off the ground on purpose. `clip.lies` says where the body
+  ends up; arena.js moves the contact shadow there, and after a moment sinks the
+  body into the ground (sooner with more than 24 of them down).
+- A bone called `staff` (shaman.js) is dropped when its owner dies: `Dropped` in fall.js
+  tips it over beside the body from wherever the hand held it, whatever its shape. What
+  is built on that bone goes with it, so a staff's glow and ribbons belong there too.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in
