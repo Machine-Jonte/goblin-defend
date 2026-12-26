@@ -4,7 +4,7 @@
 import { Vector3 } from "../vendor/three/three.module.js";
 import { biped, METAL, GLOW } from "./kit.js";
 import { between, cross, dot, flip, hoops, minus, plus, unit } from "./cut.js";
-import { band, ease, fitted, flesh, palm, strap, tread, TAU, TOOTH } from "./figure.js";
+import { band, ease, figure, fitted, flesh, palm, strap, tread, TAU, TOOTH } from "./figure.js";
 import { BODY, goblinoid, head, limbs } from "./goblin.js";
 import { ribs } from "./outfit.js";
 import { blade, turned, leaf, feather, rope, BARK, IVORY, ROPE } from "./parts.js";
@@ -24,17 +24,24 @@ const BONES = { cloth: 0x39435a, sleeve: 0x2f374a, legs: 0x4a4a52, wrist: IVORY,
 const OWL = { cloth: 0x2b6f80, sleeve: 0xd8d4c0, legs: 0x3a4a58, wrist: 0x8a6a44, strips: [0xe8e2cc, 0x2f8294], leaves: DOWN };
 const around = (list, build) => list.forEach((a, i) => build(Math.sin(a * RAD), Math.cos(a * RAD), a, i));
 
-export function shaman() {
-  const b = { ...BODY, fore: [.224, .532, .004], hand: [.296, .474, .112] }, k = goblinoid(b);
-  const right = palm(b.fore, b.hand, 1, [.2, .3, 1]), left = palm(b.fore, b.hand, 1, [0, 1, 0]);
+const FORE = [.224, .532, .004], HAND = [.296, .474, .112];
+export const FIST = palm(FORE, HAND, 1, [0, 1, 0]);
+// `brewing`: by the camp fire it has put its staff away. It holds the spoon it stirs with, and its
+// fists turn in their wrists.
+export function shaman(brewing = false) {
+  const b = { ...BODY, fore: FORE, hand: HAND }, k = goblinoid(b);
+  const left = FIST, right = brewing ? left : palm(b.fore, b.hand, 1, [.2, .3, 1]);
+  const away = build => brewing ? k.gear("camp", [0, 0], build) : build();
   const grip = left(.092, 0, .034), up = p => plus(grip, turned(p, [3, 0, -4])), tip = up(TIP), arms = [];
   k.joint("skirt", "hips", [0, .42, 0]).joint("halo", "chest", [0, .98, -.12]).joint("cape", "chest", [0, .77, -.04]).joint("crown", "head", [0, 1.10, -.02], false, [0, 1, 0]).joint("staff", "foreL", grip);
   k.both((s, side) => k.joint("toe" + side, "foot" + side, flip([b.foot[0] + .012, .024, b.foot[2] + BALL], s), false, [0, 0, 1]));
+  if (brewing) k.both((s, side) => k.joint("hand" + side, "fore" + side, flip(b.hand, s)));
   const arm = (s, side) => arms.push(flesh(k, TONE.skin, [b.arm, b.fore, b.hand], [[-.42, .046], [-.17, .061], [.10, .062], [.5, .054], [.84, .044], [1.1, .043], [1.42, .053], [1.75, .047], [2.06, .036]], s, { n: 10, soft: 1 }).parts.at(-1));
-  limbs(k, right, { left, dressed: true, arm, toes: true, tone: TONE });
+  limbs(k, right, { left, dressed: true, arm, toes: true, wrists: brewing, tone: TONE });
   const chest = torso(k), { skull, nose, ears } = head(k, { lit: 0xfff6c9, hair: HAIR, grim: true, tone: TONE });
-  staff(k, up), costumes(k, up, chest), power(k), casting(k, up), health(k);
-  for (const spell of [null, "haste", "heal", "ward"]) k.gear("spell", spell, () => {
+  away(() => staff(k, up)), costumes(k, up, chest, away), power(k), casting(k, up), health(k);
+  if (brewing) k.gear("camp", 1, () => spoon(k));
+  else for (const spell of [null, "haste", "heal", "ward"]) k.gear("spell", spell, () => {
     const at = (d, w, n) => flip(right(d, w, n), -1);
     k.gear("camp", [0, 0], () => sickle(k.on("foreR"), at)).gear("camp", 1, () => flask(k.on("foreR"), at));
   });
@@ -220,11 +227,23 @@ function sickle(k, at) {
   k.limb(BARK, [at(.092, -.10, .034), at(.092, .10, .034)], [.018, .022], { n: 6 });
   k.limb(IVORY, [at(.092, .09, .034), at(.110, .17, .034), at(.160, .235, .034), at(.225, .235, .034), at(.268, .180, .034)], [[.022, .012], [.030, .012], [.030, .011], [.022, .009], 0], { n: 6, tip: PALE });
 }
-// What it pours into its brew by the camp fire.
-function flask(k, at) {
+// What it stirs its brew with by the camp fire: a long wooden spoon, straight through the fist.
+function spoon(k) {
+  const { reach, across, out } = FIST, at = ([x, y, z = 0]) => plus(plus(plus(FIST(.092, 0, .034), across, y), reach, x), out, z);
+  k.on("handL").limb(c => c[1] > .56 ? 0xb07a45 : 0x8a5a30, [[0, -.36], [.003, -.20], [0, -.13], [0, 0], [.003, .10], [-.002, .150], [-.002, .172]].map(at), [.018, .021, .022, .022, .021, .029, .017], { n: 8, soft: 1 });
+  k.limb(0x9a6838, [[0, -.32], [0, -.36], [.006, -.41], [.004, -.46], [0, -.485]].map(at), [[.020, .018], [.052, .024], [.074, .032], [.058, .026], [.012, .010]], { n: 10, soft: 1 });
+}
+// What it has laid aside meanwhile: its staff, standing on its foot, and the flask it poured from.
+export function laidAside() {
+  const k = figure(BODY).joint("staff", "root", [0, 0, 0]), up = p => minus(p, TIP);
+  staff(k, up), sprouts(k, up, GREEN);
+  return k;
+}
+export function flask(k = figure(BODY).on("root"), at = (d, y) => [0, y + .13, 0]) {
   const up = (y, r) => [at(.092, y, .034), r];
   const [glass, neck] = [[up(-.13, 0), up(-.12, .050), up(-.06, .078), up(0, .050), up(.03, .026)], [up(.03, .026), up(.09, .024), up(.10, .036), up(.12, .034)]];
   k.limb(0x8dff5a, glass.map(g => g[0]), glass.map(g => g[1]), { n: 8, mat: GLOW }).limb(PALE, neck.map(g => g[0]), neck.map(g => g[1]), { n: 7 });
+  return k;
 }
 
 // A staff grown out of two stems twisted together, curled up like a fern at the top. The curl
@@ -244,13 +263,13 @@ function sprouts(k, up, leaves) {
   leaf(k, up([.02, .47, .03]), [-20, 0, -70], .17, ...leaves[1]), leaf(k, up([-.05, .44, .03]), [-20, 0, 80], .15, ...leaves[0]);
 }
 
-function costumes(k, up, body) {
+function costumes(k, up, body, away) {
   // The spell burns in the curl of the staff.
   const spell = (key, glow, build) => k.gear("spell", key, () => { k.on("staff").ball(glow, up([.030, .820, -.090]), .052, { mat: GLOW }); build(glow); });
   const fan = (list, build) => { k.on("head", "crown", .30); around(list, (x, y, a, i) => build([x * .125, 1.045 + y * .035, -.010 - i % 2 * .035], [-30 - i % 2 * 12, 0, -a], i)); };
   const mantle = build => { k.on("cape"); around([-170, -142, -114, -87, -60, 60, 87, 114, 142, 170], (x, z, a, i) => build([x * .125, .765, z * .10 - .01], [112 + i % 2 * 8, a, 0], i)); };
   const druid = () => {
-    clothes(k, body, DRUID), sprouts(k, up, GREEN);
+    clothes(k, body, DRUID), away(() => sprouts(k, up, GREEN));
     crest(k, () => beast(k));
     locks(k, (at, rot, size, i) => leaf(k, at, rot, size, ...GREEN[i % 3]));
     fan([-78, -52, -26, 0, 26, 52, 78], (at, rot, i) => leaf(k, at, rot, i % 2 ? .27 : .33, ...GREEN[i % 3]));

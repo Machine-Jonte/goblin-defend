@@ -8,7 +8,7 @@ import { mix } from "../models/parts.js";
 
 export const geometry = (k, ground = true) => k.geometry(k.bake(null, ground));
 export function still(k, ground) {
-  const mesh = new Mesh(geometry(k, ground), unitMaterial());
+  const mesh = new Mesh(k.shares ? k.still(ground) : geometry(k, ground), unitMaterial());
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }

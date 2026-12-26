@@ -9,6 +9,7 @@ import { unitMaterial } from "../models/kit.js";
 import { shadeUnits } from "../models/unit-shader.js";
 import { PLANTS, SWAYS, CASTS } from "../models/scenery.js";
 import { CREATURES } from "../models/creatures.js";
+import { flask, laidAside } from "../models/shaman.js";
 import * as props from "./camp-props.js";
 import { move } from "./camp-moves.js";
 import { CampMap } from "./camp-map.js";
@@ -98,7 +99,8 @@ export class Camp {
     s.add(this.sky_, this.moon, this.moon.target, this.fire);
   }
   // The units' own material was tuned for the arena's noon: at night its rim and
-  // its shade take the colour of the hour instead.
+  // its shade take the colour of the hour instead. The ground round the fire throws its light back, so
+  // that what stands close to it is warm on the far side too, and turns dark bit by bit.
   nightMaterial() {
     const { rim, fill } = this.shared, night = m => {
       const before = m.onBeforeCompile;
@@ -107,7 +109,12 @@ export class Camp {
         Object.assign(shader.uniforms, { campRim: rim, campFill: fill });
         shader.fragmentShader = "uniform vec3 campRim, campFill;\n" + shader.fragmentShader
           .replace("vec3(1.0, .96, .86) * unitRim", "campRim * unitRim").replace("vec3(.10, .11, .14)", "campFill")
-          .replace("diffuseColor.rgb * unitSky", "diffuseColor.rgb * campRim * unitSky").replace("unitGlow * 1.1;", "unitGlow * 2.1;");
+          .replace("diffuseColor.rgb * unitSky", "diffuseColor.rgb * campRim * unitSky").replace("unitGlow * 1.1;", "unitGlow * 2.1;")
+          .replace("#include <opaque_fragment>", `#if NUM_POINT_LIGHTS > 0
+          vec3 toFire = pointLights[0].position + vViewPosition; float off = dot(toFire, toFire), facing = .5 + .5 * dot(normal, toFire) / sqrt(off);
+          outgoingLight += diffuseColor.rgb * pointLights[0].color * (.016 + .035 * facing) / (1.0 + off * off * .3);
+          #endif
+          #include <opaque_fragment>`);
       };
       m.customProgramCacheKey = () => "camp-unit";
       m.needsUpdate = true;
@@ -265,6 +272,9 @@ export class Camp {
       add(this.creature("goblin", LOG[0] + .14, LOG[1], 1.65, { size: .95, y: .02, look: { camp: 1 }, moves: [["perch", 1]] }));
       const brewer = add(this.creature("shaman", 0, 0, -.55, { size: .95, look: { camp: 1 }, moves: [["brew", 1]] })), far = brewer.action.getClip().reach * brewer.size;
       brewer.root.position.set(POT[0] - Math.sin(-.55) * far, 0, POT[1] - Math.cos(-.55) * far);
+      // Its staff lies across the log beside it, foot on the ground, and its flask stands next to that.
+      const own = brewer.made.rig.scale * brewer.size, staff = this.put(props.still(laidAside()), 2.80, 1.29, 0, own);
+      staff.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), new Vector3(.45, .79, -.43).normalize()); this.centre.push(staff); this.middle(props.still(flask()), 2.45, 1.05, .4, own);
       add(this.creature("troll", 1.05, -2.3, -.2, { size: 1.6, moves: [["play", 1]] }));
     });
     this.group("patrol", add => { for (const [i, n] of ["goblin", "orc", "goblin"].entries()) Object.assign(add(this.creature(n, 0, -8, 0, { clip: "Walk", size: i === 1 ? 1.25 : 1.05, look: i === 1 ? { armor: 2 } : { health: 8, count: i } })), { march: i * 1.5 }); });
@@ -367,11 +377,12 @@ export class Camp {
     mesh.position.set(x, y + height(x, z), z); mesh.frustumCulled = false; mesh.renderOrder = 4;
     this.scene.add(mesh); this.flames.push({ mesh, u, group });
   }
-  // Glows and drifting mist: soft quads that always face the camera.
+  // Glows and drifting mist: soft quads that always face the camera. `over` is the height above the
+  // ground: a glow fades towards it, or it would end there in a straight line.
   sprites(list, blending, fragment, extra = {}) {
     const g = new PlaneGeometry(1, 1), mesh = new InstancedMesh(g, new ShaderMaterial({ transparent: true, depthWrite: false, blending, uniforms: { time: this.shared.time, noise: this.shared.noise, ...extra },
-      vertexShader: "attribute vec4 look; varying vec2 v; varying vec4 k; void main() { v = uv * 2.0 - 1.0; k = look; vec4 p = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); p.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); gl_Position = projectionMatrix * p; }",
-      fragmentShader: `varying vec2 v; varying vec4 k; uniform float time; uniform sampler2D noise; uniform vec3 haze; uniform float fire, won, lost; void main() { ${fragment}
+      vertexShader: "attribute vec4 look; varying vec2 v; varying vec4 k; varying float over; void main() { v = uv * 2.0 - 1.0; k = look; vec4 p = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); p.xy += position.xy * vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)); over = instanceMatrix[3].y + dot(p.xyz - (modelViewMatrix * instanceMatrix[3]).xyz, viewMatrix[1].xyz); gl_Position = projectionMatrix * p; }",
+      fragmentShader: `varying vec2 v; varying vec4 k; varying float over; uniform float time; uniform sampler2D noise; uniform vec3 haze; uniform float fire, won, lost; void main() { ${fragment}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }), list.length), look = new Float32Array(list.length * 4), m = new Matrix4();
@@ -387,7 +398,7 @@ export class Camp {
     const won = this.won = { value: 0 }, lost = this.lost = { value: 0 };
     this.sprites([[0, 1, .2, 7, 6, 1, .42, .12, -.34], [HEARTH[0], 2.8, HEARTH[1] + .3, 10, 5.6, 1, .42, .12, 2.36], [WON[0] - 3.5, 2.1, WON[1] - 1.4, 2.6, 2.6, 1, .5, .16, 2.4], [WON[0] + 3.7, 2.1, WON[1] - .3, 2.6, 2.6, 1, .5, .16, 2.4], [LOST[0], 1.1, LOST[1], 4.6, 2.2, 1, .24, .06, 1.36],
 [-1, 3.4, -18, 24, 13, .22, .42, .95, .3], [POT[0], .66, POT[1] + .42, 1.4, 1.1, .12, .5, .08, -.34], [7.42, 2.1, .02, 1.5, 1.5, 1, .6, .2, -.55]], AdditiveBlending,
-    `float d = max(0.0, 1.0 - length(v)); float on = k.a < 0.0 ? -k.a * fire : k.a > 2.0 ? (k.a - 2.0) * won : k.a > 1.0 ? (k.a - 1.0) * lost : k.a; gl_FragColor = vec4(k.rgb * d * d * on * (.88 + .12 * sin(time * 9.0 + k.g * 40.0) * sin(time * 5.3)), 1.0);`, { fire, won, lost, haze });
+    `float d = max(0.0, 1.0 - length(v)); float on = k.a < 0.0 ? -k.a * fire : k.a > 2.0 ? (k.a - 2.0) * won : k.a > 1.0 ? (k.a - 1.0) * lost : k.a; gl_FragColor = vec4(k.rgb * d * d * on * smoothstep(.0, 1.5, over) * (.88 + .12 * sin(time * 9.0 + k.g * 40.0) * sin(time * 5.3)), 1.0);`, { fire, won, lost, haze });
     const mist = [];
     for (const [x, z, w, a] of [[-6, -6.4, 17, .32], [7, -7, 18, .32], [0, -12.5, 26, .5], [-9, -14, 24, .45], [10, -15, 26, .45], [2, -21, 34, .55], [-15, -4.6, 17, .3], [-15, -9, 24, .4], [16, -5, 18, .42], [15, -9.5, 26, .5], [0, 3.4, 13, .1]]) mist.push([x, .7 + w * .02, z, w, 1.4 + w * .1, random(), random(), 0, a]);
     // Low over the wreck, and the smoke of its hearth: `b` is 1 for mist that lies there, 2 for smoke.
