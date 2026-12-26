@@ -6,10 +6,12 @@ import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBox
 import { TOWERS, UNITS } from "../rules/config.js";
 import { TRAP, footprint } from "../rules/towers.js";
 import { DUTY, STATUS } from "../rules/field.js";
+import { FLIGHT } from "../rules/throws.js";
 import { SPELLS, SPELL_RANGE } from "../rules/training.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
 import { routeArrows, layRoute } from "./route-arrows.js";
+import { ThrowMark } from "./throw-mark.js";
 import { BuffEffects } from "./buffs.js";
 import { Afflictions, coatOf } from "./afflictions.js";
 import { Raid } from "./raid.js";
@@ -36,6 +38,8 @@ FOOTPRINT_TEXTURE.magFilter = FOOTPRINT_TEXTURE.minFilter = LinearFilter;
 FOOTPRINT_TEXTURE.needsUpdate = true;
 // Dots over a creature, for what cannot be seen on the creature itself.
 const STATUS_LOOKS = [[STATUS.held, 0xd3dbe4], [STATUS.stun, 0xffe06b], [STATUS.curse, 0xc58bff]];
+// How high a thrown goblin goes, in tiles, over the hand that throws it.
+const THROW_HEIGHT = 1.6;
 export const ArenaView = class {
   constructor(e) {
     this.world = e, this.raid = new Raid(this), this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
@@ -51,7 +55,7 @@ export const ArenaView = class {
     this.frameColor = new Color();
     this.frameOffset = new Vector3();
     this.root.name = "arena-actors";
-    this.route = routeArrows(), this.root.add(this.route), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+    this.route = routeArrows(), this.root.add(this.route), this.throwMark = new ThrowMark(this.root), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
       color: 4521830,
       transparent: true,
       opacity: 0.45,
@@ -259,7 +263,7 @@ export const ArenaView = class {
         z = rowEdge(creep.y),
         dx = x - visual.obj.position.x,
         dz = z - visual.obj.position.z;
-      if (dx * dx + dz * dz > 1e-6 && !creep.dying) visual.face = Math.atan2(dx, dz);
+      if (dx * dx + dz * dz > 1e-6 && !creep.dying && !visual.flown) visual.face = Math.atan2(dx, dz);
       // Its feet sink into mud.
       visual.mired += ((creep.status & DUTY.wading ? .08 : 0) - visual.mired) * Math.min(1, t * 10);
       visual.obj.position.set(x, 0.07 - visual.mired, z);
@@ -267,6 +271,8 @@ export const ArenaView = class {
         visual.enteredPortal = true;
         this.leaveCave(visual);
       }
+      if (creep.status & DUTY.flying) this.fly(visual, t);
+      else if (visual.flown) visual.flown = 0, visual.obj.rotation.x = 0;
       visual.obj.rotation.y += angleDelta(visual.obj.rotation.y, visual.face) * Math.min(1, t * 12);
       visual.hp = creep.hp;
       visual.status = creep.status;
@@ -275,6 +281,7 @@ export const ArenaView = class {
       if (!visual.dying) this.coat(visual, coatOf(creep.status));
       if (visual.run && !visual.dying) stepOut(visual, Math.hypot(dx, dz), t);
       else if (visual.walk) visual.walk.timeScale = visual.walkRate;
+      if (visual.toss && !visual.dying) this.poise(visual, creep.status & DUTY.standing, t);
     }
     for (let [id, visual] of this.creeps) if (!seen.has(id)) {
       if (visual.dying) visual.missing = true;else if (visual.obj.position.z >= this.world.exitZ - 0.5) {
@@ -284,6 +291,28 @@ export const ArenaView = class {
         this.release(visual);
         this.creeps.delete(id);
       }
+    }
+  }
+  // A thrown goblin: head over heels in a high arc.
+  fly(visual, dt) {
+    const { obj, height } = visual, u = visual.flown = Math.min(1, (visual.flown || 0) + dt / FLIGHT), spin = u * u * (3 - 2 * u) * Math.PI * 2, half = height / 2;
+    obj.rotation.order = "YXZ", obj.rotation.x = spin;
+    // It turns round its middle, not round its feet.
+    obj.position.y += (1 - u) * 1.1 + 4 * u * (1 - u) * THROW_HEIGHT + half * (1 - Math.cos(spin));
+    obj.position.x -= Math.sin(visual.face) * Math.sin(spin) * half, obj.position.z -= Math.cos(visual.face) * Math.sin(spin) * half;
+  }
+  // A troll at its spot rears up and stays so between its throws.
+  poise(visual, stands, dt) {
+    visual.poised += ((stands || visual.toss.time && !visual.toss.paused ? 1 : 0) - visual.poised) * (1 - Math.exp(-dt / .12));
+    if (visual.poised < .01 && !stands) visual.poised = 0;
+    for (const action of [visual.walk, visual.run]) action.weight *= 1 - visual.poised;
+    visual.toss.weight = visual.poised;
+  }
+  // The troll at this place throws one, and turns to where it goes.
+  hurl({ x, y, to }) {
+    for (const visual of this.creeps.values()) {
+      const dx = colX(to[0]) - visual.obj.position.x, dz = rowZ(to[1]) - visual.obj.position.z;
+      if (visual.toss && !visual.dying && Math.hypot(visual.obj.position.x - colEdge(x), visual.obj.position.z - rowEdge(y)) < .6) visual.toss.reset().play(), visual.face = Math.atan2(dx, dz);
     }
   }
   spawnCreep(e) {
@@ -300,7 +329,8 @@ export const ArenaView = class {
         deathClip = clips.find(clip => clip.name === metadata.die);
       let walk = walkClip ? mixer.clipAction(walkClip) : null,
         die = deathClip ? mixer.clipAction(deathClip) : null,
-        runClip = clips.find(clip => clip.name === "Run");
+        runClip = clips.find(clip => clip.name === "Run"),
+        tossClip = clips.find(clip => clip.name === "Throw");
       if (die) {
         die.setLoop(LoopOnce, 1);
         die.clampWhenFinished = true;
@@ -310,6 +340,7 @@ export const ArenaView = class {
         mixer,
         walk,
         run: runClip && mixer.clipAction(runClip),
+        toss: tossClip && Object.assign(mixer.clipAction(tossClip), { loop: LoopOnce, clampWhenFinished: true }),
         die,
         lies: deathClip?.lies,
         key: e.key,
@@ -376,6 +407,8 @@ export const ArenaView = class {
       visual.run.play();
       stepOut(visual, 0, 0);
     }
+    visual.flown = visual.poised = visual.obj.rotation.x = 0;
+    if (visual.toss) visual.toss.reset().play(), visual.toss.paused = true, visual.toss.weight = 0;
     this.root.add(visual.obj);
     return visual;
   }
@@ -413,6 +446,7 @@ export const ArenaView = class {
     e.face += Math.random() * .8 - .4;
     if (e.walk) e.walk.fadeOut(0.15);
     if (e.run) e.run.fadeOut(0.15);
+    if (e.toss) e.toss.fadeOut(0.15);
     if (e.die) {
       e.die.reset();
       e.die.fadeIn(0.1);
@@ -427,7 +461,7 @@ export const ArenaView = class {
   release(e) {
     this.raid.end(e);
     this.visualVersion++;
-    this.root.remove(e.obj), e.walk && e.walk.stop(), e.run && e.run.stop(), e.die && e.die.stop();
+    this.root.remove(e.obj), e.walk && e.walk.stop(), e.run && e.run.stop(), e.toss && e.toss.stop(), e.die && e.die.stop();
     let t = this.pool.get(e.key);
     t || (t = [], this.pool.set(e.key, t)), t.length < 30 && t.push(e);
   }
@@ -562,6 +596,8 @@ export const ArenaView = class {
     this.routeCells = e;
     layRoute(this.route, e);
   }
+  // Where a troll would throw from and to, on the way shown.
+  showThrow(place) { this.throwMark.show(place); }
   setCheckpoints(cells) {
     if (this.checkpoints) this.root.remove(this.checkpoints);
     this.checkpoints = null;

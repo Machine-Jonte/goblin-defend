@@ -2,7 +2,8 @@
 // group moves it (on touch after holding it a moment, so that the row can still be swiped);
 // tapping one opens what it can be told to do.
 import { SEND_KEPT, UNITS } from "../rules/config.js";
-import { GUARDED, WAIT_STEP, arrange, jobsOf, ordersOf, whyNotArrange } from "../rules/orders.js";
+import { GUARDED, WAIT_STEP, WAVE_WAIT, arrange, jobsOf, ordersOf, waveWait, whyNotArrange } from "../rules/orders.js";
+import { goblinWait } from "../rules/throws.js";
 import { lookOf, packSize } from "../rules/training.js";
 import { unitFace } from "../render/face-thread.js";
 import { patch } from "./patch.js";
@@ -12,15 +13,17 @@ const EMPTY = `<p>Pick units at any time: they walk in the order you picked, as 
 const MANY = { shaman: "Shaman", troll: "Troll", goblin: "goblins" };
 const SHIELD = job => `<svg class="job ${job}" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V3z"/></svg>`;
 const PLANK = '<svg class="job plank" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 11L12 2l3 3L4 14z"/></svg>';
-const icon = job => job === "plank" ? PLANK : SHIELD(job);
-const jobName = job => !job ? "No job" : job === "plank" ? "Bring a plank" : `Guard ${MANY[job]}`;
+const ARC = '<svg class="job throw" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13C3 4 11 3 13 11M9.5 9l3.7 2.5L15 7.5"/></svg>';
+const icon = job => job === "plank" ? PLANK : job === "throw" ? ARC : SHIELD(job);
+const jobName = job => !job ? "No job" : job === "plank" ? "Bring a plank" : job === "throw" ? "Throw goblins" : `Guard ${MANY[job]}`;
 const JOB_HINT = {
   shaman: "Walks with a Shaman and takes the damage for it", troll: "Walks with a Troll and takes the damage for it",
   goblin: "Walks with one unit of goblins and takes the damage for them", plank: "Lays a plank over the first mud patch on the way"
 };
 
 export class WaveQueue {
-  // `act` are the orders: arrange(at, unit, change), unsend(unit, at), send(unit), hint(text).
+  // `act` are the orders: arrange(at, unit, change), unsend(unit, at), send(unit), hint(text),
+  // and aim(), which has the player pick a spot and calls throwFrom.
   constructor(row, panel, act) {
     Object.assign(this, { units: row.querySelector(".units"), panel, act, picked: null, drag: null, key: "", count: 0 });
     this.units.addEventListener("pointerdown", event => this.press(event));
@@ -49,13 +52,35 @@ export class WaveQueue {
     if (this.act.arrange(at, unit, change) || refused) return;
     const now = arrange(queue, { at, ...change });
     if (this.picked) this.picked = { at: now, unit };
-    if (change.job) this.act.hint(JOB_HINT[change.job] + (change.job !== "plank" && !queue.some(([key]) => key === change.job) ? ". There is none in this wave yet." : "."));
+    if (change.job) this.act.hint(change.job === "throw" ? "" : JOB_HINT[change.job] + (change.job !== "plank" && !queue.some(([key]) => key === change.job) ? ". There is none in this wave yet." : "."));
   }
   give({ to, wait, job, back, done }) {
     const { at, unit } = this.picked;
     if (done) this.pick(null);
     else if (back) this.act.unsend(unit, at);
+    else if (job === "throw") this.act.aim();
     else this.change(at, unit, to ? { to: +to } : wait ? { wait: +wait } : { job: job === "none" ? null : job });
+  }
+  // Where the picked troll throws from: null when it has no spot yet, undefined when no troll
+  // is picked.
+  get spot() {
+    const group = this.picked && this.field.outbox[this.picked.at];
+    return group?.[0] === "troll" ? ordersOf(group).spot || null : undefined;
+  }
+  // The picked troll throws from this place, and the next goblins behind it wait so long that
+  // they come to it there.
+  throwFrom(place) {
+    if (this.spot === undefined) return;
+    const { at, unit } = this.picked, skip = `Throws from here: goblins skip ${place.gain} tiles.`;
+    this.change(at, unit, { job: "throw", spot: place.at });
+    const queue = this.field.outbox, troll = this.picked?.at;
+    if (!ordersOf(queue[troll]).spot) return;
+    const goblins = queue.findIndex(([key], i) => i > troll && key === "goblin");
+    if (goblins < 0) return this.act.hint(`${skip} Put goblins behind the Troll.`);
+    const between = waveWait(queue.slice(troll + 1, goblins)), now = ordersOf(queue[goblins]).wait || 0;
+    const wait = Math.min(Math.max(0, goblinWait(place) - between), WAVE_WAIT - waveWait(queue) + now);
+    if (wait !== now) this.act.arrange(goblins, "goblin", { wait });
+    this.act.hint(`${skip}${wait ? ` The goblins behind it set out ${wait}s later, to meet it there.` : ""}`);
   }
   // Groups the player moves by hand.
   press(event) {

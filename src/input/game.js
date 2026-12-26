@@ -6,6 +6,7 @@ import { COMBOS, footprint, wallCells } from "../rules/towers.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
+import { throwPlace } from "../rules/throws.js";
 import { RESEARCH } from "../rules/research.js";
 import { capitalize, interpolateCreeps, interpolateShots } from "../net/snapshot.js";
 // Milliseconds within which a second tap on Train is taken for part of the first.
@@ -30,7 +31,7 @@ export const Game = class {
     this.pendingCreatureEnds = new Map();
     this.creatureEnds = new Map();
     this.endSequences = new Map();
-    this.match = e, this.watch = null, this.shown = void 0, this.shownTv = -1, this.view.clear(), this.select(null);
+    this.match = e, this.watch = null, this.aiming = false, this.shown = void 0, this.shownTv = -1, this.view.clear(), this.select(null);
     this.hud?.setSolo(!!e?.solo);
   }
   on(e, t) {
@@ -110,6 +111,15 @@ export const Game = class {
           this.hud.pop(a.x, a.y, e === "snare" ? "Snared!" : "Plank down!", e === "snare" ? "#ffb08a" : "#e8c08a");
           break;
         }
+      case "net":
+        if (i) {
+          const a = s(t.x, t.y);
+          this.hud.pop(a.x, a.y, "Netted!", "#ffe08a");
+        }
+        break;
+      case "throw":
+        if (i) this.view.hurl(t);
+        break;
       case "leak":
         {
           if (i) {
@@ -200,6 +210,7 @@ export const Game = class {
         const error = this.order("arrange", {at, unit, ...change});
         return this.waveChanged(error), error;
       },
+      aimThrow: () => this.aimThrow(),
       repeatWave: () => this.waveChanged(this.order("repeat")),
       clearWave: () => this.waveChanged(this.order("clear")),
       ready: on => {
@@ -212,9 +223,8 @@ export const Game = class {
         this.select(null), this.closePopup(), this.hud.hint("");
       },
       watch: e => {
-        let t = this.match;
-        this.watch = e === t.mySeat ? null : e, this.closePopup(), this.select(null);
-        this.syncAudioView();
+        this.look(e === this.match.mySeat ? null : e);
+        if (this.aiming) this.watch === null ? this.endAim() : this.aimHint();
       },
       upgrade: e => {
         const error = this.order("upgrade", {c: e.c, r: e.r});
@@ -233,6 +243,33 @@ export const Game = class {
   order(op, values = {}) {
     const match = this.match, error = match.field && match.actionError(match.mySeat, {op, ...values}, match.field);
     return error || match.submit(op, values);
+  }
+  // The player picks where a troll of the wave throws goblins from, on the board of a rival.
+  // The queue's panel stays open and takes the spot; whoever is watched meanwhile is aimed at.
+  aimThrow() {
+    const rivals = this.sendsTo();
+    if (!rivals.length) return this.hud.hint("There is no rival to throw at.");
+    const seat = rivals.includes(this.watch) ? this.watch : rivals[0];
+    this.look(seat), this.aiming = true, this.aimHint();
+  }
+  look(seat) { this.watch = seat, this.closePopup(), this.select(null), this.syncAudioView(); }
+  aimHint() {
+    this.shown = void 0;
+    this.hud.hint("Tap the tile your Troll should throw from.");
+  }
+  endAim() {
+    this.aiming = false, this.view.showThrow(null), this.shown = void 0;
+  }
+  aimAt(cell) {
+    const place = cell && throwPlace(this.scratch, [cell.c, cell.r]);
+    if (!place) return this.hud.hint(cell ? "Nothing to throw over on this board yet: the way is too straight." : "Tap the tile your Troll should throw from.");
+    this.hud.queue.throwFrom(place);
+  }
+  // The throw of the picked troll as this board would have it.
+  showAim() {
+    const spot = this.hud.queue.spot;
+    if (spot === undefined) { this.look(null), this.endAim(); return; }
+    this.view.showThrow(spot && throwPlace(this.scratch, spot));
   }
   waveChanged(error) {
     this.hud.hint(error ? capitalize(error) : "");
@@ -317,6 +354,7 @@ export const Game = class {
     let n = this.match;
     // A tap beside an open panel closes it.
     if (this.hud.panelOpen) return void this.hud.closePanels();
+    if (this.aiming && n && this.watch !== null) return this.aimAt(e);
     if (!n || !this.mineShown()) return;
     let i = n.field,
       s = e && i.towerAt(e.c, e.r);
@@ -401,7 +439,7 @@ export const Game = class {
       this.view.setObstacles(t.obstacles);
       this.view.setCheckpoints(t.checkpoints);
       let a = t.seatOf(n);
-      a && this.view.setColor(a.color), this.hud.watching(n !== t.mySeat && a ? a.name : null), this.relayout();
+      a && this.view.setColor(a.color), this.hud.watching(n !== t.mySeat && a ? a.name : null, this.aiming), this.relayout();
     }
     if (n === t.mySeat && t.field && t.net.isHost) {
       let a = t.field;
@@ -468,6 +506,7 @@ export const Game = class {
         this.view.syncShots([]);
       }
     }
+    if (this.aiming) this.showAim();
     if (n !== null) this.view.setLives(this.livesOf(n));
     this.view.frame(e, this.world.camera, elapsed);
   }

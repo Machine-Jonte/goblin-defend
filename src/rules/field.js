@@ -7,6 +7,7 @@ import { buildSpec, simulationCopy } from "./catalog.js";
 import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
 import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, lookOf, packSize, teach, trainingCost, trainingGrowth, unitStats } from "./training.js";
 import { arrange, joinGroups, marchingOrder, ordersOf, queueEntry, waveWait, whyNotArrange, WAVE_WAIT } from "./orders.js";
+import { throwPlace, throwPlaces, FLIGHT, THROWS, THROW_EVERY, THROW_WAIT } from "./throws.js";
 import { comboOf, footprint, wallCells, TRAP, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
@@ -22,20 +23,25 @@ const EVENT_FIELDS = {
   leak: ["id", "unit", "x", "y", "lives"],
   incoming: ["kind", "from", "n"],
   snare: ["c", "r"],
-  plank: ["c", "r"]
+  plank: ["c", "r"],
+  net: ["c", "r", "x", "y"],
+  throw: ["x", "y", "to"]
 };
 // Combat effects are only worth sending while they can still be shown.
-export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "blast", "cast", "snare", "plank"].includes(kind) ? .4 : 2;
+export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "blast", "cast", "snare", "plank", "net", "throw"].includes(kind) ? .4 : 2;
 // What towers, traps and shamans have done to a creature, as bits in its snapshot row.
 export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256, held: 512};
-// What an orc is doing, in the same row: `guarded` is on the creature it covers.
-export const DUTY = {guarded: 1024, guarding: 2048, plank: 4096, wading: 8192};
+// What an orc or troll is doing, in the same row: `guarded` is on the creature an orc
+// covers, `standing` on a troll ready to throw and `flying` on a goblin it has thrown.
+export const DUTY = {guarded: 1024, guarding: 2048, plank: 4096, wading: 8192, standing: 16384, flying: 32768};
 // How near, in tiles, a guard must be to take the damage for its unit.
 export const GUARD_REACH = 1.6;
 // Whoever of the two gets this far ahead slows down for the other, but never stands
 // still, so nobody can hold up a round.
 const GUARD_LEAD = 1, GUARD_LAG = .5;
 const SNARE_REACH = .3;
+// How near a troll that throws a goblin has to come.
+const GRAB_REACH = .5;
 // What rivals are not shown of a player's arena: their gold, the wave they put together,
 // what they train and research, and traps nobody has stepped on yet.
 const SECRETS = ["g", "sg", "q", "lw", "lo", "tr", "rs", "rn"], SECRET_EVENTS = ["train", "research"];
@@ -114,7 +120,7 @@ export const Field = class {
     for (let leg = this.checkpoints.length - 1; leg >= 0; leg--) this.legTail[leg] = this.legTail[leg + 1] + this.legDist[leg + 1][this.checkpoints[leg]];
   }
   emit(e, t) {
-    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming", "combo", "blast", "snare", "plank"].includes(e)) {
+    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming", "combo", "blast", "snare", "plank", "net", "throw"].includes(e)) {
       const payload = e === "dead" ? {id: this.id, lives: this.lives, T: this.T} : eventPayload(e, t);
       this.eventLog.push([++this.eventSequence, this.T, e, payload]);
       if (this.eventLog.length > 256) this.eventLog.shift();
@@ -393,9 +399,9 @@ export const Field = class {
     let added = false;
     const spare = WAVE_WAIT - waveWait(this.outbox) - waveWait(this.lastWave);
     this.leftOut = [];
-    for (const [key, count, {job, wait} = {}] of this.lastWave) for (let i = 0; i < count; i++) {
+    for (const [key, count, {job, wait, spot} = {}] of this.lastWave) for (let i = 0; i < count; i++) {
       const why = this.whyNotSend(key);
-      if (!why) { added = this.putInQueue(key, i && !job ? null : {job, wait: i || spare < 0 ? 0 : wait}); continue; }
+      if (!why) { added = this.putInQueue(key, i && !job ? null : {job, spot, wait: i || spare < 0 ? 0 : wait}); continue; }
       const out = this.leftOut.find(([unit]) => unit === key);
       if (out) out[1] += count - i; else this.leftOut.push([key, count - i, why]);
       break;
@@ -581,11 +587,61 @@ export const Field = class {
   trapUnder(creep, type, reach = TOWERS[type].lv[0].range) {
     if (this.trapTv !== this.tv || this.trapSize !== this.towers.size) {
       this.trapTv = this.tv, this.trapSize = this.towers.size;
-      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && tower.state === TRAP.set);
+      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && (tower.state === TRAP.set || tower.type === "net"));
     }
     return this.traps.find(trap => trap.type === type && Math.hypot(trap.c + .5 - creep.x, trap.r + .5 - creep.y) <= reach);
   }
-  inMud(creep) { return this.trapUnder(creep, "mud"); }
+  inMud(creep) { return creep.flight ? undefined : this.trapUnder(creep, "mud"); }
+  // A troll that has come to where it throws stops there, unless there is a net.
+  takeStand(troll) {
+    const place = throwPlace(this, troll.throwAt === "best" ? null : troll.throwAt);
+    if (place?.leg !== troll.leg || place.at[0] !== troll.tc || place.at[1] !== troll.tr) return false;
+    troll.throwAt = null;
+    if (this.netted(place, troll)) return false;
+    troll.place = place, troll.throws = THROWS, troll.throwNext = this.T + THROW_EVERY, troll.standUntil = this.T + THROW_WAIT;
+    return true;
+  }
+  // The net that covers either end of a throw. It goes up, for all to see, and stays up for
+  // the rest of the wave.
+  netted({at, to}, troll) {
+    const net = [at, to].map(([c, r]) => this.trapUnder({x: c + .5, y: r + .5}, "net")).find(Boolean);
+    if (net) net.seen = true, net.state = TRAP.used, this.tv++, this.emit("net", {c: net.c, r: net.r, ...place(troll)});
+    return net;
+  }
+  // It throws the goblins of its own player that come to it, and walks on when it has thrown
+  // enough, when none is left to come, or when its time is up.
+  stand(troll) {
+    const mine = c => c.unit === "goblin" && c.from === troll.from;
+    const coming = this.creeps.filter(c => mine(c) && !c.dying && !c.gone && !c.flight && c.left >= troll.left - GRAB_REACH);
+    if (this.T >= troll.standUntil || !troll.throws || !coming.length && !this.queue.some(({spec}) => mine(spec))) return void (troll.standUntil = 0);
+    if (this.T < troll.throwNext || this.stuck(troll)) return;
+    const goblin = coming.find(c => !this.stuck(c) && this.thrower(c) === troll);
+    if (!goblin) return;
+    // The way may have changed while it stood there.
+    const {at} = troll.place, spot = throwPlaces(this).find(other => other.leg === troll.leg && other.at[0] === at[0] && other.at[1] === at[1]);
+    if (!spot || this.netted(spot, troll)) return void (troll.standUntil = 0);
+    troll.throws--, troll.throwNext = this.T + THROW_EVERY;
+    goblin.flight = {x: goblin.x, y: goblin.y, at: this.T};
+    goblin.leg = spot.toLeg, [goblin.tc, goblin.tr] = spot.to, goblin.dc = 0, goblin.dr = 1;
+    goblin.left = this.remaining(goblin);
+    this.emit("throw", {...place(troll), to: spot.to});
+  }
+  // The troll a goblin has come to that will throw it.
+  thrower(goblin) {
+    if (goblin.unit !== "goblin" || goblin.flight) return null;
+    return this.creeps.find(c => c.standUntil && c.throws && c.from === goblin.from && !c.dying && !c.gone && c.leg === goblin.leg && Math.hypot(c.x - goblin.x, c.y - goblin.y) <= GRAB_REACH);
+  }
+  // On its way through the air, over whatever is below.
+  soar(goblin) {
+    const {x, y, at} = goblin.flight, done = Math.min(1, (this.T - at) / FLIGHT);
+    goblin.x = x + (goblin.tc + .5 - x) * done, goblin.y = y + (goblin.tr + .5 - y) * done;
+    if (done === 1) goblin.flight = null;
+  }
+  // A guard stays with a troll that stands still, for as long as that does.
+  standsBy(guard) {
+    const ward = this.wardOf(guard);
+    return ward?.standUntil && guard.left <= ward.left;
+  }
   // What a step sets off. A trap that has shown itself is seen by everyone for the rest of
   // the wave.
   tread(creep) {
@@ -609,7 +665,15 @@ export const Field = class {
         t.dying += e, t.dying > 1.4 && (t.gone = true);
         continue;
       }
-      if (this.stuck(t)) continue;
+      if (t.flight) {
+        this.soar(t);
+        continue;
+      }
+      if (t.standUntil) {
+        this.stand(t);
+        continue;
+      }
+      if (this.stuck(t) || this.thrower(t) || this.standsBy(t)) continue;
       let i = this.paceTogether(t) * e;
       for (; i > 0;) {
         let s = t.tr >= 15 ? EXIT_POINT.x : t.tc + 0.5,
@@ -626,6 +690,7 @@ export const Field = class {
           break;
         }
         for (; t.leg < this.checkpoints.length && cellIndex(t.tc, t.tr) === this.checkpoints[t.leg];) t.leg++;
+        if (t.throwAt && this.takeStand(t)) break;
         if (t.leg === this.checkpoints.length && t.tc === GOAL.c && t.tr === GOAL.r) {
           t.dc = 0, t.dr = 1, t.tr = 15;
           continue;
@@ -657,6 +722,8 @@ export const Field = class {
     if (this.wardOf(creep)) bits |= DUTY.guarding;
     if (creep.plank) bits |= DUTY.plank;
     if (this.inMud(creep)) bits |= DUTY.wading;
+    if (creep.standUntil) bits |= DUTY.standing;
+    if (creep.flight) bits |= DUTY.flying;
     return bits;
   }
   remaining(e) {

@@ -1,4 +1,4 @@
-// The snare and the mud: flat on the path, for creatures walk over them. Each carries
+// The snare, the mud and the net: flat on the path, for creatures walk over them. Each carries
 // both of its looks, on the joints `set` and `used` (render/looks.js takes one away).
 import { Kit, METAL, GLOSS } from "./kit.js";
 import { moving, round } from "./towers-stone.js";
@@ -48,4 +48,24 @@ export function mud() {
   for (const x of [-.13, .13]) k.box(x > 0 ? WOOD : 0x9c6438, [x, .1, x * .2], [.23, .05, 1.3], { rot: [0, x * 14, 0], chamfer: .012, tip: LIGHT, jitter: .12 });
   for (const z of [-.46, .46]) k.box(0x6b4024, [0, .135, z], [.5, .03, .07], { chamfer: .008, tip: LIGHT });
   return k.tower("mud", { Fire: { seconds: .3 } });
+}
+// A net pegged down over the path; when a troll wants to throw there it goes up on four poles.
+const ROPE = 0xe2c88e, CORD = 0xb08a52;
+function ropes(k, at) {
+  const line = (u, v) => k.tube(u === null ? ROPE : CORD, Array.from({ length: 7 }, (_, i) => { const w = i / 3 - 1; return u === null ? at(w, v) : at(u, w); }), .021, { n: 4, tip: 0xf4e2b4 });
+  for (const w of [-1, -.6, -.2, .2, .6, 1]) line(null, w), line(w, null);
+}
+export function net() {
+  const k = ground(), corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  look(k, "set");
+  // Its middle lies loose, its corners are held by pegs with a red rag.
+  ropes(k, (u, v) => [u * .43, .05 + .035 * Math.cos(u * 5) * Math.cos(v * 4), v * .43]);
+  for (const [u, v] of corners) { k.spike(WOOD, [u * .40, -.01, v * .40], [u * .47, .2, v * .47], .035, { n: 5, tip: LIGHT }); k.ball(0xc8412f, [u * .46, .16, v * .46], [.05, .03, .05], { detail: 0 }); }
+  look(k, "used");
+  ropes(k, (u, v) => [u * .46, 1.42 - .24 * (1 - u * u) * (1 - v * v), v * .46]);
+  for (const [u, v] of corners) {
+    k.tube(WOOD, [[u * .47, 0, v * .47], [u * .48, .75, v * .48], [u * .46, 1.5, v * .46]], .035, { n: 6, tip: LIGHT });
+    k.ball(0xc8412f, [u * .46, 1.5, v * .46], [.06, .045, .06], { detail: 0 });
+  }
+  return k.tower("net", { Fire: { seconds: .3 } });
 }
