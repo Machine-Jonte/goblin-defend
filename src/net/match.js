@@ -18,6 +18,10 @@ const SNAP_INTERVAL = 0.045;
 const CHECKPOINT_INTERVAL = 1;
 const BASELINE_INTERVAL = 2;
 const RETRY_INTERVAL = 1.1;
+// A guest repeats who it is until the host confirms its seat: the relay drops
+// what is said while the host's own line is down.
+const IDENTIFY_INTERVAL = 2;
+const UNANSWERED_SECONDS = 15;
 // An arena nobody here is looking at: its minimap and seat card.
 const AWAY_INTERVAL = 0.25;
 const MAX_UPDATE_INTERVAL = 0.25;
@@ -130,15 +134,25 @@ export const Match = class {
     this.identityRequests = new Map();
     this.transportReady = true;
     this.connectionReady = true;
+    // Whether the host has answered since this line came up, and has ever given a seat.
+    this.confirmed = net.isHost || !net.identity;
+    this.seated = false;
+    this.identifiedAt = -Infinity;
+    this.waitingSince = null;
     net.on("message", (message, sender) => this.onMessage(message, sender));
     net.on("join", player => { if (net.isHost) this.onJoin(player); });
     net.on("leave", player => { if (net.isHost) this.onLeave(player); });
     net.on("host-left", () => this.onHostLeft());
-    net.on("host", () => { if (net.isHost) this.becomeHost(); });
+    net.on("host", () => {
+      if (net.isHost) this.becomeHost();
+      else if (!this.confirmed && this.connectionReady) this.identify();
+    });
     net.on("error", error => this.onTransportError(error));
     net.on("reconnecting", () => {
       this.transportReady = false;
       this.connectionReady = false;
+      this.confirmed = net.isHost || !net.identity;
+      this.waitingSince ??= this.now();
       this.outbox.length = 0;
       this.recentGroups.length = 0;
       this.forgetBases();
@@ -157,7 +171,8 @@ export const Match = class {
       this.forgetBases();
       this.displayBases.clear();
       if (net.isHost) { this.transportReady = true; this.publishBaseline(); }
-      else { this.needsResync = true; this.lastResync = -Infinity; this.identify(true); }
+      else { this.needsResync = true; this.lastResync = -Infinity; this.identify(); }
+      if (this.transportReady) this.waitingSince = null;
     });
     net.on("closed", reason => {
       if (this.closedReason !== null) return;
@@ -403,9 +418,24 @@ export const Match = class {
     }
     this.publishBaseline(player.id);
   }
-  identify(resume = this.net.identity?.resume) {
-    if (this.net.identity) this.wire({t: "H", token: this.net.identity.token, resume: !!resume}, "host");
+  identify(resume = this.seated || this.net.identity?.resume) {
+    this.identifiedAt = this.now();
+    if (this.net.identity) this.wire({t: "H", token: this.net.identity.token, resume: !!resume}, "host", "H");
     else this.wire({t: "R", gen: this.gen}, "host");
+  }
+  // Goes with every whole copy of the game, so a player whose question was lost
+  // still hears that the seat is theirs. The relay vouches for the player number.
+  confirmSeats(target) {
+    if (!this.net.secureSeats) return;
+    for (const player of this.net.players) {
+      if (player.id === this.net.me || target !== "all" && player.id !== target) continue;
+      const seat = this.seats.find(seat => seat.pid === player.id && !seat.bot);
+      if (!seat || this.seatClaims.get(seat.seat)?.userId !== player.userId) continue;
+      // Asked by the player itself, so its line is back.
+      if (target !== "all") seat.disconnected = false;
+      if (seat.disconnected) continue;
+      this.wire({t: "Z", error: null, seat: seat.seat, lastIntent: this.lastIntent.get(player.id) || 0}, player.id, "Z");
+    }
   }
   async receiveIdentity(message, sender) {
     const player = this.net.players.find(player => player.id === sender);
@@ -436,8 +466,9 @@ export const Match = class {
       if (oldPid !== sender) this.lastIntent.delete(sender);
       this.syncOwnField();
       this.publishBaseline(sender);
+      return;
     }
-    this.wire({t: "Z", error, seat: error ? null : seat?.seat ?? null, lastIntent: this.lastIntent.get(sender) || 0}, sender);
+    this.wire({t: "Z", error, seat: null, lastIntent: this.lastIntent.get(sender) || 0}, sender);
   }
   onLeave(player) {
     this.snapshotBases.delete(player.id);
@@ -619,7 +650,10 @@ export const Match = class {
   }
   submit(op, values) {
     if (this.closedReason !== null) return "game ended";
-    if (!this.transportReady) return "reconnecting - please wait";
+    if (!this.transportReady) {
+      if (!(this.now() - this.waitingSince >= UNANSWERED_SECONDS)) return "reconnecting - please wait";
+      return this.connectionReady ? "the host is not answering - reload the page, then press Reconnect" : "your connection is down - check your internet";
+    }
     if (!["count", "play"].includes(this.phase) || !this.field || !this.alive(this.mySeat)) return "not now";
     if (this.pendingIntents.size >= 60) return "too many pending actions";
     const action = {t: "I", gen: this.gen, id: ++this.intentId, seat: this.mySeat, op, ...values};
@@ -862,6 +896,7 @@ export const Match = class {
       this.snapshotBases.delete(target);
       if (this.peers.has(target)) this.restartPeer(target);
     }
+    this.confirmSeats(target);
     this.publish();
     this.broadcastFields(true, target);
     this.publishCheckpoint();
@@ -909,6 +944,10 @@ export const Match = class {
   }
   becomeHost() {
     if (this.closedReason !== null) return;
+    // Nobody is left to ask for this seat.
+    this.confirmed = true;
+    this.transportReady = this.connectionReady;
+    if (this.transportReady) this.waitingSince = null;
     const checkpoint = this.checkpoint;
     this.pendingIntents.clear();
     this.predictions.clear();
@@ -959,6 +998,8 @@ export const Match = class {
     this.sentTv.clear();
     this.receivedStreams.clear();
     this.syncOwnField();
+    const own = this.seatOf(this.mySeat);
+    if (own) own.disconnected = false;
     const present = new Set(this.net.players.map(player => player.id));
     for (const seat of this.seats) if (!seat.bot && !present.has(seat.pid)) this.onLeave({id: seat.pid});
     this.publishBaseline();
@@ -1064,6 +1105,9 @@ export const Match = class {
     }
     if (message.t === "Z") {
       this.transportReady = !message.error;
+      this.confirmed = true;
+      this.waitingSince = null;
+      if (!message.error && message.seat !== null) this.seated = true;
       this.intentId = Math.max(this.intentId, message.lastIntent || 0);
       this.ui.on("identity", message);
       return;
@@ -1298,6 +1342,7 @@ export const Match = class {
     this.expireChunks();
     this.flush();
     if (!this.net.isHost) {
+      if (!this.confirmed && this.connectionReady && this.now() - this.identifiedAt >= IDENTIFY_INTERVAL) this.identify();
       if (this.needsResync || this.pendingReplies.size || ["count", "play", "end"].includes(this.phase) &&
         this.seats.some(seat => !this.displayBases.has(seat.seat))) this.requestBaseline();
       if (this.transportReady && this.connectionReady && this.now() >= this.retryAt) for (const [id, action] of this.pendingIntents) {
