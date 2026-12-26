@@ -4,11 +4,13 @@ import workerCode from "./thread-bundle.txt" with { type: "text" };
 import { initialQuality } from "./quality.js";
 
 const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
+const RETRIES = 2;
 export class MenuScene {
-  // `drawn` when the first picture is up, `failed` when there will not be one.
+  // `drawn` when the first picture is up, `failed` when there is none for now: a lost
+  // scene is started again, a few times for as long as the menus stay open.
   constructor(el, { drawn, failed }) {
-    this.el = el; this.onDrawn = drawn; this.onFailed = failed; this.drawn = false; this.state = {};
-    this.broken = !(globalThis.OffscreenCanvas && globalThis.Worker && HTMLCanvasElement.prototype.transferControlToOffscreen);
+    this.el = el; this.onDrawn = drawn; this.onFailed = failed; this.drawn = false; this.state = {}; this.failures = 0;
+    this.broken = this.unsupported = !(globalThis.OffscreenCanvas && globalThis.Worker && HTMLCanvasElement.prototype.transferControlToOffscreen);
     document.addEventListener("visibilitychange", () => this.wake());
   }
   show(state) {
@@ -25,11 +27,12 @@ export class MenuScene {
       this.el.append(this.canvas);
       const canvas = this.canvas.transferControlToOffscreen(), url = URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" })), from = performance.now();
       const worker = this.worker = new Worker(url);
-      worker.onerror = event => this.fail(event.message);
+      worker.onerror = event => { if (worker === this.worker) this.fail(event.message); };
       worker.onmessage = ({ data }) => {
         if (worker !== this.worker) return;
         if (data.camp === "built") { URL.revokeObjectURL(url); this.built = data.ms; }
         if (data.camp === "error") this.fail(data.error);
+        if (data.camp === "skipped") console.warn("menu scene, skipped a frame:", data.error);
         if (data.camp !== "drawn") return;
         this.last = data;
         if (this.drawn) return;
@@ -51,13 +54,17 @@ export class MenuScene {
   tell(state) { Object.assign(this.state, state); this.worker?.postMessage({ camp: 1, state }); }
   rest(resting) { this.resting = resting; this.wake(); }
   wake() { this.worker?.postMessage({ camp: 1, paused: document.hidden || !!this.resting }); }
-  stop() {
+  drop() {
     clearTimeout(this.timer); this.timer = 0;
     this.worker?.terminate(); this.canvas?.remove();
-    this.worker = this.canvas = this.last = null; this.drawn = false; this.state = {};
+    this.worker = this.canvas = this.last = null; this.drawn = false;
   }
+  stop() { this.drop(); this.state = {}; this.failures = 0; this.broken = this.unsupported; }
   fail(message) {
-    console.warn("menu scene:", message); this.stop(); this.broken = true; this.onFailed();
+    console.warn("menu scene:", message); this.drop();
+    if (++this.failures > RETRIES) this.broken = true;
+    else this.timer = setTimeout(() => this.start(), 1000 * this.failures);
+    this.onFailed();
   }
   stats() { return this.last && { ...this.last, built: this.built, opened: this.opened }; }
 }
