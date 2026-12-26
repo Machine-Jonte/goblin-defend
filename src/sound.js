@@ -73,6 +73,8 @@ export function cueFor(event, payload) {
     // A big arm let go, and ropes pulled tight.
     case "throw": return "fire.siege";
     case "net": return "fire.archer";
+    // Something brittle.
+    case "broken": return "hit.mage";
     case "blast": return "hit.siege";
     case "incoming":
     case "leak": return event;

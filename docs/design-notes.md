@@ -310,7 +310,7 @@ of a wave are in `src/rules/orders.js`, those of the traps in `Field.tread`.
   the damage meant for it goes to the orc within `GUARD_REACH`), or carries a plank. A pair sets out
   together and walks at the pace of the slower one. A guard that is held or stunned is left behind,
   and its unit walks on unguarded.
-- Snare and Mud are bought with build gold, two of each at most. They block
+- Snare, Mud, Net and Spell Breaker are bought with build gold, two of each at most. They block
   nothing, sell for what they cost, and are set again for every wave. One laid while
   creatures walk works from the next wave on. The mud patch spills over its tile, as its reach
   does, and whoever is in it (`DUTY.wading`) throws up clods (`src/render/afflictions.js`).
@@ -325,11 +325,20 @@ of a wave are in `src/rules/orders.js`, those of the traps in `Field.tread`.
   goblins reach in time.
 - A Net stops every throw from its tile or onto it, for the whole wave. Like the other traps it
   is bought with build gold, two at most, laid again for every wave, and hidden until it catches.
+- A player's Shamans can cast in up to three circles (`src/rules/marks.js`) laid out on the rival's
+  way, each for one spell, the same for every rival. Inside a circle a Shaman casts its spell on
+  every beat, half as strong again (`MARK_POWER`); outside them it casts nothing, so a circle is a
+  promise the rival can answer. Circles stay until they are changed; without any the Shaman casts
+  by itself. The Shamans of later solo waves take the places that suit the board (`bestMarks`).
+- A Spell Breaker keeps spells from working within two tiles of it, those cast before included.
+  It is a trap like the others: two at most, hidden until it breaks one, and again in the next wave.
 
 | Plan | Answer |
 | --- | --- |
 | Troll that throws goblins | Net where it stands or where they land, or strike it while it stands still |
 | Net | Another spot: the net is seen once it has caught, and stays where it is |
+| Spells in circles | Spell Breaker near the circle, or strike the Shaman, which walks there anyway |
+| Spell Breaker | Circles somewhere else: it is seen once it has broken a spell |
 | Guard at the side of a Troll or Shaman | Snare to part them, splash damage to hurt both |
 | Snare | A goblin at the head of the wave |
 | Mud under the strongest towers | An orc with a plank ahead of the others |
@@ -395,11 +404,11 @@ gold (`src/rules/training.js`), so they compete with towers and research and can
 They count for every wave that sets out afterwards,
 the one in the queue included, and travel with it (`receiveWave(…, trained)`).
 
-A Shaman knows one of four spells at a time (haste, shield, heal, freedom from
-slows) and casts by itself every 6 s on creatures of the same sender within 2.6
-tiles. Another spell can be bought in its place (`SPELL_SWITCH_COST`, dearer than
-the first), and going back to one already taught is free; shamans already walking keep the
-one they left with. Each level of Quick casting also reaches 0.4 tiles further: War Chant and
+A Shaman casts one of four spells (haste, shield, heal, freedom from
+slows) by itself every 6 s on creatures of the same sender within 2.6
+tiles. Each spell is learned once for `SPELL_COST` and stays; choosing which one it casts by
+itself is free after that, and circles can use all that were learned (see "Plans and
+counters"). Shamans already walking keep what they left with. Each level of Quick casting also reaches 0.4 tiles further: War Chant and
 a strong Free Step outlast the wait before the next cast, so sooner alone did nothing for them.
 
 Training shows on the unit. `lookOf` packs the levels of its three subjects and

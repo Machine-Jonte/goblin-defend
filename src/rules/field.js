@@ -56,7 +56,7 @@ export function publicSnapshot(snapshot) {
 }
 // The groups of a wave [unit, count] from a snapshot, without units the game no longer has.
 const knownUnits = (wave = []) => simulationCopy(wave.filter(([unit]) => UNITS[unit]));
-const COMBO_NOTICE = .6;
+const COMBO_NOTICE = .6, BREAK_NOTICE = 1;
 // What is left of a troll's healing while it is poisoned.
 export const POISONED_REGROWTH = .5;
 export const hpPercent = (hp, maxHp) => Math.round(hp / maxHp * 1000) / 10;
@@ -565,7 +565,8 @@ export const Field = class {
     const breaker = this.trapUnder(creep, "breaker");
     if (!breaker) return false;
     if (!breaker.seen) breaker.seen = true, breaker.state = TRAP.used, this.tv++;
-    this.emit("broken", {c: breaker.c, r: breaker.r, ...place(creep)});
+    // A whole pack loses its spell at once: that is told once.
+    if (this.T >= (breaker.quiet || 0)) breaker.quiet = this.T + BREAK_NOTICE, this.emit("broken", {c: breaker.c, r: breaker.r, ...place(creep)});
     return true;
   }
   // Spells end on whoever comes near a Spell Breaker.
@@ -628,7 +629,7 @@ export const Field = class {
   trapUnder(creep, type, reach = TOWERS[type].lv[0].range) {
     if (this.trapTv !== this.tv || this.trapSize !== this.towers.size) {
       this.trapTv = this.tv, this.trapSize = this.towers.size;
-      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && (tower.state === TRAP.set || TOWERS[tower.type].lasts));
+      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && (tower.state === TRAP.set || tower.state === TRAP.used && TOWERS[tower.type].lasts));
     }
     return this.traps.find(trap => trap.type === type && Math.hypot(trap.c + .5 - creep.x, trap.r + .5 - creep.y) <= reach);
   }

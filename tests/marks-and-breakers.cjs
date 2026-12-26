@@ -124,7 +124,7 @@ const casts = (field, each) => {
 }
 {
   // Circles nobody picked lie where the towers are, apart from each other and from breakers.
-  const field = open();
+  const field = open({researched: ["mage"]});
   assert.deepEqual(goodMarks(field, ["haste"]), [], "Nothing to cast for yet");
   for (const r of [4, 5, 6]) assert(field.build(START.c + 1, r, "archer")), assert(field.build(START.c - 1, r, "mage"));
   const marks = goodMarks(field, SPELL_KEYS);

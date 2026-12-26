@@ -1,6 +1,6 @@
-// The snare, the mud and the net: flat on the path, for creatures walk over them. Each carries
+// The snare, the mud, the net and the Spell Breaker: flat on the path, for creatures walk over them. Each carries
 // both of its looks, on the joints `set` and `used` (render/looks.js takes one away).
-import { Kit, METAL, GLOSS } from "./kit.js";
+import { Kit, METAL, GLOSS, GLOW } from "./kit.js";
 import { moving, round } from "./towers-stone.js";
 
 const IRON = 0x59636f, SHINE = 0xaab4c0, WOOD = 0x8a5632, LIGHT = 0xb87a45;
@@ -68,4 +68,19 @@ export function net() {
     k.ball(0xc8412f, [u * .46, 1.5, v * .46], [.06, .045, .06], { detail: 0 });
   }
   return k.tower("net", { Fire: { seconds: .3 } });
+}
+// A ring of standing stones round a dark crystal, which rises and glows once it breaks a spell.
+export function breaker() {
+  const k = ground(), STONE = 0x5b5470, EDGE = 0x8f86ad, VIOLET = 0x9a5ce6, BRIGHT = 0xe3c8ff;
+  k.loft(STONE, [[0, .46], [.03, .44], [.05, .36]], { n: 10, tip: EDGE, jitter: .1 });
+  k.loft(0x2f2744, [[.05, .3], [.062, .28]], { n: 10 });
+  round(6, .38, (x, z, a, i) => k.box(i % 2 ? STONE : 0x6d6488, [x, .1, z], [.1, .14 + i % 3 * .03, .08], { rot: [0, a, i % 2 ? 7 : -6], chamfer: .015, tip: EDGE, jitter: .1 }));
+  look(k, "set");
+  k.gem(0x5f3a96, [0, .11, 0], .1, .26, { rot: [90, 30, 0], tip: VIOLET });
+  round(6, .22, (x, z) => k.ball(VIOLET, [x, .062, z], [.03, .012, .03], { detail: 0 }), .5);
+  look(k, "used");
+  k.gem(VIOLET, [0, .52, 0], .13, .5, { tip: BRIGHT });
+  round(6, .22, (x, z) => k.ball(BRIGHT, [x, .066, z], [.04, .015, .04], { detail: 0, mat: GLOW }), .5);
+  round(3, .27, (x, z, a, i) => k.box(EDGE, [x, .42 + i * .1, z], [.07, .06, .06], { rot: [20, a, 25], chamfer: .012, tip: BRIGHT }));
+  return k.tower("breaker", { Fire: { seconds: .3 } });
 }
