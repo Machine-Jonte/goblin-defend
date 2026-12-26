@@ -27,6 +27,8 @@ export function shaman() {
   limbs(k, right, { left, dressed: true });
   head(k, { lit: 0xfff6c9, hair: HAIR, grim: true });
   const grip = left(.092, 0, .034), up = p => plus(grip, turned(p, [3, 0, -4]));
+  // Its own bone, so that it can fall out of the hand.
+  k.joint("staff", "foreL", grip);
   staff(k, up), costumes(k, up), power(k), casting(k, up), health(k);
   for (const spell of [null, "haste", "heal", "ward"]) k.gear("spell", spell, () => sickle(k.on("foreR"), (d, w, n) => flip(right(d, w, n), -1)));
   return k.creature("gd2-shaman", 1.815, biped({
@@ -97,21 +99,21 @@ function sickle(k, at) {
 const CURL = (t, out = 1) => { const a = (-90 + t * 610) * RAD, r = (.180 - .140 * t) * out; return [.030 + Math.cos(a) * r, .820 + Math.sin(a) * r * .80, -Math.sin(a) * r * .60 - .10]; };
 function staff(k, up) {
   const wood = 0x7a4a2a;
-  k.on("foreL").limb(c => c[1] > .85 ? 0x8f5c36 : c[1] > .4 ? wood : 0x5b3620, [[-.02, -.455, .01], [.016, -.25, .01], [-.008, 0, 0], [.014, .22, -.010], [-.030, .42, 0], [-.050, .58, .020]].map(up), [.022, .032, .025, .033, .030, .030], { n: 8, soft: 1 });
+  k.on("staff").limb(c => c[1] > .85 ? 0x8f5c36 : c[1] > .4 ? wood : 0x5b3620, [[-.02, -.455, .01], [.016, -.25, .01], [-.008, 0, 0], [.014, .22, -.010], [-.030, .42, 0], [-.050, .58, .020]].map(up), [.022, .032, .025, .033, .030, .030], { n: 8, soft: 1 });
   const n = 17;
   k.limb(0x9a663c, [[-.050, .56, .018], ...Array.from({ length: n }, (_, i) => CURL(i / (n - 1)))].map(up), Array.from({ length: n + 1 }, (_, i) => .034 - .020 * i / n), { n: 7 });
   k.limb(0x57351f, Array.from({ length: 15 }, (_, i) => { const a = i * 1.15, y = -.38 + i * .070; return up([Math.cos(a) * .036 - (i > 10 ? (i - 10) * .010 : 0), y, Math.sin(a) * .036]); }), Array.from({ length: 15 }, (_, i) => i === 14 ? .006 : .015), { n: 5 });
   for (const [t, d] of [[.06, .10], [.20, .11], [.33, .10], [.45, .12]]) k.limb(wood, [CURL(t), CURL(t, 1 + d * 2.2), plus(CURL(t, 1 + d * 5), [.02, .03, 0])].map(up), [.020, .015, .003], { n: 5 });
 }
 function sprouts(k, up, leaves) {
-  k.on("foreL");
+  k.on("staff");
   for (const [t, a, size, i] of [[.03, 40, .16, 1], [.24, -80, .17, 0], [.40, 10, .20, 1], [.52, 60, .19, 0]]) leaf(k, up(CURL(t, 1.18)), [-34, 0, a], size, ...leaves[i]);
   leaf(k, up([.02, .47, .03]), [-20, 0, -70], .17, ...leaves[1]), leaf(k, up([-.05, .44, .03]), [-20, 0, 80], .15, ...leaves[0]);
 }
 
 function costumes(k, up) {
   // The spell burns in the curl of the staff.
-  const spell = (key, glow, build) => k.gear("spell", key, () => { k.on("foreL").ball(glow, up([.030, .820, -.090]), .052, { mat: GLOW }); build(glow); });
+  const spell = (key, glow, build) => k.gear("spell", key, () => { k.on("staff").ball(glow, up([.030, .820, -.090]), .052, { mat: GLOW }); build(glow); });
   const fan = (list, build) => { k.on("head"); around(list, (x, y, a, i) => build([x * .125, 1.045 + y * .035, -.010 - i % 2 * .035], [-30 - i % 2 * 12, 0, -a], i)); };
   const mantle = build => { k.on("chest"); around([-170, -140, -110, -80, -52, 52, 80, 110, 140, 170], (x, z, a, i) => build([x * .125, .765, z * .10 - .01], [112 + i % 2 * 8, a, 0], i)); };
   const druid = () => {
@@ -182,7 +184,7 @@ function costumes(k, up) {
     });
     k.spike(0xe8a73a, [0, 1.058, .205], [0, .985, .262], .030, { tip: 0x9c6a1c });
     locks(k, owl), mantle((at, rot, i) => owl(at, rot, .42, i));
-    k.on("foreL").both(s => [24, 52, 80].forEach((a, i) => owl(up([s * .02 - .04, .60 - i * .03, -.02]), [-30, 0, s * -a], [.26, .30, .26][i], i)));
+    k.on("staff").both(s => [24, 52, 80].forEach((a, i) => owl(up([s * .02 - .04, .60 - i * .03, -.02]), [-30, 0, s * -a], [.26, .30, .26][i], i)));
   });
 }
 // Spell power: river stones with a rune in the spell's colour, one more each level.
@@ -199,7 +201,7 @@ function power(k) {
 function casting(k, up) {
   k.gear("casting", 1, () => { for (const [x, y, z] of [[-.10, .790, -.250], [0, .840, -.270], [.10, .790, -.250]]) k.on("chest").limb(IVORY, [[x - .055, y - .012, z], [x + .055, y + .012, z]], [.036, .036], { n: 8, tip: PALE }).limb(REDTIP, [[x - .012, y, z], [x + .012, y, z]], [.040, .040], { n: 8 }); });
   k.gear("casting", 2, () => {
-    rope(k.on("foreL"), up([0, .270, 0]), .040, .020, { n: 8, rot: [92, 0, -4] });
+    rope(k.on("staff"), up([0, .270, 0]), .040, .020, { n: 8, rot: [92, 0, -4] });
     for (const [x, c] of [[-.05, 0xd9482a], [0, 0xf0bf3c], [.05, 0x1f62c4]]) k.plate(c, [[-.02, 0], [.02, 0], [.035, -.12], [0, -.22], [-.035, -.12]], .012, { at: up([x, .265, .045 - Math.abs(x) * .3]), rot: [-6, x * 300, x * 160] });
   });
   k.gear("casting", 3, () => k.on("hips").box(DARK, [.232, .350, .020], [.060, .200, .165], { rot: [0, -8, 14], tip: BARK }).box(IVORY, [.232, .352, .026], [.040, .180, .165], { rot: [0, -8, 14] }).box(CORD, [.258, .350, .020], [.014, .060, .060], { rot: [0, -8, 14] }));

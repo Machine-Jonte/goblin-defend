@@ -457,7 +457,7 @@ export class Rig {
   }
   at(name) { return this.rest.get(name); }
   clip(name, times, poses) {
-    const tracks = [], q = new Quaternion(), used = new Set(poses.flatMap(p => Object.keys(p)));
+    const tracks = [], q = new Quaternion(), used = new Set(["staff", ...poses.flatMap(p => Object.keys(p))]);
     for (const j of this.joints) if (used.has(j.name)) {
       const base = this.rest.get(j.name).clone(), turns = [], moves = [], sizes = [];
       if (j.parent) base.sub(this.rest.get(j.parent));
@@ -472,7 +472,7 @@ export class Rig {
       }
       tracks.push(new QuaternionKeyframeTrack(j.name + ".quaternion", times, turns));
       // Every clip carries what another clip of the same rig may have moved.
-      if (moved || !j.parent || j.name === "hips") tracks.push(new VectorKeyframeTrack(j.name + ".position", times, moves));
+      if (moved || !j.parent || j.name === "hips" || j.name === "staff") tracks.push(new VectorKeyframeTrack(j.name + ".position", times, moves));
       if (sized) tracks.push(new VectorKeyframeTrack(j.name + ".scale", times, sizes));
     }
     return new AnimationClip(name, times[times.length - 1], tracks);

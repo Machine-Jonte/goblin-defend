@@ -71,6 +71,9 @@ every frame.
   by hand; `hop` lifts it off the ground on purpose. `clip.lies` says where the body
   ends up; arena.js moves the contact shadow there, and after a moment sinks the
   body into the ground (sooner with more than 24 of them down).
+- A bone called `staff` (shaman.js) is dropped when its owner dies: `Dropped` in fall.js
+  tips it over beside the body from wherever the hand held it, whatever its shape. What
+  is built on that bone goes with it, so a staff's glow and ribbons belong there too.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in

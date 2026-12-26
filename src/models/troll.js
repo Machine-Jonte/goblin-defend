@@ -69,20 +69,16 @@ export function troll() {
     extra: (p, t, wave, still) => { swagger(p, t, wave, still); fours(rig, p, t, still, moves); }
   })(rig));
 }
-// It rears off its hands, comes down on them, they slide apart and it drops flat on its belly.
+// It rears off its hands, its knees give and it crashes down on its belly, arms flung out in
+// front of it and its cheek on the ground.
 function topple(rig, p) {
-  const lie = (time, down, wide, ease, o) => {
-    const q = addPose(p, { root: [0, 0, 0, 0, -.265 * down, 0], legL: [84 * down, 0, 16 * down], legR: [76 * down, 0, -20 * down], shinL: [6 * down, 0, 0], shinR: [22 * down, 0, 0], footL: [34 * down, 0, 0], footR: [30 * down, 0, 0], ...o });
-    for (const [s, side] of [[1, "L"], [-1, "R"]]) rig.plant(q, side, rig.at("hand" + side).clone().add(new Vector3(s * .17 * wide, 0, (s > 0 ? .20 : .06) * wide).multiplyScalar(rig.scale)));
-    return [time, q, ease];
-  };
   return fall(rig, [
     [0, p],
     [.24, addPose(p, { root: [-20], chest: [-12, 6, 0], head: [-18], armL: [-20, 0, 14], armR: [-34, 0, -10], legL: [16], legR: [12] }), "out"],
-    lie(.5, .12, .3, "in", { chest: [8], head: [16, 0, 4] }),
-    lie(.66, .35, .7, "out", { chest: [10, 0, 3], head: [4, 4, 6] }),
-    lie(.95, 1, 1, "in", { chest: [5, 0, 4], head: [6, 14, 9] })
-  ], { settle: .5, bounce: .015 });
+    [.44, addPose(p, { root: [-14, 6, 4], chest: [-2, -4, 0], head: [6, 0, 8], armL: [-44, 0, 34], armR: [-30, 0, -34], legL: [-10], shinL: [40], legR: [-4], shinR: [44] })],
+    [.62, addPose(p, { root: [2, 0, 4], chest: [6], head: [10, 0, 6], armL: [-56, 0, 40], armR: [-50, 0, -44], legL: [-20, 0, 12], shinL: [96], legR: [-20, 0, -12], shinR: [96] }), "in"],
+    [.92, addPose(p, { root: [30, -16, 5], chest: [6], head: [-6, 34, 16], armL: [-92, 0, 44], armR: [-64, 0, -62], legL: [30, 0, 16], shinL: [16], footL: [40], legR: [22, 0, -20], shinR: [30], footR: [40] }), "in"]
+  ], { settle: .55, bounce: .02 });
 }
 // The hips swing out over the leg that carries them, drop on the side of the other and turn with
 // the step; the chest goes its own way in front of them.

@@ -1,6 +1,8 @@
 // How creatures die: struck, down on the ground, at rest. A style (DEATHS) gives the
 // few poses that make a death its own, up to one that lies roughly as it should; the
 // rest is worked out here from the creature's own shape, so it fits any of them.
+import { Euler, Matrix4, Quaternion, Vector3 } from "../vendor/three/three.module.js";
+
 const RAD = Math.PI / 180, RATE = 30;
 // How hard the ground is. A back or a pair of feet rests on it; the tip of an ear, a horn
 // or a staff digs in, where it would otherwise hold up the whole body.
@@ -40,7 +42,10 @@ const kind = name => JOINTS[name] || JOINTS[name.replace(/[LR]$/, "")] || JOINTS
 // where it touches the ground. Poses are eight numbers a joint, like those of a clip.
 class Body {
   constructor(rig) {
-    const { joints, rest, scale, hull } = rig, n = joints.length;
+    const { joints, rest, scale } = rig, n = joints.length;
+    // A staff is let go of: it neither holds the body up nor adds to where that lies.
+    const staff = joints.findIndex(j => j.name === "staff"), hull = rig.hull.map((list, j) => j === staff ? [] : list);
+    this.staff = staff < 0 ? null : staff;
     Object.assign(this, { rig, joints, scale, n });
     this.parent = joints.map(j => joints.findIndex(k => k.name === j.parent));
     this.off = joints.flatMap(j => { const at = rest.get(j.name).clone(); if (j.parent) at.sub(rest.get(j.parent)); return at.toArray(); });
@@ -150,16 +155,74 @@ class Body {
   }
 }
 
+// A staff that slips out of the hand: its foot drops to the ground, it tips over away from the
+// body, knocks once and lies flat. It hangs on the arm like everything else, so what is worked
+// out here in the open is written down as seen from there.
+class Dropped {
+  constructor(body, at, time) {
+    Object.assign(this, { body, at, let: time, down: time + .62, points: body.rig.hull[at], parent: new Matrix4(), world: new Matrix4() });
+    // It is as long as the two points furthest from each other.
+    let far = 0;
+    for (const a of this.points) for (const b of this.points) if (a.distanceTo(b) > far) far = a.distanceTo(b), this.ends = [a, b];
+  }
+  joint(j, up, m) {
+    const w = this.body.world.subarray(j * 12, j * 12 + 12);
+    return m.set(w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7] + up, w[8], w[9], w[10], w[11], 0, 0, 0, 1);
+  }
+  lowest(q, points = this.points) { return Math.min(...points.map(p => p.clone().applyQuaternion(q).y)); }
+  release(up) {
+    const { ends, points } = this, from = this.from = new Quaternion(), at = new Vector3();
+    this.joint(this.at, up, this.world).decompose(at, from, new Vector3());
+    let [foot, tip] = ends;
+    if (tip.clone().applyQuaternion(from).y < foot.clone().applyQuaternion(from).y) [foot, tip] = [tip, foot];
+    this.foot = foot;
+    this.spot = foot.clone().applyQuaternion(from).add(at);
+    this.gap = Math.max(0, this.lowest(from) + at.y);
+    this.away = new Vector3(Math.sign(at.x) * .8, 0, .6);
+    const along = tip.clone().sub(foot).normalize(), side = new Vector3(this.away.z, 0, -this.away.x);
+    const lie = new Quaternion().setFromUnitVectors(along.clone().applyQuaternion(from), this.away).multiply(from);
+    const middle = foot.clone().add(tip).multiplyScalar(.5), half = way => points.filter(p => p.clone().sub(middle).dot(along) * way > 0);
+    const [top, end] = [half(1), half(-1)], q = new Quaternion(), tilt = new Quaternion();
+    // Turned about its length and tilted until both ends touch, as flat as it goes.
+    let best = Infinity;
+    for (let roll = -100; roll <= 100; roll += 10) {
+      const turned = new Quaternion().setFromAxisAngle(this.away, roll * RAD).multiply(lie);
+      let low = -40, high = 40;
+      for (let i = 0; i < 16; i++) {
+        const a = (low + high) / 2;
+        q.copy(tilt.setFromAxisAngle(side, a * RAD)).multiply(turned);
+        this.lowest(q, top) > this.lowest(q, end) ? low = a : high = a;
+      }
+      const tall = Math.max(...points.map(p => p.clone().applyQuaternion(q).y)) - this.lowest(q) + Math.abs(roll) * 1e-4 * this.body.tall;
+      if (tall < best) best = tall, this.to = q.clone();
+    }
+  }
+  move(t, x) {
+    if (t < this.let - 1e-6) return;
+    const { body, at } = this, { tall } = body, { scale } = body.rig, up = x[4] * scale;
+    if (!this.from) this.release(up);
+    const u = clamp((t - this.let) / (this.down - this.let), 0, 1), v = clamp((t - this.down) / .2, 0, 1);
+    const q = this.from.clone().slerp(this.to, u ** 2.4 - .09 * Math.sin(Math.PI * v) * (1 - v));
+    const foot = this.foot.clone().applyQuaternion(q), spot = this.spot.clone().addScaledVector(this.away, .05 * tall * EASE.out(u));
+    const low = Math.max(0, this.gap - 5 * tall * (t - this.let) ** 2) - .008 * tall * u;
+    const place = new Vector3(spot.x - foot.x, low - this.lowest(q), spot.z - foot.z), turn = new Quaternion();
+    this.joint(body.parent[at], up, this.parent).invert().multiply(this.world.compose(place, q, new Vector3(1, 1, 1))).decompose(place, turn, new Vector3());
+    const e = new Euler().setFromQuaternion(turn, "YXZ");
+    x.set([e.x / RAD, e.y / RAD, e.z / RAD, ...place.toArray().map((p, k) => (p - body.off[at * 3 + k]) / scale)], at * 8);
+  }
+}
+
 const EASE = { in: t => t * t, out: t => t * (2 - t), both: t => t * t * (3 - 2 * t) };
 // What trails behind the body and swings on when it stops: how fast it swings.
-const SWING = { chest: 34, head: 24, arm: 26, fore: 30, hand: 30, limp: 19 };
+const SWING = { chest: 34, head: 24, arm: 26, fore: 30, hand: 30, limp: 19, skirt: 15 };
 const swing = name => { const k = kind(name); return SWING[Object.keys(SWING).find(n => JOINTS[n] === k)]; };
 
 // The death clip. Keys are [seconds, pose, ease, slack]; with `slack` the arms hang, so that long
 // ones don't hold it up when its knees are to carry it. The last is the moment it hits
 // the ground, after which it takes `settle` seconds to come to rest. `hop` in a pose lifts it off the ground;
 // otherwise the ground carries it at every moment, whatever part of it is lowest.
-export function fall(rig, keys, { settle = .4, bounce = .03, loose = [], keep = .4 } = {}) {
+// A bone called "staff" is let go of at `drop`.
+export function fall(rig, keys, { settle = .4, bounce = .03, loose = [], keep = .4, drop = .05 } = {}) {
   const body = new Body(rig), [hit, lying] = keys[keys.length - 1], rest = body.relax(lying, { loose });
   const half = Object.fromEntries(Object.entries(rest).map(([name, a]) => [name, a.map((v, i) => i > 5 ? v : v + ((lying[name]?.[i] || 0) - v) * .45)]));
   const falling = keys.slice(0, -1).map(([time, pose, ease, slack]) => [time, slack ? body.relax(pose, { arms: true }) : pose, ease]);
@@ -172,6 +235,7 @@ export function fall(rig, keys, { settle = .4, bounce = .03, loose = [], keep = 
   land(end.x);
   const natural = body.lies(), back = [natural.x, natural.z].map(v => v * (keep - 1) / rig.scale);
   const length = end.time, steps = Math.round(length * RATE), times = [], poses = [];
+  const staff = body.staff === null ? null : new Dropped(body, body.staff, drop);
   const loops = rig.joints.map(j => swing(j.name)), now = all[0].x.slice(), speed = new Float64Array(now.length);
   for (let i = 0, k = 0; i <= steps; i++) {
     const t = i / steps * length;
@@ -187,6 +251,7 @@ export function fall(rig, keys, { settle = .4, bounce = .03, loose = [], keep = 
     const slide = EASE.both(clamp(t / hit, 0, 1));
     x[3] += back[0] * slide; x[5] += back[1] * slide;
     x[4] = land(x) + from.hop + (to.hop - from.hop) * u;
+    staff?.move(t, x);
     times.push(t); poses.push(body.write(x));
   }
   const clip = rig.clip("Death", times, poses);
@@ -229,15 +294,16 @@ export const DEATHS = {
       [.74 * k, addPose(p, { root: [86, 6, 4], head: [-10, 34, 0], armL: [-110, 0, 34], armR: [-50, 0, -40], legL: [6, 0, 8], legR: [-6, 0, -12], shinL: [12], shinR: [30], ...rest }), "in"]
     ], { settle: .4 * k, bounce: .025 / k });
   },
-  // It leans on what it holds, slides down it to its knees and lies down beside it.
+  // An old one: flung open by the blow, it loses hold of its staff, totters back a step, sits
+  // down and keels over on its back with its arms out.
   staff(rig, p, { heavy: k = 1, rest = {} }) {
     return fall(rig, [
       [0, p],
-      [.14 * k, addPose(p, struck), "out"],
-      [.38 * k, addPose(p, { root: [8, 0, -4], ...both("leg", [-24]), ...both("shin", [40]), ...both("foot", [-16]), chest: [18, 0, 0], head: [22, 0, 0], armL: [-22, 0, 8], armR: [-22, 0, -8] })],
-      [.62 * k, addPose(p, { ...kneel, root: [8, -6, -10], chest: [20, 0, -4], head: [26, 0, -8], armL: [-34, 0, 12], armR: [-34, 0, -12] }), "in", true],
-      [.92 * k, addPose(p, { root: [10, -28, -84], chest: [10, 0, -4], head: [8, -10, -12], armL: [-50, 0, 30], armR: [-60, 0, -20], legL: [-20, 0, 6], shinL: [54], legR: [-44, 0, -4], shinR: [70], ...rest }), "in"]
-    ], { settle: .4 * k, bounce: .02 / k });
+      [.12 * k, addPose(p, { root: [-8], chest: [-20, 10, 0], head: [-20, 0, 0], armL: [-26, 0, 50], armR: [-34, 0, -44], foreL: [-20], foreR: [-20], legR: [16], shinR: [10] }), "out"],
+      [.32 * k, addPose(p, { root: [-4, 6, 3], chest: [14, -6, 0], head: [22, 0, 6], armL: [-30, 0, 40], armR: [-10, 0, -34], legL: [-34], shinL: [44], legR: [12], shinR: [34] })],
+      [.52 * k, addPose(p, { root: [-20, 18, 4], ...both("leg", [-78, 0, 12]), ...both("shin", [70]), chest: [22, 0, 0], head: [20, 0, 4], armL: [-34, 0, 40], armR: [-30, 0, -40] }), "in"],
+      [.80 * k, addPose(p, { root: [-86, 36, 8], chest: [-4], head: [6, 36, 0], armL: [-30, 0, 74], armR: [-20, 0, -62], legL: [-40, 0, 12], shinL: [60], legR: [-6, 0, -16], shinR: [12], ...rest }), "in"]
+    ], { settle: .42 * k, bounce: .035 / k, drop: .05 * k });
   },
   // Nothing holds its bones together: straight down, and the skull rolls off.
   heap(rig, p, { heavy: k = 1, rest = {} }) {

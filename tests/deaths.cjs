@@ -29,6 +29,23 @@ for (const [name, make] of Object.entries(CREATURES)) {
   assert(Math.abs(high - lying.at(-1)) < .15 * tall && time < clip.duration);
 }
 
+// The shaman's staff leaves the hand and lies flat beside the body; walking again, it is back in the hand.
+{
+  const {root, clips} = CREATURES.shaman(), mixer = new THREE.AnimationMixer(root), staff = root.getObjectByName("staff"), hand = new THREE.Vector3();
+  const [walk, death] = ["Walk", "Death"].map(name => clips.find(c => c.name === name)), held = staff.position.clone();
+  const up = () => { root.updateMatrixWorld(true); return new THREE.Vector3(0, 1, 0).transformDirection(staff.matrixWorld).y; };
+  const action = mixer.clipAction(death).play();
+  mixer.setTime(0);
+  assert(up() > .8 && staff.position.distanceTo(held) < 1e-3, "It starts in the hand");
+  mixer.setTime(death.duration - 1e-4);
+  assert(Math.abs(up()) < .35, `It lies flat: ${up()}`);
+  assert(staff.getWorldPosition(v).distanceTo(staff.parent.getWorldPosition(hand)) > .3, "It is out of the hand");
+  mixer.clipAction(walk).play();
+  action.enabled = false;
+  mixer.update(.1);
+  assert(staff.position.distanceTo(held) < 1e-3, "It is back in the hand");
+}
+
 // The arena lays its shadow under the body, whatever its size, and lets it sink before it goes.
 const view = new ArenaView({
   scene: new THREE.Scene(), creaturePortalPlanes: [], creaturePortalMaterials: new Map(),
