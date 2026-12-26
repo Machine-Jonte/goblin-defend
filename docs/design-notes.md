@@ -52,7 +52,7 @@ every frame.
   unless the part is `crisp`. figure.js has what they share: hands, feet, ears,
   eyes, straps; outfit.js skulls, bones, rocks, armour, robes, capes and wings.
   A body of the four on the menu is 6,400-7,700 triangles, with everything
-  trained 8,000-10,000 (the troll 8,600 and 11,600; the orc 9,500 and 13,500; the shaman, dressed anew for
+  trained 8,000-10,000 (the troll 8,600 and 11,600; the orc 9,500 and 14,900; the shaman, dressed anew for
   each spell, 11,200-12,000 and up to 13,600, 1,800 of it for the paint on its skin); the others are 4,900-12,500. Rings along a path have to
   go forward all the time, or the part turns inside out.
 - The troll walks on all fours (troll.js). Its fists and feet are set on the ground
@@ -277,8 +277,9 @@ Bots place a Hub first, then follow one of three research orders, picked by thei
 Each unit asks for its own answer: Goblins come four at a time, quick and frail,
 too many for towers that shoot one at a time; splash stops them, and slows bite
 them half again as hard (`slowed`). The Orc takes half from splash (`resist`) and
-falls to strong single shots. The Troll is huge, slow and dear, and heals when
-nothing has hit it for a while (`regrowth`), so it has to be kept under fire. The
+falls to strong single shots. The Troll is huge, slow and dear, and heals
+1% of its health a second, under fire too (`regrowth`); poison halves that for as
+long as it lasts (`POISONED_REGROWTH`). The
 Shaman casts one spell on its own side.
 
 The Training Ground is a large building like the Hub: 30 build gold, one each,
