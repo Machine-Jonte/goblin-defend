@@ -87,7 +87,7 @@ const lost = creep => 1e6 - creep.hp;
     const field = stage(), level = TOWERS[type].lv[0], [creep] = place(field, [[5.5, 7.5]], extra);
     const events = [];
     field.emit = (name, payload) => { if (name === "combo") events.push(payload.key); };
-    field.hurt(creep, 100, {type, kind: "bolt", target: creep.id, bonus: level.bonus, threshold: level.threshold});
+    field.hurt(creep, 100, {type, kind: "bolt", target: creep.id, bonus: level.bonus, threshold: level.threshold, burnDps: level.burnDps, burnT: level.burnT});
     return {field, creep, events, damage: extra?.hp ? extra.hp - creep.hp : lost(creep)};
   };
   for (const [key, combo] of Object.entries(COMBOS)) {
@@ -101,12 +101,20 @@ const lost = creep => 1e6 - creep.hp;
   const low = {hp: 4e5};
   assert.equal(hit("executioner", low).damage, 100, "Above its own threshold");
   assert.equal(hit("executioner", {...low, ...until.curse}).damage, 100 * TOWERS.executioner.lv[0].bonus);
-  // Combustion spends the poison, hurts the neighbours and leaves the slow.
-  const field = stage(), [a, b, far] = place(field, [[5.5, 7.5], [5.9, 7.5], [8.5, 7.5]]);
-  Object.assign(a, {poisonDps: 10, poisonUntil: field.T + 3, poisonSlow: .6, poisonSlowUntil: field.T + 3});
-  field.hurt(a, 1, {type: "flame", kind: "bolt", target: a.id});
-  assert(Math.abs(lost(b) - 30) < 1e-6 && Math.abs(lost(a) - 31) < 1e-6 && lost(far) === 0);
-  assert(!field.has(a, "poison") && field.slowOf(a) === .6);
+  // Combustion spends the poison, hurts the neighbours and leaves the slow and the fire. It
+  // goes off whichever of the two came last, and every time is told, to guests as well.
+  const flame = {type: "flame", kind: "bolt", burnDps: 4, burnT: 2}, poison = {type: "poison", kind: "bolt", poisonDps: 10, poisonT: 3, poisonSlow: .6};
+  for (const [first, last] of [[flame, poison], [poison, flame]]) {
+    const field = stage(), [a, b, far] = place(field, [[5.5, 7.5], [6.6, 7.5], [8.5, 7.5]]);
+    field.hurt(a, 0, first);
+    assert.equal(lost(b), 0);
+    field.hurt(a, 0, last);
+    assert(Math.abs(lost(b) - 45) < 1e-6 && Math.abs(lost(a) - 45) < 1e-6 && lost(far) === 0);
+    assert(!field.has(a, "poison") && field.has(a, "burn") && field.slowOf(a) === .6);
+    field.hurt(a, 0, poison);
+    const told = field.snapshot(true).ev.map(([, , kind]) => kind);
+    assert.deepEqual(told, ["combo", "blast", "blast"], "The word once, the blast each time");
+  }
 }
 
 // What the screen shows of a creature travels in its row.

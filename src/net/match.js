@@ -30,7 +30,7 @@ const MAX_UPDATE_INTERVAL = 0.25;
 const PACKET = 1300;
 const RECOVERY_PART = [250, 1100];
 const RECOVERY_INTERVAL = 2;
-const SHOWN_EVENTS = new Set(["fire", "hit", "chain", "combo"]);
+const SHOWN_EVENTS = new Set(["fire", "hit", "chain", "combo", "blast"]);
 // Leave room for the relay's JSON envelope, including addressed messages.
 const MAX_MESSAGE = 7000;
 const HOST_BYTES = 768 * 1024;

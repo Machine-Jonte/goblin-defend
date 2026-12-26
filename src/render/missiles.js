@@ -1,10 +1,11 @@
 // What raiders throw at the village, from the hand that holds it to the last smoke:
 // a bomb, a torch, a pot of fire or a spell, and the dust a troll's club beats up.
+// The arena uses its bursts too, for burning goo.
 // A fixed number of quads in one mesh, so one draw however many are in the air.
 import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, Vector3 } from "../vendor/three/three.module.js";
 import { seededRandom } from "../rules/grid.js";
 
-export const KINDS = ["bomb", "torch", "pot", "spell", "club"];
+export const KINDS = ["bomb", "torch", "pot", "spell", "club", "goo"];
 const SLOTS = 10, WIDTH = 12, LASTS = 1.15;
 
 export class Missiles extends Mesh {
@@ -82,11 +83,14 @@ function material() {
         int slot=int(part.x+0.5)*3;
         vec4 a=missiles[slot], b=missiles[slot+1], c=missiles[slot+2];
         float role=part.y, seed=part.z, kind=c.x, flying=step(0.0,a.w), gone=max(0.0,a.w-b.w), t=clamp(gone/${LASTS},0.0,1.0);
-        float before=1.0-step(b.w,a.w), spell=step(2.5,kind)*step(kind,3.5), club=step(3.5,kind);
+        float before=1.0-step(b.w,a.w), spell=step(2.5,kind)*step(kind,3.5), club=step(3.5,kind)*step(kind,4.5), goo=step(4.5,kind);
         float path=clamp(a.w/max(b.w,0.001),0.0,1.0);
         if (role>1.5&&role<2.5) path=max(0.0,path-(seed+0.1)*0.5);
         vec3 at=mix(a.xyz,b.xyz,path)+vec3(0.0,c.z*4.0*path*(1.0-path),0.0);
         vec3 hot=mix(vec3(1.0,0.45,0.07),vec3(0.3,1.0,0.5),spell), cool=mix(vec3(0.75,0.05,0.01),vec3(0.01,0.35,0.3),spell);
+        // Goo flares up green and burns on orange, wider than the rest.
+        hot=mix(hot,vec3(0.75,1.0,0.12),goo); cool=mix(cool,vec3(1.0,0.2,0.01),goo);
+        float wide=1.0+goo*0.55;
         float size=0.0, power=0.0, solid=0.0, lean=0.0, near=0.12;
         hue=hot;
         if (role<0.5) {
@@ -100,19 +104,19 @@ function material() {
           at=b.xyz; near=0.45;
           float open=1.0-pow(1.0-t,3.0);
           if (role<3.5) {
-            size=mix(0.7,1.25,open)*(1.0-club*0.45); power=(1.0-smoothstep(0.0,0.3,t))*(1.0-club*0.6)*(1.0-spell*0.65);
+            size=mix(0.7,1.25,open)*(1.0-club*0.45); power=(1.0-smoothstep(0.0,0.3-goo*0.15,t))*(1.0-club*0.6)*(1.0-spell*0.65);
           } else if (role<4.5) {
-            at+=position*vec3(0.62,0.35,0.5)*open+vec3(0.0,t*0.7,0.0);
-            size=mix(0.3,0.1,t)*(0.7+seed*0.6)*(1.0-club); solid=0.75;
-            power=smoothstep(0.0,0.04,t)*(1.0-smoothstep(0.35+seed*0.3,0.62+seed*0.3,t)); hue=mix(hot,cool,smoothstep(0.1,0.7,t));
+            at+=position*vec3(0.62,0.35,0.5)*open*wide+vec3(0.0,t*0.7,0.0);
+            size=mix(0.3,0.1,t)*wide*(0.7+seed*0.6)*(1.0-club); solid=0.75;
+            power=smoothstep(0.0,0.04,t)*(1.0-smoothstep(0.35+seed*0.3,0.62+seed*0.3,t)); hue=mix(hot,cool,smoothstep(0.1-goo*0.1,0.7-goo*0.35,t));
           } else if (role<5.5) {
             float s=min(1.0,t*1.7);
-            at+=position*vec3(1.25,1.0,1.05)*(1.0-pow(1.0-s,2.0))+vec3(0.0,0.5*s-1.3*s*s,0.0);
-            size=mix(0.055,0.025,s); power=1.0-smoothstep(0.6,1.0,s); solid=club; hue=mix(mix(vec3(1.0,0.7,0.2),hot,s),vec3(0.62,0.36,0.14),club);
+            at+=position*vec3(1.25,1.0,1.05)*wide*(1.0-pow(1.0-s,2.0))+vec3(0.0,0.5*s-1.3*s*s,0.0);
+            size=mix(0.055,0.025,s)*wide; power=1.0-smoothstep(0.6,1.0,s); solid=club; hue=mix(mix(vec3(1.0,0.7,0.2),hot,s),vec3(0.62,0.36,0.14),club);
           } else {
             at+=position*vec3(0.62,0.3,0.55)*open*(1.0+club*0.5)+vec3(0.2*t,(1.0-club*0.75)*t,0.1*t);
             size=mix(0.16,0.46,open); solid=1.0;
-            power=(1.0-spell*0.5)*(0.55+club*0.2)*smoothstep(0.12-club*0.12,0.34-club*0.3,t)*(1.0-smoothstep(0.4,1.0,t));
+            power=(1.0-spell*0.5)*(0.55+club*0.2-goo*0.2)*smoothstep(0.12-club*0.12+goo*0.2,0.34-club*0.3+goo*0.25,t)*(1.0-smoothstep(0.4,1.0,t));
             hue=mix(mix(vec3(0.03,0.025,0.03),vec3(0.05,0.2,0.18),spell),vec3(0.42,0.3,0.18),club);
           }
         }

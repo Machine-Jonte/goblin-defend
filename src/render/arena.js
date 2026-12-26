@@ -11,7 +11,7 @@ import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
 import { routeArrows, layRoute } from "./route-arrows.js";
 import { BuffEffects } from "./buffs.js";
-import { Afflictions } from "./afflictions.js";
+import { Afflictions, coatOf } from "./afflictions.js";
 import { Raid } from "./raid.js";
 import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel, dressUnit, lookScale } from "./looks.js";
 const TOWER_BASE_GEOMETRY = new RoundedBoxGeometry(0.9, 0.16, 0.9, 2, 0.06);
@@ -34,7 +34,8 @@ for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
 const FOOTPRINT_TEXTURE = new DataTexture(footprintPixels, 32, 32, RGBAFormat);
 FOOTPRINT_TEXTURE.magFilter = FOOTPRINT_TEXTURE.minFilter = LinearFilter;
 FOOTPRINT_TEXTURE.needsUpdate = true;
-const STATUS_LOOKS = [[STATUS.held, 0xd3dbe4], [STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff]];
+// Dots over a creature, for what cannot be seen on the creature itself.
+const STATUS_LOOKS = [[STATUS.held, 0xd3dbe4], [STATUS.stun, 0xffe06b], [STATUS.curse, 0xc58bff]];
 export const ArenaView = class {
   constructor(e) {
     this.world = e, this.raid = new Raid(this), this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
@@ -97,6 +98,7 @@ export const ArenaView = class {
     this.contactShadows.count = 0;
     this.contactShadows.frustumCulled = false;
     this.contactRotation = new Quaternion();
+    this.coats = new WeakMap();
     this.fallenRotation = new Quaternion();
     // Towers and rocks darken the ground around their feet; without it they
     // seem to float. One draw, rewritten only when the board changes.
@@ -113,7 +115,7 @@ export const ArenaView = class {
     this.root.add(this.groundShade);
     this.root.add(this.contactShadows);
     this.buffs = new BuffEffects(this.root);
-    this.afflictions = new Afflictions(this.root);
+    this.afflictions = new Afflictions(this.root, this.world.quality);
   }
   setColor(e) {
     this.color = e, this.plinthMat.color.set(e).lerp(new Color(10132134), 0.45);
@@ -270,12 +272,14 @@ export const ArenaView = class {
       visual.status = creep.status;
       visual.left = creep.left;
       if (creep.dying && !visual.dying) this.kill(visual);
+      if (!visual.dying) this.coat(visual, coatOf(creep.status));
       if (visual.run && !visual.dying) stepOut(visual, Math.hypot(dx, dz), t);
       else if (visual.walk) visual.walk.timeScale = visual.walkRate;
     }
     for (let [id, visual] of this.creeps) if (!seen.has(id)) {
       if (visual.dying) visual.missing = true;else if (visual.obj.position.z >= this.world.exitZ - 0.5) {
         visual.exiting = true;
+        this.coat(visual, 0);
       } else {
         this.release(visual);
         this.creeps.delete(id);
@@ -332,7 +336,10 @@ export const ArenaView = class {
         mesh.material = Array.isArray(mesh.material) ? mesh.material.map(portalMaterial) : portalMaterial(mesh.material);
       });
       this.world.lightPortalMaterials(obj);
+      visual.skins = [];
+      obj.traverse(mesh => mesh.isMesh && mesh.material.userData?.unit && visual.skins.push({mesh, bare: mesh.material}));
     }
+    this.coat(visual, 0);
     if (visual.look !== (e.look || 0)) dressUnit(visual.obj, e.key, visual.look = e.look || 0);
     const size = look.scale * lookScale(e.key, visual.look);
     visual.obj.scale.setScalar(size);
@@ -371,6 +378,31 @@ export const ArenaView = class {
     }
     this.root.add(visual.obj);
     return visual;
+  }
+  // The look of what a creature suffers: its material in that coat, one for all that share it.
+  coat(visual, coat) {
+    if ((visual.coat || 0) === coat) return;
+    visual.coat = coat;
+    for (const {mesh, bare} of visual.skins) {
+      let coats = this.coats.get(bare);
+      if (!coats) this.coats.set(bare, coats = [bare]);
+      if (!coats[coat]) {
+        const material = coats[coat] = bare.clone();
+        Object.assign(material.userData, {portalLight: false, coat: [0, 1, 2, 3].map(i => coat >> i & 1)});
+        material.clippingPlanes = bare.clippingPlanes;
+      }
+      mesh.material = coats[coat];
+      this.world.lightPortalMaterials(mesh);
+    }
+  }
+  // Fire on goo. The picture shakes a little: only the canvas moves, nothing is drawn for it.
+  blast(x, y, radius) {
+    this.afflictions.blast(colEdge(x), rowEdge(y), radius);
+    const canvas = this.world.displayCanvas, now = performance.now();
+    if (!canvas?.animate || this.world.portalMotion?.matches || now - (this.shookAt ?? -Infinity) < 2500) return;
+    this.shookAt = now;
+    canvas.animate([[0, 0], [3, -4], [-4, 2], [3, 2], [-1, -1], [0, 0]].map(([x, y], i) =>
+      ({transform: `translate(${x}px,${y}px) scale(${i % 5 ? 1.012 : 1})`})), {duration: 280, easing: "ease-out"});
   }
   kill(e) {
     e.dying = true;

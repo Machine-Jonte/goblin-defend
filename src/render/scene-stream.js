@@ -10,6 +10,8 @@ export class SceneStream {
     this.materials = new Map();
     this.pending = new Set([scene]);
     this.removed = new Set();
+    // Nodes that got another material since the last events.
+    this.dressed = new Set();
     this.resources = empty();
     this.sent = new Set();
     this.nextId = 1;
@@ -44,15 +46,17 @@ export class SceneStream {
     });
   }
   async events() {
-    if (!this.pending.size && !this.removed.size)
+    if (!this.pending.size && !this.removed.size && !this.dressed.size)
       return {spawns: [], removes: [], resources: {}, transfers: []};
     const roots = [...this.pending].filter(node => {
       for (let parent = node.parent; parent; parent = parent.parent) if (this.pending.has(parent)) return false;
       return this.nodes.has(node.uuid);
     });
     this.pending.clear();
+    const dressed = [...this.dressed].filter(node => this.nodes.has(node.uuid));
+    this.dressed.clear();
     const transfers = [];
-    for (const root of roots) {
+    for (const root of [...roots, ...dressed]) {
       const textures = new Set();
       root.traverse(node => {
         if (node.geometry && !this.resources.geometries[node.geometry.uuid]) {
@@ -76,6 +80,7 @@ export class SceneStream {
         }
       }
     }
+    for (const node of dressed) for (const material of [node.material].flat()) this.resource("materials", material);
     const spawns = roots.map(root => ({
       parent: root.parent?.uuid, object: this.describe(root),
       ids: (() => { const ids = []; root.traverse(node => ids.push([node.uuid, this.nodes.get(node.uuid)?.id])); return ids; })()
@@ -89,31 +94,31 @@ export class SceneStream {
     this.removed.clear();
     return {spawns, removes, resources, transfers};
   }
+  resource(kind, value) {
+    if (!this.resources[kind][value.uuid]) {
+      const record = value.toJSON(this.resources);
+      if (kind === "materials" && value.clippingPlanes) {
+        record.clippingPlanes = value.clippingPlanes.map(p => [...p.normal.toArray(), p.constant]);
+        record.clipIntersection = value.clipIntersection;
+        record.clipShadows = value.clipShadows;
+      }
+      this.resources[kind][value.uuid] = record;
+    }
+    return value.uuid;
+  }
   describe(node) {
     const object = {uuid: node.uuid, type: node.type, name: node.name, matrix: node.matrix.elements.slice(),
       up: node.up.toArray(), layers: node.layers.mask, visible: node.visible, castShadow: node.castShadow,
       receiveShadow: node.receiveShadow, frustumCulled: node.frustumCulled, renderOrder: node.renderOrder,
       matrixAutoUpdate: node.matrixAutoUpdate, userData: {...node.userData}};
     if (node.geometry) object.geometry = node.geometry.uuid;
-    const resource = (kind, value) => {
-      if (!this.resources[kind][value.uuid]) {
-        const record = value.toJSON(this.resources);
-        if (kind === "materials" && value.clippingPlanes) {
-          record.clippingPlanes = value.clippingPlanes.map(p => [...p.normal.toArray(), p.constant]);
-          record.clipIntersection = value.clipIntersection;
-          record.clipShadows = value.clipShadows;
-        }
-        this.resources[kind][value.uuid] = record;
-      }
-      return value.uuid;
-    };
     if (node.material) object.material = Array.isArray(node.material)
-      ? node.material.map(m => resource("materials", m)) : resource("materials", node.material);
+      ? node.material.map(m => this.resource("materials", m)) : this.resource("materials", node.material);
     if (node.isScene && node.background?.isColor) object.background = node.background.getHex();
     if (node.isSkinnedMesh) {
       object.bindMode = node.bindMode;
       object.bindMatrix = node.bindMatrix.toArray();
-      if (node.skeleton) object.skeleton = resource("skeletons", node.skeleton);
+      if (node.skeleton) object.skeleton = this.resource("skeletons", node.skeleton);
     }
     if (node.isInstancedMesh) {
       object.type = "InstancedMesh"; object.count = node.count;
@@ -192,6 +197,15 @@ export class SceneStream {
         extra.count = node.count;
         extra.visible = node.visible;
         revision.count = node.count;
+      }
+      if (revision.material !== node.material) {
+        if (previous) {
+          const materials = [node.material].flat();
+          extra.material = Array.isArray(node.material) ? materials.map(m => m.uuid) : node.material.uuid;
+          for (const material of materials) this.materials.set(material.uuid, material);
+          this.dressed.add(node);
+        }
+        revision.material = node.material;
       }
       if (node.morphTargetInfluences) extra.morph = node.morphTargetInfluences.slice();
       if (node.isLight && node.shadow) extra.shadowUpdate = node.shadow.needsUpdate;
