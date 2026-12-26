@@ -267,7 +267,7 @@ Each round pays every player the same two sums, both growing round by round:
   selling a tower pays back into it.
 - Send gold pays for units and nothing else. Prices and pay are multiples of 40
   (`SEND_STEP`), so a round's gold can be spent to the last coin. Up to 80 left over
-  (`SEND_KEPT`, one Troll) is kept for the next round, the rest is lost: units grow 15%
+  (`SEND_KEPT`, one Troll) is kept for the next round, the rest is lost: units grow 18%
   tougher every round, so with more kept the best plan would be to save up for one huge wave.
 
 There is no other gold: sending does not raise income, and a killed creature
@@ -281,7 +281,7 @@ The wave just sent is queued again for the next round as far as the gold goes. A
 at most `WAVE_LIMIT` creatures and is through the gate within `WAVE_SPREAD`
 seconds.
 
-Creatures grow 15% a round (`unitGrowth`), counted in rounds and not by the clock,
+Creatures grow 18% a round (`unitGrowth`), and from round 9 on 42%, counted in rounds and not by the clock,
 so a slow fight does not make the next wave stronger.
 
 Building, upgrading, selling, research and training are open at all times, also
@@ -439,7 +439,7 @@ Whoever a spell works on shows it for as long as it lasts (`render/buffs.js`), e
 in its own shape and colour: orange streaks behind the hasted, a blue bubble round
 the shielded, green crosses rising from the healed, a white band round the freed.
 
-Every round all creatures come 15% tougher (`ROUND_GROWTH`), for everyone alike.
+Every round all creatures come 18% tougher (`ROUND_GROWTH`), and from round 9 on 42% (`LATE_GROWTH` on top), for everyone alike.
 Together with training this outgrows any defence, so a match always ends.
 
 ## The solo game
@@ -551,6 +551,21 @@ against none, two Spell Breakers 42 against none. Hard had stopped beating Norma
 (41 of 80, 47 before the circles), because it shifted its waves to what seemed to suit the
 rival's towers. Now that it keeps to its favourite units it wins 75 of 80. Sending
 only trolls or only orcs wins just as often (115 and 114 of 120), only goblins far less (50).
+
+Then matches were made shorter, and mixed waves worth sending. Units grow 18% a round instead of 15%,
+and from round 9 on 42%, which mostly cuts the longest matches; send gold grows by one more unit
+every round (40, was about 16); a Goblin has 105 health (was 63) and a Troll 590 (was 540). Bot against bot,
+90 matches over all levels: median 6.1 minutes, three quarters under 7, nine in ten under 9.2, the longest 17
+(before: median 12 to 13.6). The first leak comes in round 6 or 7 (was 17). Long matches are two players
+who both hold: late rounds take some 80 seconds, as creatures walk the whole maze.
+
+What to send, 24 games a pairing, wins against the other mixes: only goblins 39% (8 before), only
+orcs 43% (68), only trolls 54% (70); goblins and orcs 54%, goblins and trolls 48%, orcs and trolls 57%,
+all three 55%. Within a pair the abilities count: goblins and trolls that throw won 57 of 80
+against the same units that do not (tried with nearly these numbers). Towers still counter units: ten packs of
+goblins cost no life against six level 2 Siege towers and 11 against as many Archers; ten packs of orcs
+cost 21 and none. Hard beats Normal in 68 of 80, Normal beats Easy in 48 of 60.
+Solo games end around round 10, after 9 to 10 minutes (was round 21, 19 minutes).
 
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:

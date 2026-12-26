@@ -40,7 +40,7 @@ for (const seed of [1, 2, 3]) {
     assert([...field.towers.values()].some(tower => tower.lvl > 0), `seed ${seed}: the bot upgrades`);
     assert(sent[i] > 500, `seed ${seed}: the bot sends`);
   }
-  assert(T > 300, `seed ${seed}: Easy still holds the first five minutes`);
+  assert(T > 180, `seed ${seed}: Easy still holds the first three minutes`);
 }
 {
   const wins = Array.from({length: 20}, (_, i) => i + 1).filter(seed => match(["easy", "hard"], seed).fields[0].dead).length;
@@ -52,8 +52,8 @@ for (const seed of [1, 2, 3]) {
 }
 {
   // An even game opens with few losses, trains on the way, and ends.
-  const {fields, cpu, T} = match(["normal", "normal"], 1, 8);
-  assert(fields.every(field => field.lives >= 16), "Hardly a leak in the first seven waves of an even game");
+  const {fields, cpu, T} = match(["normal", "normal"], 1, 5);
+  assert(fields.every(field => field.lives >= 12), "Few losses in the first four waves of an even game");
   // Lessons share the build gold with towers and research, so they come one at a time.
   assert(match(["normal", "normal"], 1, 12).fields.every(field => field.trained.spell && Object.keys(field.trained).length > 2), "Both train their units");
   assert.equal(match(["normal", "normal"], 1).fields.filter(field => field.dead).length, 1, "Upgraded waves outgrow the towers within sixty rounds");

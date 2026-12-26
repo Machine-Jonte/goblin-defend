@@ -72,11 +72,11 @@ const only = (field, unit) => field.creeps.filter(c => c.unit === unit);
   // What the next round cannot pay for is left out by name, until it is bought after all.
   const field = open();
   field.sendGold = 1000;
-  for (const unit of ["orc", "troll", "goblin", "troll", "troll"]) field.queueUnit(unit);
+  for (const unit of ["orc", "troll", "goblin", "goblin", "troll", "troll"]) field.queueUnit(unit);
   field.arrangeWave({at: 0, unit: "orc", job: "troll", wait: 4});
   field.sendGold = 0, field.endRound();
-  assert.equal(sendAllowance(2), 120);
-  assert.deepEqual(field.outbox, [["orc", 1, {job: "troll", wait: 4}], ["troll", 1]]);
+  assert.equal(sendAllowance(2), 160);
+  assert.deepEqual(field.outbox, [["orc", 1, {job: "troll", wait: 4}], ["troll", 1], ["goblin", 1]]);
   assert.deepEqual(field.leftOut, [["goblin", 1, "not enough send gold"], ["troll", 2, "not enough send gold"]]);
   const copy = new Field(1);
   copy.restore(JSON.parse(JSON.stringify(field.snapshot(true, true))));
