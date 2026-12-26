@@ -315,8 +315,21 @@ of a wave are in `src/rules/orders.js`, those of the traps in `Field.tread`.
   creatures walk works from the next wave on. The mud patch spills over its tile, as its reach
   does, and whoever is in it (`DUTY.wading`) throws up clods (`src/render/afflictions.js`).
 
+- A Troll can throw goblins over the towers, from the tile its player picks on the rival's way
+  (`src/rules/throws.js`). They land as far along the way as `THROW_REACH` allows; a spot that
+  saves fewer than `LEAST_GAIN` tiles is not offered. The Troll walks there, stands still, throws
+  the first four goblins that reach it and walks on. It walks on after `THROW_WAIT` = 30 seconds
+  in any case, and at once when no goblin is left that could come. Goblins are twice as fast, so
+  aiming also sets the wait they need to meet it there. When the way has changed since, it throws
+  from the nearest place that is still worth it. A solo wave, without a spot, takes the best place
+  goblins reach in time.
+- A Net stops every throw from its tile or onto it, for the whole wave. Like the other traps it
+  is bought with build gold, two at most, laid again for every wave, and hidden until it catches.
+
 | Plan | Answer |
 | --- | --- |
+| Troll that throws goblins | Net where it stands or where they land, or strike it while it stands still |
+| Net | Another spot: the net is seen once it has caught, and stays where it is |
 | Guard at the side of a Troll or Shaman | Snare to part them, splash damage to hurt both |
 | Snare | A goblin at the head of the wave |
 | Mud under the strongest towers | An orc with a plank ahead of the others |
