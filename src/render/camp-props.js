@@ -134,8 +134,8 @@ export function pole(h = 3) {
   k.gem(0xe9bd4d, [0, h + .12, 0], .1, .34, { mat: METAL });
   return k;
 }
-// The map table: a board like the arena's, on trestles.
-export const TABLE = { cols: 9, rows: 12, cell: .2, top: .92 };
+// The map table: the arena's board, cell for cell, on trestles.
+export const TABLE = { cols: 11, rows: 15, cell: .16, top: .92 };
 export function table() {
   const k = new Kit(), { cols, rows, cell, top } = TABLE, w = cols * cell, d = rows * cell;
   for (const z of [-d * .34, d * .34]) { k.both(s => k.tube(WOOD, [[s * w * .55, 0, z * 1.1], [s * w * .36, top - .12, z]], .075, { n: 6, tip: WOODTIP })); k.box(DARK, [0, top - .16, z], [w * 1.02, .1, .12], { tip: WOOD }); }
@@ -147,6 +147,64 @@ export function table() {
   // A candle, a rolled map and a dagger stuck in the wood.
   k.tube(0xf1e3bd, [[w * .56, top - .04, d * .53], [w * .56, top + .2, d * .53]], .05, { n: 7 }); k.gem(0xffc45a, [w * .56, top + .27, d * .53], .035, .12);
   k.tube(0xe8d6a5, [[-w * .5, top + .02, -d * .53], [w * .3, top + .02, -d * .55]], .055, { n: 7 });
+  skull(k, [-w * .565, top + .05, d * .47], .075, { eyes: 0xffb240 });
+  for (const [x, z, y] of [[-.555, .33, 0], [-.575, .35, .016], [-.545, .29, 0], [-.58, .27, 0]]) k.loft(0xe9bd4d, [[0, .034], [.014, .034]], { n: 7, at: [w * x, top - .036 + y, d * z], mat: METAL });
+  return k;
+}
+// ---- goblin housekeeping ----
+export function cauldron() {
+  const k = new Kit();
+  round(3, .62, (x, z) => k.tube(WOOD, [[x, 0, z], [-x * .1, 1.55, -z * .1]], [.05, .035], { n: 5, tip: WOODTIP }));
+  k.ring(ROPE, [0, 1.42, 0], .075, .03, { n: 7 });
+  k.tube(IRON, [[0, 1.42, 0], [0, .92, 0]], .014, { n: 4, mat: METAL });
+  k.loft(0x33363d, [[.3, .14], [.36, .3], [.54, .39], [.72, .34], [.8, .3], [.83, .35], [.88, .35]], { n: 11, tip: 0x5a606b, jitter: .08 });
+  k.ring(0x4a4e57, [0, .92, 0], .3, .016, { rot: [0, 40, 0], arc: Math.PI, n: 9, m: 4, mat: METAL });
+  k.loft(0x7fe04a, [[.84, .31], [.87, .3]], { n: 11, mat: GLOW });
+  for (const [x, z, r] of [[.12, .08, .07], [-.1, .1, .05], [-.03, -.13, .06]]) k.ball(0xb6ff6a, [x, .88, z], r, { mat: GLOW, detail: 0 });
+  k.tube(BONE, [[.1, .85, -.1], [.3, 1.18, -.2]], .025, { n: 5 }); k.ball(BONE, [.31, 1.21, -.2], .045);
+  for (let i = 0; i < 5; i++) { const a = i * 1.26; k.tube(0x4d3020, [[Math.sin(a) * .38, .05, Math.cos(a) * .38], [0, .16, 0]], .05, { n: 5, tip: 0x1d1310 }); }
+  k.ball(0xff7a22, [0, .13, 0], [.16, .1, .16], { mat: GLOW, detail: 0 });
+  return k;
+}
+// A rope between two posts with lamps and rags on it.
+export function lanterns(L) {
+  const k = new Kit(), sag = x => 2.95 - .42 * (1 - (2 * x / L) ** 2), n = 9;
+  k.tube(ROPE, Array.from({ length: n }, (_, i) => { const x = (i / (n - 1) - .5) * L; return [x, sag(x), 0]; }), .018, { n: 4 });
+  for (let i = 0; i < 9; i++) {
+    const x = (i - 4) * L / 10, y = sag(x);
+    if (i % 2) lamp(k, [x, y, 0], .8);
+    else k.plate([0xa2352c, 0x5c8743, 0xc08a35][i / 2 % 3], [[-.11, 0], [.11, 0], [.02, -.3]], .015, { at: [x, y, 0], jitter: .1 });
+  }
+  return k;
+}
+function lamp(k, [x, y, z], s = 1) {
+  k.tube(IRON, [[x, y, z], [x, y - .1 * s, z]], .01, { n: 4 });
+  k.loft(DARK, [[-.1 * s, .02 * s], [-.16 * s, .09 * s]].reverse(), { n: 6, at: [x, y, z] });
+  k.loft(0xffb548, [[-.33 * s, .055 * s], [-.25 * s, .075 * s], [-.16 * s, .055 * s]], { n: 6, at: [x, y, z], mat: GLOW });
+  k.loft(DARK, [[-.37 * s, .08 * s], [-.33 * s, .08 * s]], { n: 6, at: [x, y, z] });
+}
+export function lampPost() {
+  const k = new Kit();
+  k.tube(WOOD, [[0, 0, 0], [.05, 1.4, 0], [-.02, 2.6, 0]], [.085, .07, .055], { n: 6, tip: WOODTIP, jitter: .1 });
+  k.tube(WOOD, [[0, 2.42, 0], [-.35, 2.56, 0], [-.68, 2.5, 0]], [.045, .04, .03], { n: 5, tip: WOODTIP });
+  k.ring(ROPE, [0, 2.42, 0], .075, .025, { rot: [90, 0, 0], n: 7 });
+  lamp(k, [-.62, 2.5, 0], 1.25);
+  return k;
+}
+export function toadstools() {
+  const k = new Kit();
+  for (const [x, z, h, r] of [[0, 0, .26, .15], [.2, .08, .16, .1], [-.13, .14, .12, .08]]) {
+    k.tube(0xe8dcc0, [[x, 0, z], [x + .02, h, z]], [.045 * r / .12, .03 * r / .12], { n: 6 });
+    k.loft(0xb8332b, [[h - .02, r], [h + r * .35, r * .8], [h + r * .7, r * .3]], { n: 8, at: [x + .02, 0, z], tip: 0xe0584a });
+    for (const a of [.4, 2.2, 4.1]) k.ball(0xf4ead0, [x + .02 + Math.sin(a) * r * .72, h + r * .42, z + Math.cos(a) * r * .72], r * .15, { detail: 0 });
+  }
+  return k;
+}
+// What is left of supper.
+export function leftovers() {
+  const k = new Kit();
+  const bone = (x, z, a, l) => { const u = Math.sin(a) * l, v = Math.cos(a) * l; k.tube(BONE, [[x - u, .04, z - v], [x + u, .045, z + v]], .022, { n: 5 }); for (const s of [-1, 1]) for (const t of [-1, 1]) k.ball(BONE, [x + s * u + t * v * .16, .045, z + s * v - t * u * .16], .032, { detail: 0 }); };
+  bone(0, 0, .5, .15); bone(.18, .12, 1.9, .11); bone(-.2, .16, 2.7, .09);
   return k;
 }
 export function pebble() {

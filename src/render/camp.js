@@ -8,8 +8,9 @@ import { unitMaterial } from "../models/kit.js";
 import { CREATURES } from "../models/creatures.js";
 import { TOWERS } from "../models/towers.js";
 import * as props from "./camp-props.js";
+import { CampMap } from "./camp-map.js";
 
-const TAU = Math.PI * 2, { cols, rows, cell, top } = props.TABLE;
+const TAU = Math.PI * 2, { cell, top } = props.TABLE;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 let seed = 11;
 const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -224,6 +225,10 @@ export class Camp {
     this.middle(props.still(props.log(1.7)), -1.75, 1.25, .95); this.middle(props.still(props.log(1.5)), 2.05, .75, -1.1);
     this.put(props.still(props.stores()), -5.1, -.3, .7, .95); this.put(props.still(props.rack(0x3f7a3a)), 5, -1.2, -.8, 1.05);
     this.middle(props.still(props.totem()), -2.3, -4.6, .15, 1.15); this.middle(props.still(props.totem()), 2.2, -4.7, -.2, 1.15);
+    this.middle(props.still(props.cauldron()), 2.5, -1.75, .4, 1);
+    this.middle(props.still(props.lanterns(4.5)), -.05, -4.65, .02, 1);
+    for (const [x, z, turn, size] of [[-.75, 2.55, .4, 1], [1.35, 2.3, 2.4, .8], [-4.3, .9, 1.2, 1.1]]) this.middle(props.still(props.toadstools()), x, z, turn, size);
+    this.middle(props.still(props.leftovers()), .45, 2.05, .5);
     const spots = [];
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = s * (3.55 + i * 3.05), z = -9.2 + i * i * .28; spots.push([x, z, 1, -s * i * .17, 1.12]); }
     this.scatter(props.fence(3), spots);
@@ -234,11 +239,11 @@ export class Camp {
     this.group("camp", add => {
       add(this.creature("orc", -1.55, -.95, face(-1.55, -.95) + .1, { size: 1.12 }));
       add(this.creature("goblin", 1.5, -.75, face(1.5, -.75), { size: .95 }));
-      add(this.creature("imp", -1.85, .85, face(-1.85, .85), { size: .72 }));
+      add(this.creature("goblin", -1.85, .85, face(-1.85, .85), { size: .74, look: { speed: 2 } }));
       add(this.creature("shaman", 1.75, 1.35, face(1.75, 1.35) + .2, { size: .95, look: { spell: "haste" } }));
       add(this.creature("troll", .55, -3.1, .15, { size: 1.75 }));
     });
-    this.group("patrol", add => { for (const [i, n] of ["skeleton", "deathknight", "skeleton"].entries()) Object.assign(add(this.creature(n, 0, -8, 0, { clip: "Walk", size: i === 1 ? 1.45 : 1.05 })), { march: i * 1.5 }); });
+    this.group("patrol", add => { for (const [i, n] of ["goblin", "orc", "goblin"].entries()) Object.assign(add(this.creature(n, 0, -8, 0, { clip: "Walk", size: i === 1 ? 1.25 : 1.05, look: i === 1 ? { armor: 2 } : { health: 8, count: i } })), { march: i * 1.5 }); });
     // Only the drowned wait at a dead fire.
     this.group("lost", add => { add(this.creature("wraith", -1.4, -1.6, .5, { size: 1.2 })); add(this.creature("skeleton", 1.75, -.35, -1.75, { size: 1 })); });
   }
@@ -246,34 +251,24 @@ export class Camp {
     const at = new Group();
     this.put(at, 6.4, 1.9, .12);
     at.add(props.still(props.table()));
-    // As many rocks on the map as the slider asks for, always the same ones first.
-    this.mapRocks = new InstancedMesh(props.pebble(), unitMaterial(), cols * rows);
-    this.mapRocks.castShadow = true; this.mapRocks.receiveShadow = true;
-    const order = [...Array(cols * rows).keys()].filter(i => Math.floor(i / cols) % (rows - 1) && i % cols !== 4), m = new Matrix4();
-    for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
-    this.rockSpots = order.map(i => ({ x: (i % cols - (cols - 1) / 2) * cell, z: (Math.floor(i / cols) - (rows - 1) / 2) * cell, turn: random() * TAU, size: 0, want: 0 }));
-    this.mapRocks.count = order.length; this.mapRocks.frustumCulled = false;
-    for (let i = 0; i < order.length; i++) this.mapRocks.setMatrixAt(i, m.makeScale(0, 0, 0));
-    at.add(this.mapRocks);
-    for (const [name, c, r] of [["archer", 2, 3], ["mage", 6, 5], ["cannon", 2, 8], ["sniper", 6, 9]]) {
-      const t = TOWERS[name]().root; t.scale.setScalar(.2); t.position.set((c - 4) * cell, top, (r - 5.5) * cell); at.add(t);
-      this.rockSpots = this.rockSpots.filter(s => Math.hypot(s.x - t.position.x, s.z - t.position.z) > .1);
-    }
+    this.put(props.still(props.lampPost()), 7.95, -.35, -.5);
+    this.map = new CampMap();
+    this.map.root.scale.setScalar(cell); this.map.root.position.y = top;
+    at.add(this.map.root);
     this.group("create", add => {
       add(this.creature("goblin", 4.75, 1.55, 1.75, { size: 1 }));
-      add(this.creature("orc", 8.15, 1.2, -1.45, { size: 1.12 }));
-      add(this.creature("necromancer", 6.5, -.15, .05, { size: 1.15 }));
-      const step = i => ({ x: 6.4 + (i - 2) * .02, z: 1.9 });
-      for (let i = 0; i < 3; i++) Object.assign(add(this.creature("goblin", step(i).x, step(i).z, .12, { clip: "Walk", size: .15, y: top + .02 })), { lane: i / 3 });
+      add(this.creature("orc", 8.15, 1.2, -1.45, { size: 1.12, look: { armor: 1 } }));
+      add(this.creature("shaman", 6.5, -.15, .05, { size: 1.2, look: { spell: "ward" } }));
+      for (let i = 0; i < 2; i++) Object.assign(add(this.creature(["goblin", "orc"][i], 6.4, 1.9, .12, { clip: "Walk", size: .14, y: top })), { lane: i / 2, table: at });
     });
   }
   muster() {
     this.seats = [];
-    const kinds = ["orc", "goblin", "skeleton", "imp"];
+    const kinds = ["orc", "goblin", "shaman", "troll"];
     for (let i = 0; i < 4; i++) {
       const x = (i - 1.5) * 1.62, z = -6.9 + Math.abs(i - 1.5) * .22, turn = -x * .06;
       const pole = this.put(props.still(props.pole(2.9)), x - .5, z - .55, turn), flag = this.banner(pole, 2.7);
-      this.group("lobby", add => { const a = add(this.creature(kinds[i], x + .2, z + .1, turn, { size: [1.15, 1, 1.05, .95][i] })); a.shown = a.want = 0; this.seats.push({ actor: a, flag }); });
+      this.group("lobby", add => { const a = add(this.creature(kinds[i], x + .2, z + .1, turn, { size: [1.1, 1.05, 1.05, 1.15][i], look: { spell: "haste" } })); a.shown = a.want = 0; this.seats.push({ actor: a, flag }); });
     }
   }
   podium() {
@@ -282,7 +277,7 @@ export class Camp {
     this.hero = this.creature("orc", x, z, .05, { size: 1.55, y: height(x, z) + .6 });
     this.group("victory", add => {
       add(this.hero); this.hero.cheer = .55;
-      for (const [n, dx, dz, s] of [["goblin", -2.05, .7, 1.05], ["imp", 2.1, .35, 1], ["skeleton", -2.7, -.7, 1.1], ["shaman", 2.75, 1.25, 1], ["goblin", 1.65, -1.2, 1]]) add(this.creature(n, x + dx, z + dz, Math.atan2(-dx, -dz) * .35, { size: s, pace: 1.3, look: { spell: "heal" } })).cheer = 1;
+      for (const [n, dx, dz, s, look] of [["goblin", -2.05, .7, 1.05], ["goblin", 2.1, .35, .85, { speed: 2 }], ["orc", -2.7, -.7, 1.1, { armor: 1 }], ["shaman", 2.75, 1.25, 1, { spell: "heal" }], ["goblin", 1.65, -1.2, 1, { health: 8 }]]) add(this.creature(n, x + dx, z + dz, Math.atan2(-dx, -dz) * .35, { size: s, pace: 1.3, look })).cheer = 1;
     });
     this.winnerFlag = this.banner(this.put(props.still(props.pole(3.9)), x - 1.05, z - 1.15, .1), 3.7, 1.35);
     this.banner(this.put(props.still(props.pole(2.6)), x + 3.5, z - 1.5, -.25), 2.4); this.banner(this.put(props.still(props.pole(2.6)), x - 3.7, z - 1.7, .25), 2.4);
@@ -348,7 +343,8 @@ export class Camp {
     const fire = this.fireGlow = { value: 1 }, haze = { value: this.scene.fog.color };
     // a < 0 marks what goes out with the camp fire.
     this.sprites([[0, 1, .2, 7, 6, 1, .42, .12, -.34], [15.5, 2.7, 0, 8, 7, 1, .3, .08, .36],
-      [-2.2, 1.9, -8.6, 1.9, 1.9, 1, .55, .18, .75], [2.2, 1.9, -8.6, 1.9, 1.9, 1, .55, .18, .75], [5.1, 3.95, -10.9, 3.4, 3.4, .45, .5, 1, .5], [1.6, 5.6, -31, 13, 9, 1, .45, .2, .4]], AdditiveBlending,
+      [-2.2, 1.9, -8.6, 1.9, 1.9, 1, .55, .18, .75], [2.2, 1.9, -8.6, 1.9, 1.9, 1, .55, .18, .75], [5.1, 3.95, -10.9, 3.4, 3.4, .45, .5, 1, .5], [1.6, 5.6, -31, 13, 9, 1, .45, .2, .4],
+      [-3.2, .75, -1.75, 2.6, 2.2, 1, .5, .16, -.3], [2.95, .75, -2.3, 2.6, 2.2, 1, .5, .16, -.3], [2.5, .95, -1.75, 1.5, 1.3, .35, 1, .25, -.4], [7.42, 2.1, .02, 1.5, 1.5, 1, .6, .2, -.55]], AdditiveBlending,
     `float d = max(0.0, 1.0 - length(v)); float on = k.a < 0.0 ? -k.a * fire : k.a; gl_FragColor = vec4(k.rgb * d * d * on * (.88 + .12 * sin(time * 9.0 + k.g * 40.0) * sin(time * 5.3)), 1.0);`, { fire, haze });
     const mist = [];
     for (const [x, z, w, a] of [[-6, -6.4, 17, .32], [7, -7, 18, .32], [0, -12.5, 26, .5], [-9, -14, 24, .45], [10, -15, 26, .45], [2, -21, 34, .55], [-15, -4.6, 17, .3], [-15, -9, 24, .4], [16, -5, 18, .42], [15, -9.5, 26, .5], [0, 3.4, 13, .1]]) mist.push([x, .7 + w * .02, z, w, 1.4 + w * .1, random(), random(), 0, a]);
@@ -389,7 +385,7 @@ export class Camp {
     const first = !this.shot, name = state.mode === undefined ? this.name || "title" : state.mode === "end" ? state.won ? "victory" : "defeat" : SHOTS[state.mode] ? state.mode : "title";
     if (state.free) this.free = state.free;
     if (state.width) { this.renderer.setPixelRatio(state.ratio); this.renderer.setSize(state.width, state.height, false); this.camera.aspect = state.width / state.height; this.pixels = state.height * state.ratio; }
-    if (state.coverage !== undefined) this.rockSpots.forEach((s, i) => s.want = i < Math.round(cols * rows * state.coverage / 100) ? 1 : 0);
+    this.map.set(state);
     if (state.seats) this.seats.forEach(({ actor, flag }, i) => { const color = state.seats[i]; actor.want = color === undefined ? 0 : 1; flag.set(color ?? 0x55504a); });
     if (state.winner !== undefined) for (const flag of [this.winnerFlag, this.fallenFlag, this.confetti.u.tint.value]) flag.set(state.winner);
     if (name !== this.name) {
@@ -402,8 +398,10 @@ export class Camp {
       const { x, z } = to.look, f = h.from;
       this.moon.target.position.set(x, 0, z); this.moon.position.set(x + f[0], f[1], z + f[2]); this.moon.target.updateMatrixWorld();
       this.skyUniforms.sun.value.set(...{ dusk: [.36, .43, -1], dawn: [-.45, .2, -1], ash: [.5, .3, -1], cold: [-.2, .5, -1] }[SHOTS[name].hour]);
-      const at = name === "defeat" ? [15.5, 1.7, -.8] : name === "victory" ? [-14, 2.6, 3.4] : name === "lobby" ? [1.2, 2.6, -3.2] : [0, 1.05, .1];
-      this.firePlace = new Vector3(...at); this.embers.u.at.value.set(at[0], name === "defeat" ? 1.7 : .1, at[2]);
+      const at = name === "create" ? [7.35, 2.35, .1] : name === "defeat" ? [15.5, 1.7, -.8] : name === "victory" ? [-14, 2.6, 3.4] : name === "lobby" ? [1.2, 2.6, -3.2] : [0, 1.05, .1];
+      this.fireTo = new Vector3(...at); this.powerTo = name === "create" ? .3 : 1;
+      if (!this.move) { this.firePlace = this.fireTo.clone(); this.power = this.powerTo; }
+      const hearth = name === "create" ? [0, 0, .1] : at; this.embers.u.at.value.set(hearth[0], name === "defeat" ? 1.7 : .1, hearth[2]);
       this.flies.u.at.value.set(x, 0, z); this.confetti.u.at.value.set(x, 0, z);
       this.embers.points.visible = name !== "closed" && name !== "victory" && name !== "lobby"; this.confetti.points.visible = name === "victory";
       this.flies.points.visible = name !== "defeat" && name !== "victory";
@@ -461,11 +459,13 @@ export class Camp {
     if (!this.name) return;
     this.place(dt);
     const flicker = .86 + .09 * Math.sin(t * 11.3) + .07 * Math.sin(t * 17.9 + 1) + .05 * Math.sin(t * 4.1);
-    this.fire.intensity = 26 * this.burn * flicker; this.fire.position.copy(this.firePlace); this.fire.position.x += Math.sin(t * 7.1) * .05; this.fire.position.y += Math.sin(t * 9.7) * .06;
+    // From the fire to the lamp over the map, as the camera goes there.
+    const near = 1 - Math.exp(-dt * 3.5); this.firePlace.lerp(this.fireTo, near); this.power += (this.powerTo - this.power) * near;
+    this.fire.intensity = 26 * this.burn * this.power * flicker; this.fire.position.copy(this.firePlace); this.fire.position.x += Math.sin(t * 7.1) * .05; this.fire.position.y += Math.sin(t * 9.7) * .06;
     const p = this.cloth.attributes.position, rest = this.clothRest;
     for (let i = 0; i < p.count; i++) { const x = rest[i * 3], y = rest[i * 3 + 1], loose = -y / 1.5; p.setXYZ(i, x + Math.sin(t * 1.3 + y * 2) * .03 * loose, y + .02 * loose * Math.sin(t * 2), (Math.sin(t * 2.1 + y * 3.4 + x * 1.5) * .1 + Math.sin(t * 3.7 - y * 5) * .035) * loose); }
     p.needsUpdate = true; this.cloth.computeVertexNormals();
-    if (this.name === "create") this.rocks(dt);
+    if (this.name === "create" && this.map.frame(dt)) this.renderer.shadowMap.needsUpdate = true;
     const shade = new Matrix4(), q = new Quaternion(), at = new Vector3(), size = new Vector3();
     this.everyone.forEach((a, i) => {
       if (a.root.visible) this.act(a, dt, t);
@@ -485,9 +485,10 @@ export class Camp {
       a.root.position.set(x, height(x, z), z); a.root.rotation.y = Math.PI / 2 + .2 * Math.sin(x * .4);
       a.action.timeScale = speed / ((a.made.stride || 1.4) * a.root.scale.x);
     }
-    if (a.lane !== undefined) { // the pieces on the map walk the lane
-      const d = (t * .045 + a.lane) % 1, z = (d - .5) * rows * cell; a.root.position.set(6.4 + Math.sin(.12) * z, height(6.4, 1.9) + top + .015, 1.9 + Math.cos(.12) * z);
-      a.root.scale.setScalar(.17 * smooth(0, .05, d) * smooth(1, .95, d) + .0001);
+    if (a.lane !== undefined) { // the pieces on the map walk the route
+      const { x, z, turn, size } = this.map.walk(t, a.lane), r = a.root;
+      r.position.set(x * cell, top + .012, z * cell).applyAxisAngle(up, a.table.rotation.y).add(a.table.position);
+      r.rotation.y = a.table.rotation.y + turn; r.scale.setScalar(.17 * size + .0001);
     }
     if (a.want !== undefined) { // players arrive in the lobby with a jump
       a.shown += Math.sign(a.want - a.shown) * Math.min(Math.abs(a.want - a.shown), dt * 2.6);
@@ -499,16 +500,6 @@ export class Camp {
       a.root.position.y = height(a.root.position.x, a.root.position.z) + base + jump * .3 * a.cheer;
       for (const [side, s] of [["L", 1], ["R", -1]]) if (b["arm" + side]) { b["arm" + side].rotateZ(s * (1.7 + jump * .5) * (a === this.hero && s > 0 ? .5 : 1)); }
     }
-  }
-  rocks(dt) {
-    const m = new Matrix4(), q = new Quaternion(), at = new Vector3(), size = new Vector3();
-    let change = false;
-    this.rockSpots.forEach((s, i) => {
-      if (s.size === s.want && s.placed) return;
-      change = s.placed = true; s.size += Math.sign(s.want - s.size) * Math.min(Math.abs(s.want - s.size), dt * 5);
-      const k = s.size * (1 + .6 * Math.sin(s.size * Math.PI)); this.mapRocks.setMatrixAt(i, m.compose(at.set(s.x, top + .01, s.z), q.setFromAxisAngle(up, s.turn), size.setScalar(Math.max(.0001, k))));
-    });
-    if (change) this.mapRocks.instanceMatrix.needsUpdate = this.renderer.shadowMap.needsUpdate = true;
   }
   dispose() { this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }

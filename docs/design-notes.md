@@ -64,6 +64,11 @@ or the cached shadow map would be redrawn every frame.
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in
   src/render/thumbnail-data.json.
+- Behind the menus (camp.js, in the same drawing worker) sits the goblin clan:
+  goblin, orc, shaman and troll. The golem and death knight stand over a defeat,
+  the wraith and skeleton over a lost connection. The table on the New game screen
+  holds an example map (camp-map.js): one fixed seed, laid out by the rules' own
+  rocks, checkpoints and route. It follows the settings; matches draw their own.
 - v1.43 (commit 2d0f503) is the last version with the Blender creatures and
   towers. Their gd2-*.glb Assets are kept, so going back is a release of that
   commit.

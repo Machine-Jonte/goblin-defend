@@ -1,6 +1,6 @@
 // Draws one Field: towers, creatures, projectiles, health bars and effects,
 // interpolated between the host's snapshots.
-import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Color, ShapeGeometry, Shape, Vector2, InstancedMesh, MeshBasicMaterial, Mesh, PlaneGeometry, RingGeometry, CircleGeometry, Quaternion, AnimationMixer, LoopOnce, IcosahedronGeometry, Box3, BufferGeometry, Float32BufferAttribute, DataTexture, RGBAFormat, LinearFilter } from "../vendor/three/three.module.js";
+import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Color,  InstancedMesh, MeshBasicMaterial, Mesh, PlaneGeometry, RingGeometry, CircleGeometry, Quaternion, AnimationMixer, LoopOnce, IcosahedronGeometry, Box3, BufferGeometry, Float32BufferAttribute, DataTexture, RGBAFormat, LinearFilter } from "../vendor/three/three.module.js";
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { TOWERS, UNITS } from "../rules/config.js";
@@ -9,6 +9,7 @@ import { STATUS } from "../rules/field.js";
 import { SPELLS, SPELL_RANGE } from "../rules/training.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
+import { routeArrows, layRoute } from "./route-arrows.js";
 import { BuffEffects } from "./buffs.js";
 import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel, dressUnit, lookScale } from "./looks.js";
 export const unitIcon = r => r.unit || (r.model === "skeleton" ? "wk" : "w" + r.model[0]);
@@ -47,13 +48,7 @@ export const ArenaView = class {
     this.frameColor = new Color();
     this.frameOffset = new Vector3();
     this.root.name = "arena-actors";
-    let t = new ShapeGeometry(new Shape([new Vector2(-0.16, -0.08), new Vector2(0, 0.1), new Vector2(0.16, -0.08), new Vector2(0.16, -0.16), new Vector2(0, -0.02), new Vector2(-0.16, -0.16)]));
-    t.rotateX(-Math.PI / 2), this.route = new InstancedMesh(t, new MeshBasicMaterial({
-      color: 16774358,
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false
-    }), 165 * 5), this.route.count = 0, this.route.renderOrder = 2, this.root.add(this.route), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+    this.route = routeArrows(), this.root.add(this.route), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
       color: 4521830,
       transparent: true,
       opacity: 0.45,
@@ -538,23 +533,7 @@ export const ArenaView = class {
   }
   setRoute(e) {
     this.routeCells = e;
-    let t = new Matrix4(),
-      n = new Quaternion(),
-      i = new Vector3(0, 1, 0),
-      s = 0;
-    // A route through checkpoints can walk a stretch twice: once is drawn, and
-    // both ways of a two-way stretch keep to their own side.
-    const key = (a, b) => (e[a][1] * 11 + e[a][0]) * 165 + e[b][1] * 11 + e[b][0], ways = new Set(), drawn = new Set();
-    for (let a = 0; a < e.length - 1; a++) ways.add(key(a, a + 1));
-    for (let a = 0; a < e.length - 1; a++) {
-      if (drawn.has(key(a, a + 1))) continue;
-      drawn.add(key(a, a + 1));
-      let [o, c] = e[a],
-        [l, h] = e[a + 1];
-      const side = ways.has(key(a + 1, a)) ? .2 : 0;
-      n.setFromAxisAngle(i, Math.atan2(o - l, c - h)), t.compose(new Vector3((colX(o) + colX(l)) / 2 - (h - c) * side, 0.085, (rowZ(c) + rowZ(h)) / 2 + (l - o) * side), n, new Vector3(1, 1, 1)), this.route.setMatrixAt(s++, t);
-    }
-    this.route.count = s, this.route.instanceMatrix.needsUpdate = true;
+    layRoute(this.route, e);
   }
   setCheckpoints(cells) {
     if (this.checkpoints) this.root.remove(this.checkpoints);
