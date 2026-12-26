@@ -2,3 +2,5 @@ node_modules/
 blender/out/
 .DS_Store
 index.js
+src/render/thread-bundle.txt
+src/render/thread-bundle.txt.*.tmp
