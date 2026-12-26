@@ -39,18 +39,7 @@ export const MIX = {
   "hit.mage": cue(-14, 0.12, 2, 150, 0),
   "hit.poison": cue(-13, 0.12, 2, 150, 0),
   "kill.small": cue(-8, 0.07, 3, 200, 1),
-  "kill.bony": cue(-8, 0.07, 3, 150, 1),
-  "kill.slimy": cue(-8, 0.07, 3, 200, 1),
-  "kill.ghostly": cue(-9, 0.1, 2, 150, 1),
-  "kill.stone": cue(-6, 0.12, 2, 100, 2),
   "kill.big": cue(-6, 0.1, 2, 150, 2),
-  "kill.brute": cue(0, 0.3, 1, 50, 3),
-  "kill.colossus": cue(0, 0.3, 1, 50, 3),
-  "kill.revenant": cue(0, 0.3, 1, 50, 3),
-  "arrive.brute": cue(0, 0.6, 1, 50, 3),
-  "arrive.colossus": cue(0, 0.6, 1, 50, 3),
-  "arrive.revenant": cue(0, 0.6, 1, 50, 3),
-  "arrive.sovereign": cue(0, 0.6, 1, 0, 3),
   incoming: cue(-5, 0.6, 1, 40, 2),
   income: cue(-6, 0.1, 1, 80, 2),
   leak: cue(0, 0.5, 1, 60, 3),
@@ -67,23 +56,18 @@ export const MIX = {
   click: cue(-12, 0.04, 2, 80, 1),
 };
 
-const DEATHS = {
-  ghoul: "small", goblin: "small", imp: "small",
-  skeleton: "bony", necromancer: "bony", deathknight: "bony",
-  wraith: "ghostly", golem: "stone",
-  orc: "big", shaman: "small", troll: "big", brute: "brute", colossus: "colossus", revenant: "revenant",
-};
+const DEATHS = { goblin: "small", orc: "big", shaman: "small", troll: "big" };
 // What an arena event sounds like, or nothing.
 export function cueFor(event, payload) {
   switch (event) {
     case "fire":
     case "hit": return event + "." + payload.type;
-    case "kill": return "kill." + (DEATHS[payload.unit || payload.model] || "small");
-    case "incoming": return CLIPS["arrive." + payload.kind] ? "arrive." + payload.kind : "incoming";
+    case "kill": return "kill." + (DEATHS[payload.unit] || "small");
     case "round": return "income";
     case "research": return "upgrade";
     // The curse tower's whisper suits a spell.
     case "cast": return "fire.curse";
+    case "incoming":
     case "leak": return event;
     case "dead": return "out";
   }

@@ -261,8 +261,8 @@ export class Camp {
       add(this.creature("troll", .55, -3.1, .15, { size: 1.75 }));
     });
     this.group("patrol", add => { for (const [i, n] of ["goblin", "orc", "goblin"].entries()) Object.assign(add(this.creature(n, 0, -8, 0, { clip: "Walk", size: i === 1 ? 1.25 : 1.05, look: i === 1 ? { armor: 2 } : { health: 8, count: i } })), { march: i * 1.5 }); });
-    // Only the drowned wait at a dead fire.
-    this.group("lost", add => { add(this.creature("wraith", -1.4, -1.6, .5, { size: 1.2 })); add(this.creature("skeleton", 1.75, -.35, -1.75, { size: 1 })); });
+    // Two who lost the others wait at a dead fire.
+    this.group("lost", add => { add(this.creature("shaman", -1.4, -1.6, .5, { size: 1.1, look: { spell: "ward" } })); add(this.creature("goblin", 1.75, -.35, -1.75, { size: 1 })); });
   }
   table() {
     const at = new Group();

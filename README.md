@@ -61,5 +61,5 @@ Tools used, not redistributed: Blender (GPL; files made with Blender are not
 covered by its license) and gltfpack (part of meshoptimizer, MIT).
 
 Every 3D model here is original. The ones in the game are built in code
-(`src/models/`); those in `assets/` were made in Blender for earlier versions.
+(`src/models/`); the tower `.glb` in `assets/` was made in Blender for earlier versions.
 No third-party models or textures are included.

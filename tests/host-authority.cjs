@@ -470,7 +470,7 @@ function economyDeathChecks() {
   assert.equal(guest.field.kills, 1);
   assert.equal(guest.field.lives, START_LIVES - 1);
   assert.equal(guest.field.leaked, 1);
-  field.leak({id: 9001, unit: "sovereign", lives: 100, x: 5.5, y: 16});
+  field.leak({id: 9001, unit: "troll", lives: 100, x: 5.5, y: 16});
   host.tick();
   room.drain();
   assert.equal(host.seatOf(2).place, 4);

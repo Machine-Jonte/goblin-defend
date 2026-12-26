@@ -6,7 +6,7 @@ const built = buildSync({entryPoints: [path.join(__dirname, "../src/net/snapshot
 const loaded = {exports: {}};
 new Function("module", "exports", "require", built.outputFiles[0].text)(loaded, loaded.exports, require);
 const {ArenaTrack} = loaded.exports;
-const row = (id, x, dying = 0) => [x, 3, "wk", 100, dying, id];
+const row = (id, x, dying = 0) => [x, 3, "orc", 100, dying, id];
 
 // A creature walking one tile a second, reported 10 times a second with up to
 // 60 ms of jitter, must move on every 60 Hz frame and never go backwards.

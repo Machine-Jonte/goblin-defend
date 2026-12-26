@@ -10,28 +10,17 @@ Economy: Gold Mine. These are browsing categories, not changes to tower
 models, effects, upgrade levels or combat.
 
 The send menu holds four units (see Units and the Training Ground): Goblin 30
-for three, Orc 40, Troll 80, Shaman 40, fixed on every send. The older units
-stay in `src/rules/catalog.js` with their models, out of the menu, in case they
-come back. What follows here describes those.
-
-The three new tiers increase HP/armor/speed/lives to 130000/130/1.5/12,
-155000/170/1.7/15 and 240000/220/1.9/20. Each has a model of its own with
-Walk/Idle/Death (src/models/): an obsidian giant with ember seams and horns, a
-frost skeleton with a crown and glaive, and a crowned purple demon with bat
-wings and a sceptre. The Ghoul Lord and Death Knight capes hang from the
-shoulders down the back. Their HUD thumbnails are baked in
-src/render/thumbnail-data.json, regenerated with the models (the game leaves
-them in sessionStorage; stored here as WebP to keep the bundle small).
-Abyss Sovereign is unstoppable: all damage and control effects are ignored,
-including after full snapshot restore. It follows the normal maze route
-and deducts 20 lives at the exit even against maximum-level defenses.
-The test also covers repeat prices, setup locking, all-rival host routing,
-stats counts, snapshot keys used by maps, and deterministic full replay.
+for three, Orc 40, Troll 80, Shaman 40, fixed on every send. They are all the
+creatures there are. Eleven older ones (Imp, Ghoul, Skeleton, Wraith,
+Necromancer, Death Knight, Golem, Ghoul Lord, Colossus, Revenant, Sovereign)
+were deleted; commit 71f596a is the last with their models, stats and sounds. A
+snapshot from before that still names one plays on: the creature walks with its
+saved health and is drawn as a goblin, and those still waiting in a wave are left
+out (tests/retired-units.cjs).
 Every creature, every tower, the scenery, the portals and the projectiles are
 built in three.js code when the game loads: src/models/kit.js has the shapes,
 the bones and the Walk/Idle/Death motion, creatures.js the list of units (a file
-each for the four on the menu, undead.js, demons.js and stone.js for the
-others), towers-*.js the towers, scenery.js, portals.js and props.js the rest.
+each), towers-*.js the towers, scenery.js, portals.js and props.js the rest.
 All of them share one material; what a surface is (matte, metal, glossy,
 glowing) is carried in the vertex colour's alpha, and unit-shader.js reads it. A
 tower is 2-4 meshes: what stands still is one, what aims, fires or idles are its
@@ -50,10 +39,10 @@ every frame.
   that meet at less than `edge` degrees share their light, `soft` lays more
   rings between the given ones, and colours chosen per facet run into each other
   unless the part is `crisp`. figure.js has what they share: hands, feet, ears,
-  eyes, straps; outfit.js skulls, bones, rocks, armour, robes, capes and wings.
-  A body of the four on the menu is 6,400-7,700 triangles, with everything
+  eyes, straps; outfit.js a rib cage.
+  A body is 6,400-7,700 triangles, with everything
   trained 8,000-10,000 (the troll 8,600 and 11,600; the orc 9,500 and 14,900; the shaman, dressed anew for
-  each spell, 11,200-12,000 and up to 13,600, 1,800 of it for the paint on its skin); the others are 4,900-12,500. Rings along a path have to
+  each spell, 11,200-12,000 and up to 13,600, 1,800 of it for the paint on its skin). Rings along a path have to
   go forward all the time, or the part turns inside out.
 - How big a creature is in a match is its `scale` in rules/catalog.js, not its model:
   goblin, then the shaman a little bigger, the orc, and the troll by far the biggest.
@@ -80,8 +69,8 @@ every frame.
   `RUN.duty` is how much of the time a foot stands; under .5 both leave the ground.
   A limb that follows its hand or foot through a wide swing uses `rig.grasp`; `rig.plant` looks for
   the joints by trial and jumps when the hand comes near the shoulder, or the foot the hip.
-- Deaths are in src/models/fall.js. A style (`DEATHS`: back, crumple, front, staff,
-  heap; the troll has its own) is only a few poses with their times, the last one
+- Deaths are in src/models/fall.js. A style (`DEATHS`: back, crumple, front, staff;
+  the troll has its own) is only a few poses with their times, the last one
   roughly lying. `fall()` does the rest from the creature's own shape: it lets the
   joints give way until arms, head, wings and weapon lie on the ground, bakes the
   fall at 30 Hz and at every moment lets the ground carry whatever is lowest. The
@@ -102,7 +91,7 @@ every frame.
   (`PLANTS` in models/scenery.js); the tall trees and stumps are `giant()` and `stump()`
   in camp-props.js, as the camera there stands among the trunks. `scenery()` keeps
   the fire, the table, the patrol's path and the view of each camera clear. The clan:
-  goblin, orc, shaman and troll. the wraith and skeleton stand by a lost connection.
+  goblin, orc, shaman and troll. A shaman and a goblin wait out a lost connection.
   A won match ends in a feast (`feast()`: the hoard, torches and a tall fire) and a lost
   one in a wreck (`wreck()`: broken gear, embers, smoke and low mist), both in the same
   woods. What the clan does there is in camp-moves.js: poses made for this scene only,
@@ -116,7 +105,8 @@ every frame.
   holds an example map (camp-map.js): one fixed seed, laid out by the rules' own
   rocks, checkpoints and route. It follows the settings; matches draw their own.
 - v1.43 (commit 2d0f503) is the last version with the Blender creatures and
-  towers; the Ghoul stayed one for longer (gd2-ghoul-2.glb). Their gd2-*.glb Assets are kept, so going back is a release of that
+  towers; the Ghoul stayed one for longer (gd2-ghoul-2.glb). Their gd2-*.glb Assets are kept in
+  AppFold (of them, only the towers' is still here), so going back is a release of that
   commit.
 Towers turn to aim, so every part of a model has to sit on its frame from all
 sides. The earlier third-party models and their credits are gone.
@@ -477,18 +467,18 @@ The test loads the shipped Field and tower/creature definitions, uses
 10% obstacles and deterministic seeds 19/37/73, builds legal mazes with
 the same center-prioritized placement policy, spends leftover gold on
 base towers, and steps real combat at 30Hz until every creature resolves.
-Send times include the existing HP growth, so the late Ghoul Lord has
-160,000 HP at 480s, not just its listed base HP.
+A send grows with the round it is made in (a round is 30s here): an Orc at 540s
+has 3,600 HP and a Troll at 900s 39,000, not just the listed base HP.
 
-Representative results on all three seeds:
-- 200 send budget, Goblins at 80s: 180 gold of base Siege leaks 1-2;
-  one level-2 Siege plus a base Siege (200 total) leaks one at most.
-- 600 send budget, Skeleton at 160s: 600 of base Crossbows leaks;
-  three level-3 Crossbows plus a base Crossbow (600 total) stop it.
-- 10,000 send budget, Ghoul Lord at 480s: about 9,900-9,990 in base
-  Snipers plus base Frost/Drum/Totem removes only 20-24% HP and leaks;
-  three level-5 Snipers, two base Snipers and the same support (9,990)
-  kill it. Better towers/upgrades are required, not cheap basic spam.
+Results on all three seeds, gold spent on defence:
+- Goblins at 80s: 240 gold of base Siege towers leaks up to one; one level-2
+  Siege for the same gold stops all four.
+- Orc at 540s: 1,590 of base Crossbows leaks it; level-3 Crossbows for the same
+  gold stop it.
+- Troll at 900s: about 10,000 in base Snipers (all that fit) plus base
+  Frost/Drum/Totem takes off about a quarter of its HP and leaks it; six level-5
+  Snipers and the same support (29,970) stop it. Better towers/upgrades are
+  required, not cheap basic spam.
 
 The suite also demonstrates affordable counters for every other sending
 creature, tests all sixteen actual upgrade paths/affordability, fixed

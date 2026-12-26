@@ -4,7 +4,6 @@ import { Vector3 } from "../vendor/three/three.module.js";
 import { TOWERS, GOAL } from "../rules/config.js";
 import { COMBOS, footprint } from "../rules/towers.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
-import { unitIcon } from "../render/arena.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
 import { RESEARCH } from "../rules/research.js";
@@ -128,7 +127,7 @@ export const Game = class {
     this.creatureEnds ||= new Map();
     if (this.creatureEnds.has(creep.id) && time !== -Infinity) return;
     const end = {id: creep.id, x: creep.x, y: creep.y, T: time,
-      key: unitIcon(creep), hp: 0, dying: event === "kill", exiting: event === "leak"};
+      key: creep.unit, hp: 0, dying: event === "kill", exiting: event === "leak"};
     this.pendingCreatureEnds.set(creep.id, end);
     this.creatureEnds.set(creep.id, end);
   }
@@ -390,7 +389,7 @@ export const Game = class {
         id: o.id,
         x: o.x,
         y: o.y,
-        key: unitIcon(o),
+        key: o.unit,
         hp: o.hp / o.maxHp * 100,
         dying: !!o.dying,
         status: a.statusBits(o),

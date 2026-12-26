@@ -82,13 +82,13 @@ const {interpolateShots, interpolateCreeps} = require("../src/net/snapshot.js");
   assert(state.dynamic.includes(pooled.uuid));
 
   let indexes = 0;
-  const oldShots = [{...shot}], oldCreeps = [[1,2,"wg",100,0,3]];
+  const oldShots = [{...shot}], oldCreeps = [[1,2,"goblin",100,0,3]];
   for (const rows of [oldShots, oldCreeps]) {
     const map = rows.map;
     rows.map = function (...args) { indexes++; return map.apply(this,args); };
   }
   const snapshot = {prev:{sh:oldShots,c:oldCreeps},
-    cur:{sh:[{...shot,x:5}],c:[[2,3,"wg",100,0,3]]},at:1,prevAt:.9};
+    cur:{sh:[{...shot,x:5}],c:[[2,3,"goblin",100,0,3]]},at:1,prevAt:.9};
   for (let i = 0; i < 100; i++) {
     interpolateShots(snapshot,1.05);
     interpolateCreeps(snapshot,1.05);

@@ -1,6 +1,6 @@
 // What can be built where: obstacle layouts for a seed, rock and build specs,
 // and the plain copy of a field the bot plans against.
-import { START, GOAL, UNITS, UNIT_KEYS, TOWERS } from "./config.js";
+import { START, GOAL, UNITS, TOWERS } from "./config.js";
 import { seededRandom } from "./grid.js";
 import { cellIndex, distanceField, FAR } from "./path.js";
 export const obstacleCoverageDefault = 10;
@@ -61,22 +61,9 @@ export function matchCheckpoints(seed, obstacles, count = checkpointsDefault) {
   return [];
 }
 const sendingRoster = {
-  ghoul: {
-    name: "Ghoul",
-    model: "ghoul",
-    cost: 10,
-    hp: 160,
-    speed: 1.75,
-    armor: 0,
-    lives: 1,
-    n: 1,
-    tint: null,
-    scale: 1
-  },
   goblin: {
     name: "Goblin",
     description: "A quick, frail pack. Towers that shoot one at a time cannot keep up; splash stops it, and slows bite it harder than anyone.",
-    model: "ghoul",
     cost: 40,
     hp: 63,
     speed: 2.2,
@@ -84,178 +71,46 @@ const sendingRoster = {
     lives: 1,
     n: 4,
     close: .6,
-    tint: null,
     scale: .61,
     slowed: 1.5
   },
   orc: {
     name: "Orc",
     description: "Big and tough. Splash hardly hurts it; strong single shots do.",
-    model: "orc",
     cost: 40,
     hp: 290,
     speed: 1.4,
     armor: 2,
     lives: 3,
     n: 1,
-    tint: null,
     scale: 1,
     resist: 0.5
   },
   troll: {
     name: "Troll",
     description: "Huge, slow and dear. Its wounds close all the time, even under fire: hit it hard, or poison it to halve its healing.",
-    model: "orc",
     cost: 80,
     hp: 590,
     speed: 1.1,
     armor: 2,
     lives: 5,
     n: 1,
-    tint: null,
     scale: 1.3,
     regrowth: .01
-  },
-  skeleton: {
-    name: "Skeleton",
-    model: "skeleton",
-    cost: 600,
-    hp: 2400,
-    speed: 1.8,
-    armor: 16,
-    lives: 2,
-    n: 1,
-    tint: null,
-    scale: 1
-  },
-  imp: {
-    name: "Imp",
-    model: "ghoul",
-    cost: 1000,
-    hp: 4000,
-    speed: 2.8,
-    armor: 8,
-    lives: 3,
-    n: 1,
-    tint: 0xe05743,
-    scale: .85
-  },
-  wraith: {
-    name: "Wraith",
-    model: "skeleton",
-    cost: 1600,
-    hp: 6500,
-    speed: 2.4,
-    armor: 24,
-    lives: 3,
-    n: 1,
-    tint: 0x80d8e6,
-    scale: 1.1
-  },
-  golem: {
-    name: "Stone Golem",
-    model: "orc",
-    cost: 4000,
-    hp: 22000,
-    speed: 1.05,
-    armor: 50,
-    lives: 5,
-    n: 1,
-    tint: 0x849892,
-    scale: 1.5
-  },
-  necromancer: {
-    name: "Necromancer",
-    model: "skeleton",
-    cost: 6000,
-    hp: 32000,
-    speed: 1.65,
-    armor: 40,
-    lives: 6,
-    n: 1,
-    tint: 0x9853b7,
-    scale: 1.3
-  },
-  deathknight: {
-    name: "Death Knight",
-    model: "skeleton",
-    cost: 8000,
-    hp: 42000,
-    speed: 1.8,
-    armor: 80,
-    lives: 8,
-    n: 1,
-    tint: 0x5c758f,
-    scale: 1.5
-  },
-  brute: {
-    name: "Ghoul Lord",
-    model: "ghoul",
-    cost: 10000,
-    hp: 62000,
-    speed: 1.4,
-    armor: 90,
-    lives: 10,
-    n: 1,
-    tint: 0xb85567,
-    scale: 1.7
-  },
-  colossus: {
-    name: "Infernal Colossus",
-    model: "orc",
-    cost: 15000,
-    hp: 130000,
-    speed: 1.5,
-    armor: 130,
-    lives: 12,
-    n: 1,
-    tint: 0xc74c24,
-    scale: 1.8
-  },
-  revenant: {
-    name: "Frost Revenant",
-    model: "skeleton",
-    cost: 22000,
-    hp: 155000,
-    speed: 1.7,
-    armor: 170,
-    lives: 15,
-    n: 1,
-    tint: 0x81e5ed,
-    scale: 1.85
   },
   shaman: {
     name: "Shaman",
     description: "Walks with your other creatures and casts its one spell on them.",
-    model: "ghoul",
     cost: 40,
     hp: 220,
     speed: 1.8,
     armor: 0,
     lives: 1,
     n: 1,
-    tint: null,
     scale: .58
-  },
-  sovereign: {
-    name: "Abyss Sovereign",
-    unstoppable: true,
-    description: "Unstoppable: immune to all damage, slows and stuns. Follows the maze and costs 20 lives on escape.",
-    model: "ghoul",
-    cost: 32000,
-    hp: 240000,
-    speed: 1.9,
-    armor: 220,
-    lives: 20,
-    n: 1,
-    tint: 0xb14edd,
-    scale: 1.95
   }
 };
-// Only the units of the Training Ground (training.js) are in the send menu. The
-// others are kept here with their models, ready to come back.
 Object.assign(UNITS, sendingRoster);
-UNIT_KEYS.push(...Object.keys(sendingRoster));
 export const simulationCopy = value => JSON.parse(JSON.stringify(value));
 const rockRemoverSpec = {
   name: "Rock Remover",

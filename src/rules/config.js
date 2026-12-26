@@ -41,62 +41,6 @@ export const SELL_REFUND = .7;
 export const sellValue = tower => tower.type === "mine" ? 0 : Math.floor(tower.spent * (TOWERS[tower.type].refund ?? SELL_REFUND));
 // Filled in by catalog.js.
 export const UNITS = {};
-export const UNIT_KEYS = [];
 // Creatures come tougher every round, for everyone alike: health and armour.
 export const ROUND_GROWTH = 1.15;
 export const unitGrowth = round => ROUND_GROWTH ** Math.max(0, round - 1);
-export function waveSpec(r) {
-  let e = r % 10 === 0 ? "boss" : r % 4 === 0 ? "fast" : r % 3 === 0 ? "armored" : "plain",
-    t = Math.round(45 * Math.pow(1.18, r - 1)),
-    n = {
-      model: "ghoul",
-      tint: 10134927,
-      scale: .85,
-      speed: 1.6,
-      armor: 0,
-      lives: 1,
-      hp: t,
-      count: 5 + Math.floor(r / 3)
-    };
-  switch (e) {
-    case "boss":
-      return {
-        ...n,
-        kind: e,
-        model: "orc",
-        tint: 6970061,
-        scale: 1.4,
-        hp: t * 9,
-        count: 1 + Math.floor(r / 10),
-        speed: 1.05,
-        lives: 5,
-        armor: 3
-      };
-    case "fast":
-      return {
-        ...n,
-        kind: e,
-        model: "ghoul",
-        tint: 10084474,
-        scale: .7,
-        hp: Math.round(t * .6),
-        speed: 2.4
-      };
-    case "armored":
-      return {
-        ...n,
-        kind: e,
-        model: "skeleton",
-        tint: 12105928,
-        scale: .9,
-        hp: Math.round(t * 1.1),
-        armor: 2 + Math.floor(r / 4),
-        speed: 1.3
-      };
-    default:
-      return {
-        ...n,
-        kind: e
-      };
-  }
-}

@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const {Field} = require("../src/rules/field.js");
 const {RESEARCH_KEYS} = require("../src/rules/research.js");
 const {TOWERS:towers, UNITS:units} = require("../src/rules/config.js");
-const {SEND_KEYS} = require("../src/rules/training.js");
+const {SEND_KEYS, unitStats} = require("../src/rules/training.js");
 const {matchObstacles:obstacles} = require("../src/rules/catalog.js");
 const candidates = [];
 for (let r = 1; r < 14; r++) for (let c = 0; c < 11; c++)
@@ -38,10 +38,11 @@ function scenario(unit, type, level, budget, time, seed = 19, support = []) {
     hurt(creep,amount,shot);
     damage += hp-creep.hp;
   };
-  field.receive(unit,2,1+Math.floor(time/30));
+  const round = 1+Math.floor(time/30);
+  field.receive(unit,2,round);
   for (let tick = 0; tick < 5400 && (field.queue.length || field.creeps.length); tick++) field.step();
   assert.equal(field.queue.length + field.creeps.length,0,"Combat finishes");
-  const hp = Math.round(units[unit].hp*(1+time/160))*units[unit].n;
+  const hp = unitStats(unit,{},round).hp*units[unit].n;
   return {unit,type,level:level+1,budget,spent,count,time,seed,
     kills:field.kills,leaks:field.leaked,damage:Math.round(damage),hp};
 }
@@ -98,8 +99,8 @@ function economyChecks() {
   const copy = new Field(1, {researched: RESEARCH_KEYS});
   copy.restore(auraField.snapshot(true,true));
   assert.deepEqual(copy.snapshot(true,true).full,auraField.snapshot(true,true).full);
-  auraField.receive("golem",2,11);
-  copy.receive("golem",2,11);
+  auraField.receive("troll",2,11);
+  copy.receive("troll",2,11);
   for(let i=0;i<300;i++) {auraField.step();copy.step();}
   assert.deepEqual(copy.snapshot(true,true).full,auraField.snapshot(true,true).full,
     "Two simulations agree on upgraded towers, auras, damage and routing");
@@ -155,7 +156,7 @@ function progressionChecks() {
   // armor-piercing bolts, or the existing minimum physical damage.
   const field=new Field(1, {researched: RESEARCH_KEYS});
   for (const [kind,amount,expected] of [["arrow",140,50],["arrow",20,5],["bolt",140,140],["frost",140,140]]) {
-    const creep={hp:1000,maxHp:1000,armor:units.brute.armor};
+    const creep={hp:1000,maxHp:1000,armor:90};
     field.hurt(creep,amount,{kind});
     assert.equal(1000-creep.hp,expected);
   }
@@ -172,36 +173,36 @@ function run() {
     const earlyBase = scenario("goblin","siege",0,250,80,seed);
     assert(early.kills >= earlyBase.kills);
     rows.push(earlyBase,early);
-    const mid = scenario("skeleton","archer",2,1600,160,seed);
-    const midBase = scenario("skeleton","archer",0,1600,160,seed);
+    const mid = scenario("orc","archer",2,1600,540,seed);
+    const midBase = scenario("orc","archer",0,1600,540,seed);
     assert.equal(mid.leaks,0);
-    assert(mid.damage >= midBase.damage);
+    assert(midBase.leaks > 0 && mid.damage > midBase.damage);
     rows.push(midBase,mid);
     const support = [["mage",0],["drum",0],["totem",0]];
-    const lateBase = scenario("brute","sniper",0,30000,300,seed,support);
-    const late = scenario("brute","sniper",4,30000,300,seed,support);
+    const lateBase = scenario("troll","sniper",0,30000,900,seed,support);
+    const late = scenario("troll","sniper",4,30000,900,seed,support);
     assert(lateBase.leaks > 0 && lateBase.damage < lateBase.hp*.5);
     assert.equal(late.leaks,0);
     assert(late.spent <= 30000 && late.spent >= 29000);
     rows.push(lateBase,late);
   }
-  const starter = scenario("ghoul","watch",1,60,60);
+  const starter = scenario("shaman","watch",1,60,0);
   assert.equal(starter.leaks,0);
-  const imp = scenario("imp","archer",3,5000,160,19,[["mage",0]]);
-  assert.equal(imp.leaks,0);
-  const golem = scenario("golem","sniper",4,10500,320);
-  assert.equal(golem.leaks,0);
-  const knight = scenario("deathknight","sniper",4,12000,480,19,[["mage",0],["drum",0],["totem",0]]);
-  const knightBase = scenario("deathknight","sniper",0,12000,480,19,[["mage",0],["drum",0],["totem",0]]);
-  assert(knight.damage > knightBase.damage,"Expensive upgrades still outperform base spam against Death Knight");
-  assert(knight.leaks <= knightBase.leaks);
-  rows.push(starter,imp,golem,knight);
+  const pack = scenario("goblin","archer",3,5000,750,19,[["mage",0]]);
+  assert.equal(pack.leaks,0);
+  const troll = scenario("troll","sniper",4,10500,900);
+  assert.equal(troll.leaks,0);
+  const orc = scenario("orc","sniper",4,12000,900,19,[["mage",0],["drum",0],["totem",0]]);
+  const orcBase = scenario("orc","sniper",0,12000,900,19,[["mage",0],["drum",0],["totem",0]]);
+  assert(orc.damage > orcBase.damage,"Expensive upgrades still outperform base spam against a late Orc");
+  assert(orc.leaks <= orcBase.leaks);
+  rows.push(starter,pack,troll,orc);
   for (const [unit,type,level,budget,time,support] of [
     ["goblin","watch",1,225,60,[]],
     ["orc","archer",2,525,100,[]],
-    ["wraith","sniper",2,3650,120,[["mage",0]]],
+    ["shaman","sniper",2,3650,800,[["mage",0]]],
     ["troll","sniper",3,5100,180,[["mage",0]]],
-    ["necromancer","sniper",3,18000,240,[["mage",0],["drum",0],["totem",0]]]
+    ["troll","sniper",3,18000,900,[["mage",0],["drum",0],["totem",0]]]
   ]) {
     const result = scenario(unit,type,level,budget,time,19,support);
     assert.equal(result.leaks,0);

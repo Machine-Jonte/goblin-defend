@@ -4,7 +4,6 @@ import { escapeHtml } from "./hud.js";
 import { bestRounds, keepBest } from "./best.js";
 import { checkpointsDefault, checkpointsMax, obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
 import { BOT_LEVEL_NAMES, botLevel } from "../rules/bot.js";
-import { homepageDemo } from "./demo.js";
 import { THEME_CSS } from "./theme.js";
 import { SOUND_CSS, soundSettings, bindSoundSettings } from "./sound-settings.js";
 import { MenuScene } from "../render/camp-thread.js";
@@ -215,7 +214,6 @@ export const Menu = class {
   }
   // close: the id of the wooden cross on the title, where a screen has a way back.
   show(title, e, { close, painted, ...scene } = {}) {
-    if (homepageDemo) homepageDemo.setActive(false);
     // The last sight of the battle stays, dimmed, until the next scene is drawn.
     const overBattle = this.mode === "end" && !this.scene.drawn && !this.scene.broken;
     this.el.classList.toggle("over-battle", overBattle);
@@ -254,7 +252,6 @@ export const Menu = class {
     };
   }
   hide() {
-    if (homepageDemo) homepageDemo.setActive(false);
     (world.displayCanvas || world.renderSurface).style.visibility = "visible";
     world.needsRender = true;
     this.el.classList.remove("demo-home");
