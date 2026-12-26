@@ -4,6 +4,7 @@
 import { BufferAttribute, BufferGeometry, Color, DataTexture, Euler, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PlaneGeometry, Quaternion, RepeatWrapping, ShaderMaterial, SRGBColorSpace, Vector3 } from "../vendor/three/three.module.js";
 import { loaded } from "../models/models.js";
 import { CASTS, SWAYS, FIRES, taken } from "../models/scenery.js";
+import { cliffFoot, cliffHeight } from "../models/cliff.js";
 import { seededRandom } from "../rules/grid.js";
 import { blow } from "./wind.js";
 
@@ -16,9 +17,12 @@ const REACH = { "tree-pine": 1, "tree-fir": 1.05, "tree-far": 1.05, stump: .5, l
 const EDGE = [
   ["tree-pine", -7.5, -6.6, .8], ["tree-pine", -7.6, -3.2, .74], ["tree-pine", -7.7, .7, .82], ["tree-pine", -7.55, 4.3, .72], ["tree-pine", -7.7, 7.2, .85],
   ["tree-pine", 8.1, -6, .85], ["tree-pine", 7.9, -2.3, .72], ["tree-pine", 8.2, 1.9, .86], ["tree-pine", 7.9, 5.6, .74], ["tree-pine", 7.9, 8.4, .82],
-  ["tree-pine", -5.6, -10, .85], ["tree-pine", 5.7, -10.1, .9], ["tree-pine", -7.1, 10.9, .8], ["tree-pine", 7.3, 10.9, .84],
-  // On top of the cave.
-  ["tree-fir", -2.7, -11.5, .85], ["tree-fir", .3, -11.9, 1], ["tree-fir", 3, -11.6, .9], ["tree-pine", -4.6, -11.4, .8], ["tree-pine", 4.7, -11.6, .8], ["fern", -1.7, -11.2, 1], ["fern", 1.5, -11.3, 1.1],
+  ["tree-pine", -7.1, 10.9, .8], ["tree-pine", 7.3, 10.9, .84],
+  // Along the top of the cliff.
+  ["tree-pine", -8.3, -10.5, .8], ["tree-pine", -6.6, -10.75, .9], ["tree-fir", -5, -11.4, .9], ["tree-pine", -3.4, -11.1, .8], ["tree-fir", -1.5, -11.9, .9], ["tree-pine", .6, -11.5, .75], ["tree-fir", 2.4, -11.9, 1], ["tree-pine", 4.2, -11, .85], ["tree-fir", 5.8, -11.3, .9], ["tree-pine", 7.3, -10.6, .85], ["tree-pine", 9.1, -10.5, .8],
+  // Young ones at its very edge, leaning out into the picture.
+  ...[[-12.6, .8], [-10.9, .62], [-9.5, .75], [-7.6, .6], [-5.7, .72], [-4.3, .5], [4.9, .6], [6.3, .75], [8.2, .6], [9.9, .78], [11.6, .62], [13.4, .8]].map(([x, size]) => ["tree-pine", x, cliffFoot(x) - 1.05, size, x, cliffHeight(x) - .45]),
+  ["fern", -4.3, -10.9, 1], ["fern", -2.4, -10.95, 1.1], ["fern", -.4, -11, 1], ["fern", 1.6, -11, 1.1], ["fern", 3.2, -10.9, .9], ["fern", 4.9, -10.9, 1.1],
   ["stump", -7.05, -1.2, .9], ["log", -7.4, 2.5, .72, 1.45], ["stump", 7.1, 3.8, 1], ["log", 7.35, -4.3, .75, 1.75], ["stump", 6.9, -7.9, .85], ["log", -7.3, 9.1, .7, .5], ["rock-moss", 7, -.4, .9], ["rock-moss", -7, 6, .85], ["rock-moss", 6.95, 7.2, .8], ["rock-moss", -6.9, -5, .8]
 ];
 // Low plants: how many, and how deep in the forest each starts, in cells from the kerb.
@@ -28,18 +32,21 @@ const between = (from, to, v) => Math.max(0, Math.min(1, (v - from) / (to - from
 // How far outside the kerb a point lies.
 const depth = (x, z) => Math.max(Math.abs(x) - 5.95, Math.abs(z) - 7.95);
 
+// Too near the edge of the cliff, on top or below, for something that reaches `r`.
+const onCliff = (x, z, r) => { const back = cliffFoot(x) - z; return back > -r - .7 && back < 1.75 + r * .3; };
+
 export function surroundings(world) {
   const random = seededRandom(71), scenery = new Group(), library = loaded.get("gd2scenery").root, spots = new Map();
   scenery.name = "forest-surroundings";
-  const add = (kind, x, z, size, turn = random() * Math.PI * 2) => (spots.get(kind) || spots.set(kind, []).get(kind)).push([x, world.groundHeight(x, z) - .03, z, size, turn]);
+  const add = (kind, x, z, size, turn = random() * Math.PI * 2, y = world.groundHeight(x, z) - .03) => (spots.get(kind) || spots.set(kind, []).get(kind)).push([x, y, z, size, turn]);
   const clear = (x, z, r) => !(Math.abs(x) < 5.95 + r && Math.abs(z) < 7.95 + r) && Math.abs(x) > 1.45 + r;
-  for (const [kind, x, z, size, turn] of EDGE) add(kind, x, z, size, turn);
+  for (const [kind, x, z, size, turn, y] of EDGE) add(kind, x, z, size, turn, y);
   // The woods behind them, old and close together, to the edge of the widest screen.
   const FAR = world.quality === "high" ? 34 : 24, stems = EDGE.filter(([kind]) => kind.startsWith("tree")).map(([, x, z]) => [x, z]);
   for (let i = 0; i < 9000; i++) {
     const x = (random() * 2 - 1) * FAR, z = random() * 35 - 20, out = depth(x, z), size = .95 + random() * .5 + between(2, 9, out) * .55;
     // A crown leans away from the board on the screen, but its shadow falls west and north.
-    if (out < 2.6 + (size - 1) * 1.6 + (x > 6 ? .8 : 0) || (Math.abs(x) < 5.6 && z < 0 && z > -11.4) || (Math.abs(x) < 3 && z > 0 && z < 12.4)) continue;
+    if (out < 2.6 + (size - 1) * 1.6 + (x > 6 ? .8 : 0) || (z < 0 && onCliff(x, z, size)) || (Math.abs(x) < 3 && z > 0 && z < 12.4)) continue;
     if (stems.some(([X, Z]) => Math.hypot(X - x, Z - z) < 1 + size * .5)) continue;
     stems.push([x, z]);
     add(out < 4.2 ? "tree-fir" : "tree-far", x, z, size);
@@ -50,7 +57,7 @@ export function surroundings(world) {
     for (let i = 0; i < count * 14 && left; i++) {
       // Thicker the deeper in, so the ground beside the board stays quiet.
       const x = (random() * 2 - 1) * 10.5, z = (random() * 2 - 1) * 12, size = .72 + random() * .5, r = REACH[kind] * size;
-      if (random() > between(from, from + .9, depth(x, z) - r * .5) || !clear(x, z, r)) continue;
+      if (random() > between(from, from + .9, depth(x, z) - r * .5) || !clear(x, z, r) || onCliff(x, z, r * .5)) continue;
       if (taken.some(b => x > b[0] - r * .6 && x < b[2] + r * .6 && z > b[1] - r * .6 && z < b[3] + r * .6)) continue;
       const apart = kind === "tuft" ? .2 : .4;
       if ([...spots.values()].some(list => list.some(([X, , Z]) => Math.hypot(X - x, Z - z) < apart))) continue;

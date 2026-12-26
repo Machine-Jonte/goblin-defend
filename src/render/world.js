@@ -4,6 +4,7 @@ import { MeshStandardMaterial, Scene, Color, PerspectiveCamera, HemisphereLight,
 import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { START, GOAL } from "../rules/config.js";
 import { loaded } from "../models/models.js";
+import { cliffRise } from "../models/cliff.js";
 import { shadeUnits } from "../models/unit-shader.js";
 import { Village } from "./village.js";
 import { surroundings, forestFloor, MIST } from "./surroundings.js";
@@ -130,11 +131,10 @@ export const World = class {
   groundHeight(x, z) {
     const smooth = (from, to, v) => { const t = Math.max(0, Math.min(1, (v - from) / (to - from))); return t * t * (3 - 2 * t); };
     const out = Math.max(Math.abs(x) - 5.95, Math.abs(z) - 7.95), far = smooth(1.5, 7, out);
-    const hill = smooth(8.9, 11.4, -z) * smooth(7.5, 2.5, Math.abs(x + Math.sin(z) * .4)) * 2.9;
     // Trodden up to the height of the board where they come out and where they leave.
     const lane = smooth(1.9, 1.2, Math.abs(x)) * (z < 0 ? smooth(-9.6, -9, z) : smooth(8.7, 7.9, z)) * .33;
     return -0.32 + (out > -.4 ? lane : 0) + Math.sin(x * 1.7) * Math.sin(z * 1.3) * 0.03 * Math.max(0, Math.min(1, out)) +
-      far * (.5 + Math.sin(x * .5 + 1) * Math.cos(z * .43) * .45) + hill;
+      far * (.5 + Math.sin(x * .5 + 1) * Math.cos(z * .43) * .45) + cliffRise(x, z);
   }
   // The forest floor, out past the edge of any screen, where the mist has it.
   ground() {
@@ -205,6 +205,9 @@ export const World = class {
     this.scene.add(this.village);
     this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z + CAVE)];
     this.creaturePortalMaterials = new WeakMap();
+    const cliff = loaded.get("gd2portals").root.getObjectByName("cliff").clone();
+    cliff.traverse(mesh => mesh.castShadow = mesh.receiveShadow = true);
+    this.scene.add(cliff);
     this.scene.add(surroundings(this));
   }
   // The cave the creatures walk out of: the rock from models/portals.js, the dark

@@ -194,7 +194,7 @@ function join(pieces) {
   return out;
 }
 // The ground they, the cave and the village stand on, as [x0, z0, x1, z1], for what grows between them.
-export const taken = [[-4.9, -13, 4.9, -8.1], [-1.9, -8.2, 1.9, -7.7], [-6.1, 7.9, 6.1, 10.6]];
+export const taken = [[-3.6, -10.6, 3.6, -8.1], [-1.9, -8.2, 1.9, -7.7], [-6.1, 7.9, 6.1, 10.6]];
 function landmarks() {
   return join(LANDMARKS.map(([build, x, z, turn = 0, size = 1], i) => {
     const k = new Kit(), sin = Math.sin(turn / DEG) * size, cos = Math.cos(turn / DEG) * size;
