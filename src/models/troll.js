@@ -62,7 +62,7 @@ function skirt(k) {
 function club(k, open) {
   const at = y => flip(plus(open(.092, 0, .034), open.across, y), -1), side = flip(open.reach, -1), tied = (y, r) => k.limb(ROPE, [-.036, -.026, .026, .036].map(d => at(y + d)), [r - .03, r + .012, r + .012, r - .03], { n: 9, ref: side });
   k.on("foreR").limb((c, m, i) => i % 3 ? 0x7a4c2b : 0x5d3820, [-.24, -.05, .14, .34].map(at), [.036, .044, .042, .056], { n: 6, ref: side });
-  k.limb((c, n) => n[1] > .55 ? MOSSTIP : n[1] > .30 && c[2] % .1 > .05 ? 0x6f9040 : STONE, [.25, .31, .42, .55, .65, .69].map(at), [.080, .145, .176, .172, .118, .040], { n: 9, ref: side, jitter: .07 });
+  k.limb((c, n) => n[1] > .62 && c[2] % .1 > .055 ? 0x7c9a4e : STONE, [.25, .31, .42, .55, .65, .69].map(at), [.080, .145, .176, .172, .118, .040], { n: 9, ref: side, jitter: .07 });
   tied(.36, .165);
   k.gear("health", 6, () => {
     tied(.49, .176), tied(.61, .148);
