@@ -121,7 +121,7 @@ function startMatch(r, coverage = obstacleCoverageDefault, rules = {}) {
       if (e === "identity") {
         if (!match || match.net !== r) return;
         if (t.error) {
-          forgetGame(r.id);
+          if (!t.moved) forgetGame(r.id);
           r.leave();
           match = null;
           soundPhase();
@@ -191,7 +191,7 @@ function startSolo() {
 }
 async function createRoom(coverage = obstacleCoverageDefault, rules = {}) {
   try {
-    const identity = await seatIdentity();
+    const identity = seatIdentity();
     let r = await sdk.rooms.create({
       maxPlayers: MAX_SEATS,
       open: true
@@ -203,7 +203,7 @@ async function createRoom(coverage = obstacleCoverageDefault, rules = {}) {
 }
 async function joinRoom(r, record = null) {
   try {
-    const identity = await seatIdentity(record);
+    const identity = seatIdentity(record);
     let e = await sdk.rooms.join(r);
     startMatch(wrapRoom(e, identity));
   } catch (e) {

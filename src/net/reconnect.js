@@ -1,4 +1,4 @@
-// Only a private random token is durable; gameplay always comes from the host.
+// Only which game it was is durable; gameplay always comes from the host.
 const KEY = "goblin-defend.reconnect.v1";
 export function savedGame() {
   try {
@@ -14,12 +14,9 @@ export function forgetGame(id) {
     if (!id || savedGame()?.id === id) localStorage.removeItem(KEY);
   } catch {}
 }
-export async function tokenHash(token) {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
-}
-export async function seatIdentity(record = null) {
+// The host goes by the player's account. The token is for hosts on v1.59 and older.
+export function seatIdentity(record = null) {
   const token = record?.token || [...crypto.getRandomValues(new Uint8Array(32))]
     .map(byte => byte.toString(16).padStart(2, "0")).join("");
-  return {token, hash: await tokenHash(token), resume: !!record};
+  return {token, resume: !!record};
 }
