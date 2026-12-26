@@ -285,7 +285,7 @@ export const Game = class {
     if (old) return void (this.hud.queue.act.mark(marks.filter(mark => mark !== old)) || this.hud.hint(`${SPELLS[old[0]].name} taken away.`));
     if (full) return this.hud.hint(`${MARK_LIMIT} circles are the most. Tap one to take it away.`);
     if (!this.scratch.route().some(([c, r]) => Math.hypot(c - cell.c, r - cell.r) <= MARK_REACH)) return this.hud.hint("Nobody walks past there. Tap nearer to the way.");
-    if (!this.hud.queue.act.mark([...marks, [spell, cell.c, cell.r]])) this.hud.hint(`Your Shamans cast ${SPELLS[spell].name} here, half as strong again, and nothing outside your circles.`);
+    if (!this.hud.queue.act.mark([...marks, [spell, cell.c, cell.r]])) this.hud.hint(`Your Shamans cast ${SPELLS[spell].name} here, 50% stronger, and nothing outside your circles.`);
   }
   // The throw of the picked troll as this board would have it.
   showAim() {

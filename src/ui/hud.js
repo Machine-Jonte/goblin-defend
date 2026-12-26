@@ -302,6 +302,7 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #popup .acts { display:flex; gap:5px; }
 #popup .slab { flex:1 1 0; min-width:0; font-size:16px; line-height:1.1; min-height:46px; padding:0 0 2px; }
 #popup .needs { flex-grow:2; font-size:14px; }
+#tray .orders .price { display:inline-flex; align-items:center; gap:3px; }
 #popup .price { display:flex; align-items:center; justify-content:center; gap:4px; }
 
 /* ---- spectate ---- */
