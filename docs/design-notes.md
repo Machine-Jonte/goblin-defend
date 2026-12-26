@@ -310,15 +310,16 @@ of a wave are in `src/rules/orders.js`, those of the traps in `Field.tread`.
   the damage meant for it goes to the orc within `GUARD_REACH`), or carries a plank. A pair sets out
   together and walks at the pace of the slower one. A guard that is held or stunned is left behind,
   and its unit walks on unguarded.
-- Snare and Puddle are bought with build gold, two of each at most. They block
+- Snare and Mud are bought with build gold, two of each at most. They block
   nothing, sell for what they cost, and are set again for every wave. One laid while
-  creatures walk works from the next wave on.
+  creatures walk works from the next wave on. The mud patch spills over its tile, as its reach
+  does, and whoever is in it (`DUTY.wading`) throws up clods (`src/render/afflictions.js`).
 
 | Plan | Answer |
 | --- | --- |
 | Guard at the side of a Troll or Shaman | Snare to part them, splash damage to hurt both |
 | Snare | A goblin at the head of the wave |
-| Puddle under the strongest towers | An orc with a plank ahead of the others |
+| Mud under the strongest towers | An orc with a plank ahead of the others |
 | Plank | It is one orc's only job: that orc guards nobody |
 
 The wave that has set out is the plan for the next round (`fillFromLastWave`): order, waits

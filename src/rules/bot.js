@@ -101,7 +101,7 @@ export const Bot = class {
     this.drilled = 0;
     // The round it last saw to its traps, and those it last met each kind at a rival's.
     this.trapRound = 0;
-    this.met = {snare: -1, puddle: -1};
+    this.met = {snare: -1, mud: -1};
     // What has been sent at it, by gold; the last rounds count most.
     this.faced = {goblin: 0, orc: 0, troll: 0, shaman: 0};
   }
@@ -192,10 +192,10 @@ export const Bot = class {
   }
   lately(trap) { return this.met[trap] >= this.f.round - 1; }
   // Gives its orcs their jobs: one looks after the shaman, or else a troll, and one brings
-  // a plank when a rival had a puddle.
+  // a plank when a rival had mud.
   command() {
     const f = this.f, sent = unit => f.outbox.some(([key]) => key === unit);
-    const jobs = [sent("shaman") ? "shaman" : sent("troll") && "troll", this.lately("puddle") && "plank"].filter(Boolean);
+    const jobs = [sent("shaman") ? "shaman" : sent("troll") && "troll", this.lately("mud") && "plank"].filter(Boolean);
     for (const job of jobs) f.arrangeWave({at: f.outbox.findIndex(([unit, , orders]) => unit === "orc" && !orders?.job), unit: "orc", job});
   }
   // Takes in the wave that has just set out against it.
@@ -313,13 +313,13 @@ export const Bot = class {
     if (this.walls.some(cell => !f.blocked[cell] && !this.skip.includes(cell))) return;
     this.trapRound = f.round;
     const laid = type => [...f.towers.values()].filter(tower => tower.type === type), guns = [...f.towers.values()].filter(tower => TOWERS[tower.type].lv[tower.lvl].cd);
-    if (L.sly && this.rand() < .3) for (const type of ["snare", "puddle"]) for (const trap of laid(type)) f.sell(trap.c, trap.r);
+    if (L.sly && this.rand() < .3) for (const type of ["snare", "mud"]) for (const trap of laid(type)) f.sell(trap.c, trap.r);
     const fire = ([c, r]) => guns.reduce((sum, {type, lvl, c: x, r: y}) => {
       const {dmg, cd, range} = TOWERS[type].lv[lvl];
       return sum + (Math.hypot(x - c, y - r) <= range ? dmg / cd : 0);
     }, 0);
-    const places = this.routeCells().filter(([c, r]) => !f.whyNot(c, r, "snare") || !f.whyNot(c, r, "puddle")).map(cell => ({cell, fire: fire(cell)})).sort((a, b) => b.fire - a.fire).slice(0, 10);
-    for (const type of ["snare", "puddle"]) while (places.length && laid(type).length < L.traps) {
+    const places = this.routeCells().filter(([c, r]) => !f.whyNot(c, r, "snare") || !f.whyNot(c, r, "mud")).map(cell => ({cell, fire: fire(cell)})).sort((a, b) => b.fire - a.fire).slice(0, 10);
+    for (const type of ["snare", "mud"]) while (places.length && laid(type).length < L.traps) {
       const [{cell}] = places.splice(Math.floor(this.rand() * places.length), 1);
       if (!f.build(...cell, type)) break;
     }

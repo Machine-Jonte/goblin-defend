@@ -16,7 +16,7 @@ const icon = job => job === "plank" ? PLANK : SHIELD(job);
 const jobName = job => !job ? "No job" : job === "plank" ? "Bring a plank" : `Guard ${MANY[job]}`;
 const JOB_HINT = {
   shaman: "Walks with a Shaman and takes the damage for it", troll: "Walks with a Troll and takes the damage for it",
-  goblin: "Walks with one unit of goblins and takes the damage for them", plank: "Lays a plank over the first puddle on the way"
+  goblin: "Walks with one unit of goblins and takes the damage for them", plank: "Lays a plank over the first mud patch on the way"
 };
 
 export class WaveQueue {

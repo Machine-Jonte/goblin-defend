@@ -12,7 +12,7 @@ for (const packed of [true, false]) {
   const host = room.hostMatch(), match = id => room.peers.get(id).match;
   for (const id of [1, 2, 3]) {
     host.authoritativeFields.get(match(id).mySeat).gold = 1000;
-    match(id).build(5, 10, "snare"), match(id).build(5, 12, "puddle"), match(id).build(2, 6, "watch"), match(id).send("orc");
+    match(id).build(5, 10, "snare"), match(id).build(5, 12, "mud"), match(id).build(2, 6, "watch"), match(id).send("orc");
     room.drain();
     match(id).arrangeWave(0, "orc", {job: "plank"});
     room.drain();

@@ -578,7 +578,7 @@ export const Hud = class {
         ctx.fillText(i + 1, x + 5, y + 8.2);
       });
       for (const tower of towers) {
-        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "puddle" ? "#5fb3cc" : tower.type === "snare" ? "#aab4c0" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : tower.type === "hub" ? "#3fa7b8" : tower.type === "training" ? "#d4573a" : "#286bb5";
+        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "mud" ? "#7a4a2a" : tower.type === "snare" ? "#aab4c0" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : tower.type === "hub" ? "#3fa7b8" : tower.type === "training" ? "#d4573a" : "#286bb5";
         const side = (TOWERS[tower.type]?.size || 1) * 10 - 2;
         ctx.fillRect(tower.c * 10 + 1, tower.r * 10 + 1, side, side);
         ctx.strokeStyle = "#173954";

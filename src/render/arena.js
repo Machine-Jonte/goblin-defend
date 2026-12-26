@@ -5,12 +5,13 @@ import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtil
 import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { TOWERS, UNITS } from "../rules/config.js";
 import { TRAP, footprint } from "../rules/towers.js";
-import { STATUS } from "../rules/field.js";
+import { DUTY, STATUS } from "../rules/field.js";
 import { SPELLS, SPELL_RANGE } from "../rules/training.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
 import { routeArrows, layRoute } from "./route-arrows.js";
 import { BuffEffects } from "./buffs.js";
+import { Afflictions } from "./afflictions.js";
 import { Raid } from "./raid.js";
 import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel, dressUnit, lookScale } from "./looks.js";
 const TOWER_BASE_GEOMETRY = new RoundedBoxGeometry(0.9, 0.16, 0.9, 2, 0.06);
@@ -112,6 +113,7 @@ export const ArenaView = class {
     this.root.add(this.groundShade);
     this.root.add(this.contactShadows);
     this.buffs = new BuffEffects(this.root);
+    this.afflictions = new Afflictions(this.root);
   }
   setColor(e) {
     this.color = e, this.plinthMat.color.set(e).lerp(new Color(10132134), 0.45);
@@ -256,7 +258,9 @@ export const ArenaView = class {
         dx = x - visual.obj.position.x,
         dz = z - visual.obj.position.z;
       if (dx * dx + dz * dz > 1e-6 && !creep.dying) visual.face = Math.atan2(dx, dz);
-      visual.obj.position.set(x, 0.07, z);
+      // Its feet sink into mud.
+      visual.mired += ((creep.status & DUTY.wading ? .08 : 0) - visual.mired) * Math.min(1, t * 10);
+      visual.obj.position.set(x, 0.07 - visual.mired, z);
       if (!visual.enteredPortal && z >= this.world.entrancePortal.position.z + .315) {
         visual.enteredPortal = true;
         this.leaveCave(visual);
@@ -345,7 +349,7 @@ export const ArenaView = class {
     visual.sunk = 0;
     visual.face = 0;
     visual.hp = 100;
-    visual.status = 0;
+    visual.status = visual.mired = 0;
     visual.obj.rotation.y = 0;
     visual.obj.visible = true;
     visual.speedHint = UNITS[e.key] ? UNITS[e.key].speed / 1.4 : 1;
@@ -840,6 +844,7 @@ export const ArenaView = class {
       }
     }
     this.buffs.frame(this.creeps.values(), elapsed, t.quaternion);
+    this.afflictions.frame(this.creeps.values(), elapsed, t.quaternion);
     let n = this.frameMatrix,
       i = t.quaternion,
       s = this.framePosition,

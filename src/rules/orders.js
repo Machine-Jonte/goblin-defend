@@ -8,7 +8,7 @@ import { UNITS, WAVE_GAP } from "./config.js";
 export const WAIT_STEP = 2;
 export const WAVE_WAIT = 20;
 // An orc walks by itself, guards one unit of the wave and takes the damage for it, or brings
-// a plank to lay over a puddle.
+// a plank to lay over mud.
 export const GUARDED = ["shaman", "troll", "goblin"];
 export const JOBS = [...GUARDED, "plank"];
 export const jobsOf = unit => unit === "orc" ? JOBS : [];
