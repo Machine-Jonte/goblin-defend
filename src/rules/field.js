@@ -120,7 +120,7 @@ export const Field = class {
     for (let leg = this.checkpoints.length - 1; leg >= 0; leg--) this.legTail[leg] = this.legTail[leg + 1] + this.legDist[leg + 1][this.checkpoints[leg]];
   }
   emit(e, t) {
-    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming", "combo", "blast", "snare", "plank"].includes(e)) {
+    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming", "combo", "blast", "snare", "plank", "net", "throw"].includes(e)) {
       const payload = e === "dead" ? {id: this.id, lives: this.lives, T: this.T} : eventPayload(e, t);
       this.eventLog.push([++this.eventSequence, this.T, e, payload]);
       if (this.eventLog.length > 256) this.eventLog.shift();
@@ -587,7 +587,7 @@ export const Field = class {
   trapUnder(creep, type, reach = TOWERS[type].lv[0].range) {
     if (this.trapTv !== this.tv || this.trapSize !== this.towers.size) {
       this.trapTv = this.tv, this.trapSize = this.towers.size;
-      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && tower.state === TRAP.set);
+      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && (tower.state === TRAP.set || tower.type === "net"));
     }
     return this.traps.find(trap => trap.type === type && Math.hypot(trap.c + .5 - creep.x, trap.r + .5 - creep.y) <= reach);
   }
@@ -601,10 +601,11 @@ export const Field = class {
     troll.place = place, troll.throws = THROWS, troll.throwNext = this.T + THROW_EVERY, troll.standUntil = this.T + THROW_WAIT;
     return true;
   }
-  // The net that covers either end of a throw; it shows itself.
+  // The net that covers either end of a throw. It goes up, for all to see, and stays up for
+  // the rest of the wave.
   netted({at, to}, troll) {
     const net = [at, to].map(([c, r]) => this.trapUnder({x: c + .5, y: r + .5}, "net")).find(Boolean);
-    if (net) net.seen = true, this.tv++, this.emit("net", {c: net.c, r: net.r, ...place(troll)});
+    if (net) net.seen = true, net.state = TRAP.used, this.tv++, this.emit("net", {c: net.c, r: net.r, ...place(troll)});
     return net;
   }
   // It throws the goblins of its own player that come to it, and walks on when it has thrown
@@ -617,13 +618,13 @@ export const Field = class {
     const goblin = coming.find(c => !this.stuck(c) && this.thrower(c) === troll);
     if (!goblin) return;
     // The way may have changed while it stood there.
-    const {at} = troll.place, place = throwPlaces(this).find(other => other.leg === troll.leg && other.at[0] === at[0] && other.at[1] === at[1]);
-    if (!place || this.netted(place, troll)) return void (troll.standUntil = 0);
+    const {at} = troll.place, spot = throwPlaces(this).find(other => other.leg === troll.leg && other.at[0] === at[0] && other.at[1] === at[1]);
+    if (!spot || this.netted(spot, troll)) return void (troll.standUntil = 0);
     troll.throws--, troll.throwNext = this.T + THROW_EVERY;
     goblin.flight = {x: goblin.x, y: goblin.y, at: this.T};
-    goblin.leg = place.toLeg, [goblin.tc, goblin.tr] = place.to, goblin.dc = 0, goblin.dr = 1;
+    goblin.leg = spot.toLeg, [goblin.tc, goblin.tr] = spot.to, goblin.dc = 0, goblin.dr = 1;
     goblin.left = this.remaining(goblin);
-    this.emit("throw", troll);
+    this.emit("throw", {...place(troll), to: spot.to});
   }
   // The troll a goblin has come to that will throw it.
   thrower(goblin) {

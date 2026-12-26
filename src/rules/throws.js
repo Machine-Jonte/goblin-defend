@@ -18,7 +18,7 @@ const LEAST_GAIN = 4;
 // Every place on the way of `field` a throw is worth it, in walking order: {at, leg, to,
 // toLeg, gain, far}, cells as [c, r]; `far` tiles into the way. A goblin lands as far along the way as the throw reaches.
 export function throwPlaces(field) {
-  if (field.throwTv === field.tv && field.throwList) return field.throwList;
+  if (field.throwWay === field.legDist && field.throwList) return field.throwList;
   let leg = 0;
   const way = field.route().map(([c, r]) => {
     while (leg < field.checkpoints.length && field.checkpoints[leg] === cellIndex(c, r)) leg++;
@@ -30,7 +30,7 @@ export function throwPlaces(field) {
     while (j > i && Math.hypot(way[j].c - at.c, way[j].r - at.r) > THROW_REACH) j--;
     if (j - i >= LEAST_GAIN) places.push({ at: [at.c, at.r], leg: at.leg, to: [way[j].c, way[j].r], toLeg: way[j].leg, gain: j - i, far: i });
   });
-  field.throwTv = field.tv;
+  field.throwWay = field.legDist;
   return field.throwList = places;
 }
 // Where a Troll told to throw at `spot` does so: the nearest place to it, as the way may

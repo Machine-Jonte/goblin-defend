@@ -67,7 +67,7 @@ export function troll() {
   return k.creature("gd2-troll", 1.05, rig => [...biped({
     ...moves, speed: SPEED, bob: .016, sway: .015, lean: 0, twist: 6, roll: 5, crouch: .025, nod: 4, idle: 2.8, look: 0, arms: {}, death: topple,
     extra: (p, t, wave, still) => { swagger(p, t, wave, still); fours(rig, p, t, still, moves); }
-  })(rig), gallop(rig)]);
+  })(rig), gallop(rig), toss(rig)]);
 }
 const SPEED = 1.1 / 1.45;
 // It rears off its hands, its knees give and it crashes down on its belly, arms flung out in
@@ -80,6 +80,21 @@ function topple(rig, p) {
     [.62, addPose(p, { root: [2, 0, 4], chest: [6], head: [10, 0, 6], armL: [-56, 0, 40], armR: [-50, 0, -44], legL: [-20, 0, 12], shinL: [96], legR: [-20, 0, -12], shinR: [96] }), "in"],
     [.92, addPose(p, { root: [30, -16, 5], chest: [6], head: [-6, 34, 16], armL: [-92, 0, 44], armR: [-64, 0, -62], legL: [30, 0, 16], shinL: [16], footL: [40], legR: [22, 0, -20], shinR: [30], footR: [40] }), "in"]
   ], { settle: .55, bounce: .02 });
+}
+// It stands reared up with both arms over its head, and from there hurls what it holds
+// forwards and picks up the next. The clip starts and ends in the waiting pose.
+function toss(rig) {
+  const up = { hips: [-34, 0, 0, 0, .02, .02], chest: [-14, 0, 0], head: [30], armL: [-152, 0, 24], armR: [-152, 0, -24], foreL: [-26], foreR: [-26] };
+  const out = { hips: [-6, 0, 0, 0, -.03, .07], chest: [20, 0, 0], head: [-6], armL: [-74, 0, 10], armR: [-74, 0, -10], foreL: [-4], foreR: [-4] };
+  const low = { hips: [2, 0, 0, 0, -.07, .02], chest: [16, 10, 0], head: [6], armL: [-40, 0, 16], armR: [-30, 0, -16], foreL: [-20], foreR: [-20] };
+  const keys = [[0, up], [.22, out], [.5, low], [1, up]];
+  return rig.loop("Throw", .5, t => {
+    const i = keys.findIndex(([at], n) => t < (keys[n + 1]?.[0] ?? 2)), [from, a] = keys[i], [to, b] = keys[i + 1] || keys[i], u = to > from ? (t - from) / (to - from) : 0, w = u * u * (3 - 2 * u);
+    const p = Object.fromEntries(Object.keys(up).map(key => [key, Array.from({ length: 6 }, (_, n) => (a[key][n] || 0) + ((b[key][n] || 0) - (a[key][n] || 0)) * w)]));
+    p.root = [0, 0, 0, 0, 0, 0];
+    for (const side of ["L", "R"]) rig.plant(p, side, rig.at("foot" + side), 0, ["leg", "shin", "foot"]);
+    return p;
+  }, 24);
 }
 // The hips swing out over the leg that carries them, drop on the side of the other and turn with
 // the step; the chest goes its own way in front of them.

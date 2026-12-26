@@ -310,6 +310,7 @@ const heard = (field, counts = {}) => {
     }
   });
   assert.equal(counts.throw, UNITS.goblin.n);
+  assert.equal(field.eventLog.filter(([, , kind]) => kind === "throw").length, UNITS.goblin.n);
   assert(flew && stood > .5 && stood < THROW_WAIT, String(stood));
   // The goblins save the way they are thrown over.
   const time = queue => { const other = winding(); other.receiveWave(queue, 2); let t = 0; for (; other.queue.length || only(other, "goblin").length; t += TICK) other.step(); return t; };
@@ -370,6 +371,7 @@ const heard = (field, counts = {}) => {
     assert.equal(nets(), 0);
     const t = finish(field);
     assert.deepEqual([counts.throw, counts.net], [undefined, 1]), assert(t < 60);
+    assert(field.eventLog.some(([, , kind]) => kind === "net"), "The other players see it too");
     assert.equal(nets(), 1);
     field.endRound(), assert.equal(nets(), 0);
   }
