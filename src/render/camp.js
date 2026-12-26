@@ -253,27 +253,27 @@ export class Camp {
   camp() {
     this.middle(props.still(props.firepit()), 0, 0, .3, 1.15);
     this.flame(0, .1, 0, 1.5, 2, "camp");
-    this.middle(props.still(props.log(1.7)), -1.75, 1.25, .95); this.middle(props.still(props.log(1.5)), 2.05, .75, -1.1);
+    this.middle(props.still(props.log(1.7)), LOG[0], LOG[1], 1.75); this.middle(props.still(props.log(1.5)), 3.15, .95, -.8);
     this.middle(props.still(props.log(2.6)), -3.6, -2.3, .75, 1.5);
     this.put(props.still(props.rack(0x3f7a3a)), 5, -1.2, -.8, 1.05);
-    this.middle(props.still(props.cauldron()), 2.5, -1.75, .4, 1);
+    this.middle(props.still(props.pot()), ...POT, .4);
     this.middle(props.still(props.leftovers()), .45, 2.05, .5);
     this.middle(props.still(PLANTS.mushrooms()), -.75, 2.55, 0, 1.1); this.middle(props.still(PLANTS.mushrooms()), 1.35, 2.3, 2, .9);
     const face = (x, z) => Math.atan2(-x, -z);
     this.group("camp", add => {
-      add(this.creature("orc", -1.55, -.95, face(-1.55, -.95) + .1, { size: 1.12 }));
-      add(this.creature("goblin", 1.5, -.75, face(1.5, -.75), { size: .95 }));
-      add(this.creature("goblin", -1.85, .85, face(-1.85, .85), { size: .74, look: { speed: 2 } }));
-      add(this.creature("shaman", 1.75, 1.35, face(1.75, 1.35) + .2, { size: .95, look: { spell: "haste" } }));
-      add(this.creature("troll", .55, -3.1, .15, { size: 1.75 }));
+      add(this.creature("orc", -1.5, -1.0, face(-1.5, -1.0), { size: 1.12, look: { camp: 1 }, moves: [["warm", 1]] }));
+      add(this.creature("goblin", LOG[0] + .14, LOG[1], 1.65, { size: .95, y: .02, moves: [["perch", 1]] }));
+      const brewer = add(this.creature("shaman", 0, 0, -.55, { size: .95, look: { camp: 1 }, moves: [["brew", 1]] })), far = brewer.action.getClip().reach * brewer.size;
+      brewer.root.position.set(POT[0] - Math.sin(-.55) * far, 0, POT[1] - Math.cos(-.55) * far);
+      add(this.creature("troll", 1.05, -2.3, -.2, { size: 1.6, moves: [["play", 1]] }));
     });
     this.group("patrol", add => { for (const [i, n] of ["goblin", "orc", "goblin"].entries()) Object.assign(add(this.creature(n, 0, -8, 0, { clip: "Walk", size: i === 1 ? 1.25 : 1.05, look: i === 1 ? { armor: 2 } : { health: 8, count: i } })), { march: i * 1.5 }); });
     // One who lost the others looks for them round a dead fire, for as long as it takes.
     this.group("lost", add => this.seek(add(this.creature("goblin", -.15, 1.8, -.2, { size: 1.2 })), [
       ["peer", -.2], ["walk", .62, 1.62], ["stoop", 1.1], ["shrug", -.1],
-      ["walk", -.9, 1.85], ["hop", ...LOG], ["peer", -.6], ["hop", -1.9, .25],
+      ["walk", -.9, 1.35], ["hop", ...LOG], ["peer", -.6], ["hop", -2.4, .2],
       ["walk", -1.5, -1.5], ["walk", 1.4, -1.65], ["stoop", 1.6], ["walk", .15, -1.75], ["peer", 0], ["shrug", 0],
-      ["walk", -1.55, -1.45], ["walk", -1.9, .25], ["hop", ...LOG], ["hop", -.95, 1.85], ["walk", -.15, 1.8],
+      ["walk", -1.55, -1.45], ["walk", -2.4, .2], ["hop", ...LOG], ["hop", -.95, 1.35], ["walk", -.15, 1.8],
     ]));
   }
   table() {
@@ -386,7 +386,7 @@ export class Camp {
     // a < 0 marks what goes out with the camp fire; 2 and more is the feast's, 1 and more the wreck's.
     const won = this.won = { value: 0 }, lost = this.lost = { value: 0 };
     this.sprites([[0, 1, .2, 7, 6, 1, .42, .12, -.34], [HEARTH[0], 2.8, HEARTH[1] + .3, 10, 5.6, 1, .42, .12, 2.36], [WON[0] - 3.5, 2.1, WON[1] - 1.4, 2.6, 2.6, 1, .5, .16, 2.4], [WON[0] + 3.7, 2.1, WON[1] - .3, 2.6, 2.6, 1, .5, .16, 2.4], [LOST[0], 1.1, LOST[1], 4.6, 2.2, 1, .24, .06, 1.36],
-[-1, 3.4, -18, 24, 13, .22, .42, .95, .3], [2.5, .95, -1.75, 1.5, 1.3, .35, 1, .25, -.4], [7.42, 2.1, .02, 1.5, 1.5, 1, .6, .2, -.55]], AdditiveBlending,
+[-1, 3.4, -18, 24, 13, .22, .42, .95, .3], [POT[0], .7, POT[1], 1.3, 1.1, .15, .45, .1, -.4], [7.42, 2.1, .02, 1.5, 1.5, 1, .6, .2, -.55]], AdditiveBlending,
     `float d = max(0.0, 1.0 - length(v)); float on = k.a < 0.0 ? -k.a * fire : k.a > 2.0 ? (k.a - 2.0) * won : k.a > 1.0 ? (k.a - 1.0) * lost : k.a; gl_FragColor = vec4(k.rgb * d * d * on * (.88 + .12 * sin(time * 9.0 + k.g * 40.0) * sin(time * 5.3)), 1.0);`, { fire, won, lost, haze });
     const mist = [];
     for (const [x, z, w, a] of [[-6, -6.4, 17, .32], [7, -7, 18, .32], [0, -12.5, 26, .5], [-9, -14, 24, .45], [10, -15, 26, .45], [2, -21, 34, .55], [-15, -4.6, 17, .3], [-15, -9, 24, .4], [16, -5, 18, .42], [15, -9.5, 26, .5], [0, 3.4, 13, .1]]) mist.push([x, .7 + w * .02, z, w, 1.4 + w * .1, random(), random(), 0, a]);
@@ -398,9 +398,9 @@ export class Camp {
         float n = texture2D(noise, vec2(x * .3, y * .5 - time * .07) + k.rg).r;
         gl_FragColor = vec4(mix(vec3(.16, .11, .11), haze * 2.1, y), smoothstep(wide, .0, abs(x)) * smoothstep(.3, .62, n) * smoothstep(.0, .12, y) * smoothstep(1.0, .45, y) * k.a * lost);
       } else { float n = texture2D(noise, v * vec2(.32, .16) + k.rg + vec2(time * .011, 0.0)).r; float d = max(0.0, 1.0 - dot(v, v)); gl_FragColor = vec4(haze, smoothstep(.22, .72, n) * d * k.a * (k.b > .5 ? lost * smoothstep(-.44, .25, v.y) : fire)); }`, { fire: this.mistAmount = { value: 1 }, won, lost, haze });
-    this.embers = this.motes(150, 1); this.flies = this.motes(46, 2); this.confetti = this.motes(150, 3);
+    this.embers = this.motes(150, 1); this.flies = this.motes(46, 2); this.confetti = this.motes(150, 3); this.bubbles = this.motes(16, 4); this.bubbles.u.at.value.set(POT[0], props.BREW, POT[1]);
   }
-  // kind 1: sparks off a fire, 2: fireflies, 3: confetti.
+  // kind 1: sparks off a fire, 2: fireflies, 3: confetti, 4: bubbles off the shaman's pot.
   motes(count, kind) {
     const g = new BufferGeometry(), a = new Float32Array(count * 3), b = new Float32Array(count * 3);
     for (let i = 0; i < a.length; i++) a[i] = random(), b[i] = random();
@@ -408,7 +408,8 @@ export class Camp {
     const u = { time: this.shared.time, scale: { value: 1 }, at: { value: new Vector3() }, tint: { value: new Color(0xffc24d) }, amount: { value: 1 }, wide: { value: 1 }, ash: { value: 0 } };
     const move = [null, `float t = fract(time * (.16 + r.x * .2) + r.z); p = at + vec3((r.x - .5) * .8 * wide, .3 + t * 4.2, (r.y - .5) * .8 * wide) + vec3(sin(t * 7.0 + r.z * 40.0), 0.0, cos(t * 6.0 + r.x * 40.0)) * t * .7; a = sin(t * 3.14) * amount; s = .055 + r.y * .05; c = mix(vec3(1.6, .8, .2), vec3(1.3, .25, .05), t);`,
       `p = at + vec3((r.x - .5) * 15.0, .35 + r.y * 1.7, (r.z - .6) * 9.0) + vec3(sin(time * .31 + r.y * 60.0), sin(time * .53 + r.x * 50.0) * .5, cos(time * .27 + r.z * 70.0)) * .9; a = pow(max(0.0, sin(time * (.7 + o.x) + o.y * 40.0)), 3.0) * amount; s = .085; c = vec3(.75, 1.25, .35);`,
-      `float t = fract(time * (.075 + o.x * .06) * (1.0 - ash * .55) + o.y); p = at + vec3((r.x - .5) * 11.0 + sin(time * 1.3 + r.y * 30.0) * .4, 7.0 - t * 7.2, (r.z - .4) * 6.0); a = smoothstep(1.0, .93, t); s = .075 * abs(sin(time * (2.0 + o.z * 4.0) + r.x * 20.0)) + .035; c = o.z < .5 ? tint * 1.1 : o.z < .75 ? vec3(1.0, .72, .2) : vec3(.95, .93, .85); c = mix(c, vec3(.2, .2, .23), ash); s *= 1.0 - ash * .5;`][kind];
+      `float t = fract(time * (.075 + o.x * .06) * (1.0 - ash * .55) + o.y); p = at + vec3((r.x - .5) * 11.0 + sin(time * 1.3 + r.y * 30.0) * .4, 7.0 - t * 7.2, (r.z - .4) * 6.0); a = smoothstep(1.0, .93, t); s = .075 * abs(sin(time * (2.0 + o.z * 4.0) + r.x * 20.0)) + .035; c = o.z < .5 ? tint * 1.1 : o.z < .75 ? vec3(1.0, .72, .2) : vec3(.95, .93, .85); c = mix(c, vec3(.2, .2, .23), ash); s *= 1.0 - ash * .5;`,
+      `float t = fract(time * (.22 + o.x * .2) + r.z); p = at + vec3((r.x - .5) * .36 + sin(t * 5.0 + o.y * 40.0) * .05, t * .45, (r.y - .5) * .36); a = smoothstep(.0, .12, t) * smoothstep(1.0, .75, t) * amount; s = .05 + o.z * .06 + t * .03; c = vec3(.3, .8, .16);`][kind];
     const points = new Points(g, new ShaderMaterial({ transparent: true, depthWrite: false, uniforms: u, blending: kind === 3 ? NormalBlending : AdditiveBlending,
       vertexShader: `attribute vec3 other; uniform float time, scale, amount, wide, ash; uniform vec3 at, tint; varying vec3 vc; varying float va; void main() { vec3 r = position, o = other, p, c; float a, s; ${move} vc = c; va = a; vec4 e = viewMatrix * vec4(p, 1.0); gl_PointSize = s * scale / -e.z; gl_Position = projectionMatrix * e; }`,
       fragmentShader: `varying vec3 vc; varying float va; void main() { float d = length(gl_PointCoord - .5) * 2.0; float f = ${kind === 3 ? "1.0" : "smoothstep(1.0, .0, d)"}; if (va * f < .01) discard; gl_FragColor = ${kind === 3 ? "vec4(vc, va)" : "vec4(vc * f * f * va * 1.8, 1.0)"};
@@ -456,6 +457,7 @@ export class Camp {
       this.confetti.points.geometry.setDrawRange(0, name === "defeat" ? 60 : 150);
       this.flies.u.at.value.set(x, 0, z); this.confetti.u.at.value.set(x, 0, z);
       this.embers.points.visible = name !== "closed" && name !== "lobby"; this.confetti.points.visible = name === "victory" || name === "defeat";
+      this.bubbles.points.visible = name === "title" || name === "create";
       this.flies.points.visible = name !== "defeat" && name !== "victory";
       this.mistAmount.value = name === "closed" ? 1.7 : name === "defeat" ? 1.35 : name === "victory" ? .7 : 1;
       this.fireGlow.value = name === "lobby" ? 0 : h.fire;
@@ -511,7 +513,7 @@ export class Camp {
     c.projectionMatrix.elements[8] = -s.x; c.projectionMatrix.elements[9] = -s.y; c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
     this.dome.position.copy(c.position);
     const near = Math.max(0, s.distance - 9); this.scene.fog.near = HOURS[this.hourName].near + near; this.scene.fog.far = HOURS[this.hourName].far + near;
-    const scale = this.pixels / (2 * Math.tan(s.fov * Math.PI / 360)); for (const m of [this.embers, this.flies, this.confetti]) m.u.scale.value = scale;
+    const scale = this.pixels / (2 * Math.tan(s.fov * Math.PI / 360)); for (const m of [this.embers, this.flies, this.confetti, this.bubbles]) m.u.scale.value = scale;
   }
   frame(dt) {
     const t = this.time += dt;
@@ -598,7 +600,8 @@ export class Camp {
   dispose() { this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const up = new Vector3(0, 1, 0);
-const LOG = [-1.75, 1.25, .40]; // the top of the log beside the dead fire
+const LOG = [-1.78, .62, .40]; // the top of the log beside the fire
+const POT = [1.75, .45]; // where the shaman brews
 
 // Tiling value noise, four octaves: the grain of the ground, the fire and the mist.
 function noiseTexture() {

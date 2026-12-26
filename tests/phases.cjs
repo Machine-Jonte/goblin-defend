@@ -10,6 +10,10 @@ const {ROUND_SECONDS, ROUND_GROWTH, SETUP_SECONDS, unitGrowth} = require("../src
 const {unitStats} = require("../src/rules/training.js");
 const {RESEARCH} = require("../src/rules/research.js");
 
+// A match draws its rocks, checkpoints and bots from one random number. The same
+// one every run: on some maps rocks cover the whole row where solo() builds.
+Math.random = () => .5;
+
 // A match past its building time, with the first wave out of the way.
 function playing(ids, bots = 0) {
   const room = createPeers(ids, bots);
@@ -194,7 +198,7 @@ function solo() {
   run(5);
   const [key] = Object.keys(RESEARCH);
   match.field.gold = 1e5;
-  for (let c = 3; c < 10 && !match.field.building("hub"); c++) match.build(c, 9, "hub");
+  assert.equal(match.build(5, 9, "hub"), null);
   assert.equal(match.research(key), null);
   const left = match.field.researching[1] - match.T;
   assert.equal(match.phase, "count");
