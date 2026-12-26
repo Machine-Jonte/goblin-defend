@@ -3,6 +3,7 @@
 import "../../src/rules/catalog.js";
 import { World } from "../../src/render/world.js";
 import { loadAll, clips, loaded } from "../../src/models/models.js";
+import { unitMaterial } from "../../src/models/kit.js";
 import { creatureModel, unitLook } from "../../src/render/looks.js";
 import { GLTFLoader } from "../../src/vendor/three/addons/loaders/GLTFLoader.js";
 import { clone } from "../../src/vendor/three/addons/utils/SkeletonUtils.js";
@@ -18,7 +19,7 @@ for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
 const print = new DataTexture(fade, 32, 32, RGBAFormat);
 print.magFilter = print.minFilter = LinearFilter; print.needsUpdate = true;
 const shadeMat = new MeshBasicMaterial({ color: 0x152211, map: print, transparent: true, opacity: .32, depthWrite: false });
-let actors = [], made, toon, reforged;
+let actors = [], made, toon, reforged, lowpoly;
 const UNITS = ["orc", "troll", "shaman"];
 
 // The rim light and the shade floor every unit of the game gets (src/models/unit-shader.js).
@@ -84,6 +85,11 @@ window.ready = (async () => {
     reforged = { root: gltf.scene, clips: gltf.animations };
     reforged.root.traverse(o => o.isMesh && gameShade(o.material));
   } catch (e) { console.warn("no reforged.glb", e.message); }
+  try {                                  // the same material as every unit of the game
+    const gltf = await new GLTFLoader().loadAsync("/lowpoly.glb");
+    lowpoly = { root: gltf.scene, clips: gltf.animations };
+    lowpoly.root.traverse(o => { if (o.isMesh) o.material = unitMaterial(); });
+  } catch (e) { console.warn("no lowpoly.glb", e.message); }
   const t = await new GLTFLoader().loadAsync("/toon.glb");
   toon = { root: t.scene, clips: t.animations };
   t.scene.traverse(o => { if (o.isSkinnedMesh) o.material = cel(o.material); });
@@ -98,12 +104,12 @@ function info(root) {
   root.traverse(o => { if (o.isBone) bones++; if (o.isMesh) { meshes++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; verts += g.attributes.position.count; } });
   return { tris, verts, meshes, bones };
 }
-window.numbers = () => ({ now: info(creatureModel("goblin", 0)), blender: made && info(made.root), toon: info(toon.root), reforged: reforged && info(reforged.root), reforgedClips: reforged?.clips.map(c => [c.name, c.duration]), units: UNITS.map(k => [k, info(creatureModel(k, 0))]), toonClips: toon.clips.map(c => [c.name, c.duration, c.tracks.length]), clip: made?.clips.map(c => [c.name, c.duration, c.tracks.length]), current: clips("gd2-goblin").map(c => [c.name, c.duration]) });
+window.numbers = () => ({ now: info(creatureModel("goblin", 0)), blender: made && info(made.root), lowpoly: lowpoly && info(lowpoly.root), toon: info(toon.root), reforged: reforged && info(reforged.root), reforgedClips: reforged?.clips.map(c => [c.name, c.duration]), units: UNITS.map(k => [k, info(creatureModel(k, 0))]), toonClips: toon.clips.map(c => [c.name, c.duration, c.tracks.length]), clip: made?.clips.map(c => [c.name, c.duration, c.tracks.length]), current: clips("gd2-goblin").map(c => [c.name, c.duration]) });
 // list: [kind, x, z, turn in degrees, phase]
 window.place = (list, clip = "Walk") => {
   for (const a of actors) world.scene.remove(a.obj, a.shade);
   actors = list.map(([kind, x, z, turn = 0, phase = 0]) => {
-    const unit = kind === "now" ? "goblin" : UNITS.includes(kind) && kind, from = kind === "toon" ? toon : kind === "reforged" ? reforged : made, obj = unit ? creatureModel(unit, 0) : clone(from.root);
+    const unit = kind === "now" ? "goblin" : UNITS.includes(kind) && kind, from = kind === "toon" ? toon : kind === "lowpoly" ? lowpoly : kind === "reforged" ? reforged : made, obj = unit ? creatureModel(unit, 0) : clone(from.root);
     obj.scale.setScalar(unit ? unitLook(unit).scale : SCALE); obj.position.set(x, .07, z); obj.rotation.y = turn * Math.PI / 180;
     obj.traverse(m => { if (m.isMesh) { m.castShadow = false; m.receiveShadow = true; m.frustumCulled = false; } });
     const shade = new Mesh(new PlaneGeometry(.9, .65).rotateX(-Math.PI / 2), shadeMat);

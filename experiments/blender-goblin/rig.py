@@ -3,6 +3,7 @@
 blender -b out/low.blend --python rig.py
 blender -b out/toon_low.blend --python rig.py -- toon     (the cartoon one, same bones)
 blender -b out/reforged_low.blend --python rig.py -- reforged     (the Reforged-style one, same bones and clips)
+blender -b out/lowpoly_low.blend --python rig.py -- lowpoly     (the low-poly one)
 Writes out/rigged.blend (clay and low mesh on one skeleton) and out/goblin.glb.
 """
 import sys, os, math
@@ -19,7 +20,8 @@ SH, EL, WR = (.158, 0, .742), (.262, -.012, .612), (.352, .035, .482)
 HAND = (.402, .055, .395)
 TOON = "toon" in sys.argv
 REFORGED = "reforged" in sys.argv
-NAME = "toon" if TOON else "reforged" if REFORGED else "goblin"
+LOWPOLY = "lowpoly" in sys.argv
+NAME = "lowpoly" if LOWPOLY else "toon" if TOON else "reforged" if REFORGED else "goblin"
 HIP, KNEE, ANKLE, BALL, TOE = (.078, 0, .405), (.112, .035, .245), (.118, -.02, .085), (.124, .072, .03), (.128, .16, .02)
 
 # name: (head, tail, parent)
@@ -44,6 +46,18 @@ if TOON:
         "cap1": ((.01, -.17, 1.08), (.03, -.32, 1.09), "head"), "cap2": ((.03, -.32, 1.09), (.075, -.50, .85), "cap1"),
         "scarf1": ((.08, -.13, .575), (.10, -.24, .58), "chest"), "scarf2": ((.10, -.24, .58), (.115, -.37, .57), "scarf1"), "scarf3": ((.115, -.37, .57), (.13, -.55, .59), "scarf2"),
         "loinF": ((0, .14, .365), (0, .19, .12), "hips"), "loinB": ((0, -.14, .365), (0, -.19, .2), "hips"),
+    })
+if LOWPOLY:
+    SH, EL, WR, HAND = (.128, -.004, .645), (.222, -.022, .545), (.306, .032, .440), (.350, .055, .365)
+    HIP, KNEE, ANKLE, BALL, TOE = (.074, 0, .375), (.104, .036, .225), (.110, -.022, .080), (.116, .085, .030), (.122, .16, .02)
+    EAR = (.17, .01, .89), (.57, -.13, 1.02)
+    NECK, FACE, EARX, EARZ = .70, .735, .17, .80
+    BONES.update({
+        "hips": ((0, 0, .39), (0, 0, .47), "root"), "spine": ((0, 0, .47), (0, 0, .56), "hips"), "chest": ((0, 0, .56), (0, 0, .69), "spine"),
+        "neck": ((0, 0, .69), (0, .01, .75), "chest"), "head": ((0, .01, .75), (0, .02, 1.1), "neck"),
+        "cap1": ((.02, -.13, 1.19), (.056, -.268, 1.168), "head"), "cap2": ((.056, -.268, 1.168), (.086, -.352, .99), "cap1"),
+        "scarf1": ((.07, -.11, .72), (.085, -.21, .735), "chest"), "scarf2": ((.085, -.21, .735), (.10, -.32, .72), "scarf1"), "scarf3": ((.10, -.32, .72), (.11, -.46, .73), "scarf2"),
+        "loinF": ((0, .13, .385), (0, .18, .15), "hips"), "loinB": ((0, -.12, .385), (0, -.17, .24), "hips"),
     })
 for s, k in ((".L", 1), (".R", -1)):
     m = lambda q: (q[0] * k, q[1], q[2])
@@ -195,6 +209,25 @@ def weigh_toon(part, q):
             "blade": lambda: one(q, "hand.R"), "grip": lambda: one(q, "hand.R")}[part]()
 
 
+def weigh_lowpoly(part, q):
+    x, f, z = q[:, 0], -q[:, 1], q[:, 2]
+    if part in ("head", "eyes", "teeth"):
+        return one(q, "head")
+    if part == "ears":
+        return from_skin(q)
+    if part == "cap":
+        return chain(q, -f, ((.12, .21, "cap1"), (.26, .34, "cap2")), "head")
+    if part == "tails":
+        return chain(q, -f, ((.10, .15, "scarf1"), (.19, .24, "scarf2"), (.29, .36, "scarf3")), "chest")
+    if part in ("flap", "belt"):
+        t = ramp(-z, -.385, -.32)[:, None]
+        return one(q, "hips") * (1 - t) + one(q, "loinF") * t
+    if part == "hide":
+        t = (ramp(-z, -.385, -.27) * .5)[:, None] * ramp(np.abs(x), .0, .07)[:, None]
+        return one(q, "hips") * (1 - t) + sum(one(q, "thigh" + s) * ((x > 0) == (s == ".L"))[:, None] for s in (".L", ".R")) * t
+    return weigh_toon(part, q)
+
+
 def weigh_reforged(part, q):
     """The gear only this one has; None for what it shares with the first."""
     x, f, z = q[:, 0], -q[:, 1], q[:, 2]
@@ -226,6 +259,8 @@ def weigh_reforged(part, q):
 
 
 def weigh(part, q):
+    if LOWPOLY:
+        return weigh_lowpoly(part, q)
     if TOON:
         return weigh_toon(part, q)
     if REFORGED and weigh_reforged(part, q) is not None:
@@ -375,10 +410,10 @@ def key(M, frame):
             pb.keyframe_insert("location", frame=frame)
 
 
-STRIDE = .36 if TOON else .46                         # seconds for both steps
+STRIDE = .36 if TOON else .42 if LOWPOLY else .46                         # seconds for both steps
 SPEED = 2.2 / .74                                    # how fast the ground goes by at this size
-DUTY = .30 if TOON else .34                                           # share of the stride a foot is down
-K = .70 if TOON else 1                               # how long the legs are
+DUTY = .30 if TOON else .32 if LOWPOLY else .34                                           # share of the stride a foot is down
+K = .70 if TOON else .90 if LOWPOLY else 1                               # how long the legs are
 lerp = lambda a, b, t: a + (b - a) * t
 ease = lambda t: t * t * (3 - 2 * t)
 
@@ -439,7 +474,7 @@ def run(t, amount=1):
         u = (t - ph) % 1
         an = rest["foot" + s].translation
         x = an.x * .72 + .012 * k
-        reach = .150 if TOON else .215
+        reach = .150 if TOON else .190 if LOWPOLY else .215
         if u < DUTY:
             q = u / DUTY
             f = reach - travel * q
@@ -487,7 +522,7 @@ def idle(t):
     turns = {
         "hips": pitch(6), "spine": pitch(7 + 1.5 * b), "chest": pitch(6 + 2 * b), "neck": pitch(-9 - 1.5 * b), "head": pitch(-9 - 1 * c) @ yaw(5 * math.sin(tau * t + .4)) @ roll(2 * c),
         "cap1": pitch(-3 * c), "cap2": pitch(-5 * math.sin(tau * t - 1.6)), "ear.L": roll(3 * c + 2) @ yaw(8), "ear.R": roll(-3 * c - 2) @ yaw(-8),
-        "scarf1": pitch(34 + 2 * b), "scarf2": pitch(24 + 3 * c), "scarf3": pitch(12 + 4 * c), "loinF": pitch(-9 + c), "loinB": pitch(-9 - c),
+        "scarf1": pitch(-58 + 2 * b), "scarf2": pitch(-26 + 3 * c), "scarf3": pitch(-10 + 4 * c), "loinF": pitch(-9 + c), "loinB": pitch(-9 - c),
         "arm.L": pitch(-6 - 2 * b) @ roll(-6), "arm.R": pitch(-12 - 2 * b) @ roll(8), "fore.L": pitch(-26 - 3 * c), "fore.R": pitch(-34 - 3 * c), "hand.R": pitch(16),
     }
     legs = {}
