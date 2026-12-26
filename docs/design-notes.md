@@ -66,6 +66,8 @@ every frame.
   really goes over the ground and mixes the two, which must count the same number of steps.
   The goblin, the orc and the troll have one too: the goblin creeps when slowed, the orc jogs, and
   the troll gallops (`gallop`: hind legs, then fists, its back stretching so the limbs reach).
+  The goblin's (`pace` in goblin.js) take four steps a round, so its head does not do the same on
+  every stride; its arms swing against its legs, and in the run it is lowest while it stands.
   `RUN.duty` is how much of the time a foot stands; under .5 both leave the ground.
   A limb that follows its hand or foot through a wide swing uses `rig.grasp`; `rig.plant` looks for
   the joints by trial and jumps when the hand comes near the shoulder, or the foot the hip.
