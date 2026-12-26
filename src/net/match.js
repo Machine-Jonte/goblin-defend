@@ -77,7 +77,7 @@ export const Match = class {
     this.botFields = new Map();
     this.pilots = new Map();
     this.launches = [];
-    this.rounds = new Rounds();
+    this.rounds = new Rounds({chained: !this.solo});
     this.autopilot = false;
     this.obstacles = [];
     this.obstacleCoverage = safeObstacleCoverage(coverage);
@@ -222,7 +222,7 @@ export const Match = class {
   // The rounds a solo player has come through: all but the one running.
   get roundsSurvived() { return this.soloRound - 1; }
   resetGeneration() {
-    this.rounds = new Rounds();
+    this.rounds = new Rounds({chained: !this.solo});
     this.soloRound = 1;
     this.pendingIntents.clear();
     this.predictions.clear();
@@ -593,7 +593,7 @@ export const Match = class {
     if (action.op === "repeat") return field.lastWave.length ? field.lastWave.every(([key]) => field.whyNotSend(key)) ? field.whyNotSend(field.lastWave[0][0]) : null : "no wave sent yet";
     if (action.op === "train") return field.whyNotTrain(action.k);
     if (action.op === "research") return field.whyNotResearch(action.k);
-    if (action.op === "ready") return typeof action.value !== "boolean" ? "invalid ready" : action.rd !== field.round ? "the wave has set out" : field.left ? "clear your board first" : null;
+    if (action.op === "ready") return typeof action.value !== "boolean" ? "invalid ready" : action.rd !== field.round ? "the wave has set out" : !this.solo && field.round > 1 ? "the next wave comes by itself" : field.left ? "clear your board first" : null;
     if (action.op === "pilot") return typeof action.value === "boolean" || typeof action.value === "number" && Number.isFinite(action.value) && action.value >= 0 && action.value <= 1 ? null : "invalid autopilot";
     if (!["build", "upgrade", "sell"].includes(action.op)) return "unknown action";
     if (!this.validCell(action.c, action.r)) return "off the field";
@@ -634,13 +634,14 @@ export const Match = class {
       living.some(seat => seat.ready && !seat.bot && !seat.disconnected && !this.pilots.has(seat.seat));
   }
   stepRounds(T) {
-    const living = this.living, until = this.rounds.until;
+    // After the building time only a solo player calls the waves.
+    const living = this.living, until = this.rounds.until, calls = this.solo || T < 0;
     let changed = false;
-    for (const seat of living) {
+    if (calls) for (const seat of living) {
       const bot = this.controller(seat);
       if (bot && !!seat.ready !== bot.ready) seat.ready = bot.ready, changed = true;
     }
-    if (this.rounds.step(T, living.map(seat => this.authoritativeFields.get(seat.seat)), this.everyoneReady(living))) {
+    if (this.rounds.step(T, living.map(seat => this.authoritativeFields.get(seat.seat)), calls && this.everyoneReady(living))) {
       for (const seat of living) seat.ready = false;
       this.deliverWaves();
       this.broadcastFields(false);
@@ -892,7 +893,7 @@ export const Match = class {
     if (!this.net.isHost || this.closedReason !== null || !this.authoritativeFields.size) return;
     const checkpoint = {
       t: "K", gen: this.gen, epoch: this.epoch, seq: ++this.sequence, T: this.hostT(),
-      phase: this.phase, winner: this.winner, seats: simulationCopy(this.seats), until: this.rounds.until,
+      phase: this.phase, winner: this.winner, seats: simulationCopy(this.seats), until: this.rounds.until, since: this.rounds.since,
       setupDeadline: this.setupDeadline, obstacleSeed: this.obstacleSeed,
       obstacleCoverage: this.obstacleCoverage, obstacles: this.obstacles,
       checkpointCount: this.checkpointCount, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval,
@@ -1002,6 +1003,7 @@ export const Match = class {
       this.seats = simulationCopy(checkpoint.seats);
       this.winner = checkpoint.winner;
       this.rounds.until = checkpoint.until ?? null;
+      this.rounds.since = checkpoint.since ?? 0;
       this.setupDeadline = checkpoint.setupDeadline;
       this.obstacles = checkpoint.obstacles || [];
       this.obstacleSeed = checkpoint.obstacleSeed;

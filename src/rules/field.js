@@ -319,7 +319,6 @@ export const Field = class {
     if (!SEND_KEYS.includes(key)) return "unknown unit";
     if (this.dead) return "you are out";
     if (key === "shaman" && !this.trained.spell) return "teach the Shaman a spell first";
-    if (this.left) return "clear your board first";
     if (this.sendGold < UNITS[key].cost) return "not enough send gold";
     if (this.outboxCount + packSize(key, this.trained) > WAVE_LIMIT) return "this wave is full";
     return null;

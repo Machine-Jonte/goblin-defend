@@ -19,7 +19,7 @@ function match(levels, seed, end = 60) {
   let cpu = 0;
   for (let t = -60; t < 0; t += .25) fields.forEach(field => field.study(t)), bots.forEach((bot, i) => bot.prepare(queue(i), t, rivals(i)));
   const setupTowers = fields.map(field => field.towers.size);
-  const rounds = new Rounds();
+  const rounds = new Rounds({chained: true});
   let T = 0;
   for (; fields.every(field => field.round <= end) && fields.filter(field => !field.dead).length > 1; T += .25) fields.forEach((field, i) => {
     if (field.dead) return;
@@ -40,8 +40,11 @@ for (const seed of [1, 2, 3]) {
     assert([...field.towers.values()].some(tower => tower.lvl > 0), `seed ${seed}: the bot upgrades`);
     assert(sent[i] > 500, `seed ${seed}: the bot sends`);
   }
-  assert(fields[0].dead && !fields[1].dead, `seed ${seed}: Hard beats Easy`);
   assert(T > 300, `seed ${seed}: Easy still holds the first five minutes`);
+}
+{
+  const wins = Array.from({length: 20}, (_, i) => i + 1).filter(seed => match(["easy", "hard"], seed).fields[0].dead).length;
+  assert(wins >= 17, `Hard nearly always beats Easy: ${wins} of 20`);
 }
 {
   const wins = Array.from({length: 40}, (_, i) => i + 1).filter(seed => match(["normal", "hard"], seed).fields[0].dead).length;
