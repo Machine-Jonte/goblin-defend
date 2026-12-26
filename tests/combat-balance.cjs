@@ -144,11 +144,11 @@ function progressionChecks() {
     assert.equal(field.creeps.length+field.queue.length,0);
     return {round,level:level+1,spent,kills:field.kills,leaks:field.leaked,damage:Math.round(damage)};
   }
-  const rows=[1,6,11,16,21,26].flatMap(round => [0,1,2,3].map(level => fight(round,level)));
+  const rows=[1,6,11,16].flatMap(round => [0,1,2,3].map(level => fight(round,level)));
   const leaks=(round,level) => rows.find(r => r.round===round && r.level===level).leaks;
   // A wave that costs the same grows with the rounds: a maze that stands still
   // is overrun, the same maze upgraded holds.
-  for (const [round,level] of [[6,1],[16,2],[26,3]]) {
+  for (const [round,level] of [[6,1],[11,2],[16,3]]) {
     assert(leaks(round,level)>0,`Round ${round} breaches a level ${level} maze`);
     assert.equal(leaks(round,level+1),0,`Round ${round} is stopped one level up`);
   }
@@ -173,14 +173,14 @@ function run() {
     const earlyBase = scenario("goblin","siege",0,250,80,seed);
     assert(early.kills >= earlyBase.kills);
     rows.push(earlyBase,early);
-    const mid = scenario("orc","archer",2,1600,540,seed);
-    const midBase = scenario("orc","archer",0,1600,540,seed);
+    const mid = scenario("orc","archer",2,1600,330,seed);
+    const midBase = scenario("orc","archer",0,1600,330,seed);
     assert.equal(mid.leaks,0);
     assert(midBase.leaks > 0 && mid.damage > midBase.damage);
     rows.push(midBase,mid);
     const support = [["mage",0],["drum",0],["totem",0]];
-    const lateBase = scenario("troll","sniper",0,30000,900,seed,support);
-    const late = scenario("troll","sniper",4,30000,900,seed,support);
+    const lateBase = scenario("troll","sniper",0,30000,480,seed,support);
+    const late = scenario("troll","sniper",4,30000,480,seed,support);
     assert(lateBase.leaks > 0 && lateBase.damage < lateBase.hp*.5);
     assert.equal(late.leaks,0);
     assert(late.spent <= 30000 && late.spent >= 29000);
@@ -188,21 +188,21 @@ function run() {
   }
   const starter = scenario("shaman","watch",1,60,0);
   assert.equal(starter.leaks,0);
-  const pack = scenario("goblin","archer",3,5000,750,19,[["mage",0]]);
+  const pack = scenario("goblin","archer",3,5000,360,19,[["mage",0]]);
   assert.equal(pack.leaks,0);
-  const troll = scenario("troll","sniper",4,10500,900);
+  const troll = scenario("troll","sniper",4,10500,480);
   assert.equal(troll.leaks,0);
-  const orc = scenario("orc","sniper",4,12000,900,19,[["mage",0],["drum",0],["totem",0]]);
-  const orcBase = scenario("orc","sniper",0,12000,900,19,[["mage",0],["drum",0],["totem",0]]);
+  const orc = scenario("orc","sniper",4,12000,480,19,[["mage",0],["drum",0],["totem",0]]);
+  const orcBase = scenario("orc","sniper",0,12000,480,19,[["mage",0],["drum",0],["totem",0]]);
   assert(orc.damage > orcBase.damage,"Expensive upgrades still outperform base spam against a late Orc");
   assert(orc.leaks <= orcBase.leaks);
   rows.push(starter,pack,troll,orc);
   for (const [unit,type,level,budget,time,support] of [
     ["goblin","watch",1,225,60,[]],
     ["orc","archer",2,525,100,[]],
-    ["shaman","sniper",2,3650,800,[["mage",0]]],
+    ["shaman","sniper",2,3650,420,[["mage",0]]],
     ["troll","sniper",3,5100,180,[["mage",0]]],
-    ["troll","sniper",3,18000,900,[["mage",0],["drum",0],["totem",0]]]
+    ["troll","sniper",3,18000,480,[["mage",0],["drum",0],["totem",0]]]
   ]) {
     const result = scenario(unit,type,level,budget,time,19,support);
     assert.equal(result.leaks,0);

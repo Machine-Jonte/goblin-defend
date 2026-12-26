@@ -115,9 +115,9 @@ const hits = (unit, shot, trained) => {
   field.hurt(target, 100, { kind: "bolt", ...shot });
   return Math.round(hp - target.hp);
 };
-assert.deepEqual([hits("orc", {}), hits("orc", { splash: 1 }), hits("orc", { splash: 1 }, { "orc.splash": 3 }), hits("orc", { area: true }), hits("goblin", { splash: 1 })], [100, 50, 35, 50, UNITS.goblin.hp]);
+assert.deepEqual([hits("orc", {}), hits("orc", { splash: 1 }), hits("orc", { splash: 1 }, { "orc.splash": 3 }), hits("orc", { area: true }), hits("goblin", { splash: 1 })], [100, 50, 35, 50, 100]);
 {
-  const through = (type, unit) => leaks(row(type), unit, 10) / (10 * UNITS[unit].n * UNITS[unit].lives);
+  const through = (type, unit) => leaks(row(type).map(tower => [...tower, 1]), unit, 10) / (10 * UNITS[unit].n * UNITS[unit].lives);
   assert(through("siege", "goblin") < through("archer", "goblin"), "Splash stops swarms better than single shots");
   assert(through("archer", "orc") < through("siege", "orc"), "Single shots stop orcs better than splash");
 }

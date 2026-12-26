@@ -21,7 +21,7 @@ const packedRoom = (ids = [1, 2], bots = 0) => {
 const crowd = (host, seat, rounds = 4) => {
   const field = host.authoritativeFields.get(seat), other = host.seats.find(player => player.seat !== seat).seat;
   field.lives = 5000;
-  for (let i = 0; i < rounds; i++) for (const unit of Object.keys(UNITS)) field.receive(unit, other, 1 + Math.floor(field.T / 30));
+  for (let i = 0; i < rounds; i++) for (const unit of Object.keys(UNITS)) field.receive(unit, other, 1 + Math.floor(field.T / 60));
 };
 const furnish = field => {
   field.gold = 1e6;

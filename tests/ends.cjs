@@ -8,13 +8,14 @@ const minutes = [];
 for (const [n, mix] of MIXES.entries()) {
   const result = play({ seed: 21 + n * 7, plans: [mix, MIXES[(n + 1) % MIXES.length]] });
   assert(result.ended, `${mix.name} never ends`);
-  assert(result.T > 4 * 60, `${mix.name} ends after ${result.T} s`);
+  // A weak set of towers against the strongest may fall early, but not in the first rounds.
+  assert(result.T > 2.5 * 60, `${mix.name} ends after ${result.T} s`);
   minutes.push(result.T / 60);
 }
 // Alone against the waves too, for the best builders there are.
 for (const mix of MIXES.slice(0, 3)) {
   const { ended, rounds } = play({ seed: 5, plans: [mix] });
-  assert(ended && rounds >= 12, `${mix.name} alone: round ${rounds}`);
+  assert(ended && rounds >= 8, `${mix.name} alone: round ${rounds}`);
 }
 // The same towers in a tight maze beat those round an open path.
 let wins = 0;

@@ -34,7 +34,8 @@ export const buildAllowance = round => round <= 1 ? 400 : laterBuild(round);
 // next round; keeping more would make saving up for one huge wave the best plan.
 export const SEND_STEP = 40;
 export const SEND_KEPT = 80;
-export const sendAllowance = round => Math.round((120 + 16 * (round - 1)) / SEND_STEP) * SEND_STEP;
+// One unit more every round.
+export const sendAllowance = round => 120 + SEND_STEP * (round - 1);
 // The most creatures one player can have in a wave, and how long a wave may
 // take to come through the gate.
 export const WAVE_LIMIT = 40;
@@ -46,6 +47,9 @@ export const SELL_REFUND = .7;
 export const sellValue = tower => tower.type === "mine" ? 0 : Math.floor(tower.spent * (TOWERS[tower.type].refund ?? SELL_REFUND));
 // Filled in by catalog.js.
 export const UNITS = {};
-// Creatures come tougher every round, for everyone alike: health and armour.
-export const ROUND_GROWTH = 1.15;
-export const unitGrowth = round => ROUND_GROWTH ** Math.max(0, round - 1);
+// Creatures come tougher every round, for everyone alike: health and armour. From LATE_ROUND
+// on they grow faster still, so that an even match does not drag on.
+export const ROUND_GROWTH = 1.18;
+export const LATE_ROUND = 8;
+export const LATE_GROWTH = 1.2;
+export const unitGrowth = round => ROUND_GROWTH ** Math.max(0, round - 1) * LATE_GROWTH ** Math.max(0, round - LATE_ROUND);
