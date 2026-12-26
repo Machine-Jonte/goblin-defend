@@ -1102,7 +1102,7 @@ function unitTip(key, trained, round) {
   if (count > 1) facts.unshift(["Count", count]);
   if (resist) facts.push(["Splash damage", `\u2212${Math.round(resist * 100)}%`]);
   if (slowed) facts.push(["Slows on it", `+${Math.round((slowed - 1) * 100)}%`]);
-  if (regrowth) facts.push(["Heals when left alone", `${Math.round(regrowth * 100)}% a second`]);
+  if (regrowth) facts.push(["Heals", `${+(regrowth * 100).toFixed(2)}% a second`]);
   if (spell) facts.push(["Casts", `every ${spell.every.toFixed(1)}s`]);
   const words = [unit.description, spell && `${SPELLS[spell.key].name}: ${SPELLS[spell.key].blurb(spell.amount)}`].filter(Boolean);
   return `<div class="h txt">${unit.name}</div>${words.map(line => `<div class="st">${escapeHtml(line)}</div>`).join("")}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;

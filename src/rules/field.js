@@ -27,8 +27,8 @@ export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "cast"].i
 // (which holds one byte of them).
 export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256};
 const COMBO_NOTICE = .6;
-// How long a troll has to be left alone before its wounds close.
-const REGROWTH_REST = 2;
+// What is left of a troll's healing while it is poisoned.
+export const POISONED_REGROWTH = .5;
 export const hpPercent = (hp, maxHp) => Math.round(hp / maxHp * 1000) / 10;
 const place = ({x, y}) => ({x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100});
 const milli = value => typeof value === "number" ? Math.round(value * 1000) / 1000 : value;
@@ -488,9 +488,9 @@ export const Field = class {
     }
     else creep.slowUntil = creep.poisonSlowUntil = 0, creep.wardUntil = this.T + amount;
   }
-  // Wounds of a troll close while nothing hurts it.
+  // Wounds of a troll close all the time, under fire too; poison slows that down.
   regrow(e) {
-    for (const creep of this.creeps) if (creep.regrowth && !creep.dying && !creep.gone && creep.hp < creep.maxHp && this.T >= (creep.hurtAt || 0) + REGROWTH_REST) creep.hp = Math.min(creep.maxHp, creep.hp + creep.maxHp * creep.regrowth * e);
+    for (const creep of this.creeps) if (creep.regrowth && !creep.dying && !creep.gone && creep.hp < creep.maxHp) creep.hp = Math.min(creep.maxHp, creep.hp + creep.maxHp * creep.regrowth * (this.has(creep, "poison") ? POISONED_REGROWTH : 1) * e);
   }
   // A shaman keeps up with the fastest of its companions.
   paceOf(creep) {
@@ -745,7 +745,6 @@ export const Field = class {
       e.shield -= taken, s -= taken;
       if (!e.shield) e.shieldUntil = 0;
     }
-    e.hurtAt = this.T;
     e.hp -= s, n.slow && !warded && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && !e.dying && (e.hp = 0, e.dying = 1e-6, this.kills++, this.emit("kill", e));
   }
   // The poison still to come goes off at once, over everyone close by. The slow
