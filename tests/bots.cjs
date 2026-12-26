@@ -44,8 +44,8 @@ for (const seed of [1, 2, 3]) {
   assert(T > 300, `seed ${seed}: Easy still holds the first five minutes`);
 }
 {
-  const wins = Array.from({length: 15}, (_, i) => i + 1).filter(seed => match(["normal", "hard"], seed).fields[0].dead).length;
-  assert(wins >= 9, `Hard mostly beats Normal: ${wins} of 15`);
+  const wins = Array.from({length: 40}, (_, i) => i + 1).filter(seed => match(["normal", "hard"], seed).fields[0].dead).length;
+  assert(wins >= 24, `Hard mostly beats Normal: ${wins} of 40`);
 }
 {
   // An even game opens with few losses, trains on the way, and ends.

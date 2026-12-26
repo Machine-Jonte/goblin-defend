@@ -104,17 +104,17 @@ const sendingRoster = {
   },
   troll: {
     name: "Troll",
-    description: "Huge, slow and dear. Its wounds close when it is left alone for a while: keep hitting it, or let it burn.",
+    description: "Huge, slow and dear. Its wounds close all the time, even under fire: hit it hard, or poison it to halve its healing.",
     model: "orc",
     cost: 80,
-    hp: 710,
+    hp: 590,
     speed: 1.1,
     armor: 2,
     lives: 5,
     n: 1,
     tint: null,
     scale: 1.45,
-    regrowth: .03
+    regrowth: .01
   },
   skeleton: {
     name: "Skeleton",

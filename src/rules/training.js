@@ -11,7 +11,7 @@ const health = unit => step("Health", [30, 65, 110, 165, 220, 285, 350, 420, 485
 const ARMOR_STEP = .15;
 const SPEED_STEP = .04;
 const RESIST_STEP = .05;
-const REGROWTH_STEP = .005;
+const REGROWTH_STEP = .0025;
 const HASTE_CASTING = .1;
 const POWER_STEP = .15;
 const armor = step("Armour", [75, 165, 275, 400, 550], level => `+${percent(level * ARMOR_STEP)} armour`);
@@ -31,7 +31,7 @@ export const TRAINING = {
   troll: {
     health: health("troll"),
     armor,
-    regrowth: step("Regrowth", [110, 245, 395], level => `heals ${(100 * (UNITS.troll.regrowth + level * REGROWTH_STEP)).toFixed(1)}% of its health a second when left alone`)
+    regrowth: step("Regrowth", [110, 245, 395], level => `heals ${+(100 * (UNITS.troll.regrowth + level * REGROWTH_STEP)).toFixed(2)}% of its health a second`)
   },
   shaman: {
     health: health("shaman"),

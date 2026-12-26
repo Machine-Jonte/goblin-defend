@@ -272,8 +272,9 @@ Bots place a Hub first, then follow one of three research orders, picked by thei
 Each unit asks for its own answer: Goblins come four at a time, quick and frail,
 too many for towers that shoot one at a time; splash stops them, and slows bite
 them half again as hard (`slowed`). The Orc takes half from splash (`resist`) and
-falls to strong single shots. The Troll is huge, slow and dear, and heals when
-nothing has hit it for a while (`regrowth`), so it has to be kept under fire. The
+falls to strong single shots. The Troll is huge, slow and dear, and heals
+1% of its health a second, under fire too (`regrowth`); poison halves that for as
+long as it lasts (`POISONED_REGROWTH`). The
 Shaman casts one spell on its own side.
 
 The Training Ground is a large building like the Hub: 30 build gold, one each,
