@@ -581,7 +581,7 @@ export function biped(o) {
       extra?.(p, t, wave, still);
       return p;
     };
-    return [rig.loop("Walk", T, t => pose(t, 1, false)), rig.loop("Idle", idle, t => pose(t, 0, true), 12), DEATHS[death](rig, pose(0, 0, true), o)];
+    return [rig.loop("Walk", T, t => pose(t, 1, false)), rig.loop("Idle", idle, t => pose(t, 0, true), 12), (DEATHS[death] || death)(rig, pose(0, 0, true), o)];
   };
 }
 // The legless: drifts on the spot in Idle, leans into it in Walk, and in Death
