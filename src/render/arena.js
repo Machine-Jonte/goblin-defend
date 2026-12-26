@@ -22,6 +22,7 @@ const SHOT_MATERIAL = new MeshStandardMaterial({
   metalness: 0.4
 });
 // One shared soft footprint; animated limbs never project long unit shadows.
+const UP = new Vector3(0, 1, 0);
 const footprintPixels = new Uint8Array(32 * 32 * 4);
 for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
   const fade = Math.max(0, 1 - Math.hypot((x - 15.5) / 15, (y - 15.5) / 15));
@@ -95,6 +96,7 @@ export const ArenaView = class {
     this.contactShadows.count = 0;
     this.contactShadows.frustumCulled = false;
     this.contactRotation = new Quaternion();
+    this.fallenRotation = new Quaternion();
     // Towers and rocks darken the ground around their feet; without it they
     // seem to float. One draw, rewritten only when the board changes.
     this.groundShade = new InstancedMesh(new PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new MeshBasicMaterial({
@@ -297,6 +299,7 @@ export const ArenaView = class {
         mixer,
         walk,
         die,
+        lies: deathClip?.lies,
         key: e.key,
         look: e.look || 0
       };
@@ -335,6 +338,7 @@ export const ArenaView = class {
     visual.deathFinished = false;
     visual.deathAge = 0;
     visual.finalPoseAge = 0;
+    visual.sunk = 0;
     visual.face = 0;
     visual.hp = 100;
     visual.status = 0;
@@ -358,6 +362,8 @@ export const ArenaView = class {
     e.deathFinished = false;
     e.deathAge = 0;
     e.finalPoseAge = 0;
+    // No two fall quite the same way.
+    e.face += Math.random() * .8 - .4;
     if (e.walk) e.walk.fadeOut(0.15);
     if (e.die) {
       e.die.reset();
@@ -365,6 +371,10 @@ export const ArenaView = class {
       e.die.play();
     }
     this.puff(e.obj.position, 16769162, 6);
+  }
+  // The middle of a falling body on the ground: `down` runs from 0 on its feet to 1 lying.
+  fallenAt({ obj, lies }, down) {
+    return this.framePosition.set(lies.x, 0, lies.z).multiplyScalar(obj.scale.x * down).applyAxisAngle(UP, obj.rotation.y).add(obj.position);
   }
   release(e) {
     this.visualVersion++;
@@ -802,10 +812,15 @@ export const ArenaView = class {
   }
   frame(e, t, elapsed = e) {
     this.framePassages(elapsed, t);
+    let fallen = 0;
+    for (const visual of this.creeps.values()) if (visual.dying) fallen++;
+    // Bodies lie a moment and sink into the ground, sooner when the board is full of them.
+    const hold = fallen > 24 ? .05 : .35, sink = fallen > 24 ? .3 : .5;
     for (let [id, visual] of this.creeps) {
       let finishedBeforeFrame = visual.deathFinished;
       const lifecycleElapsed = visual.dying || visual.exiting ? elapsed : e;
-      visual.mixer.update(lifecycleElapsed);
+      // A body at rest costs nothing but its drawing.
+      if (!visual.dying || !finishedBeforeFrame) visual.mixer.update(lifecycleElapsed);
       if (visual.exiting) {
         if (visual.exitFinished) {
           this.release(visual);
@@ -819,10 +834,16 @@ export const ArenaView = class {
         continue;
       }
       if (!visual.dying) continue;
+      const { lies } = visual, before = visual.deathAge;
       visual.deathAge += lifecycleElapsed;
+      if (lies && visual.height > 1.2 && before < lies.time && visual.deathAge >= lies.time) this.puff(this.fallenAt(visual, 1), 0xb5a284, 6);
       if (!visual.die && visual.deathAge >= 0.35) visual.deathFinished = true;
       if (finishedBeforeFrame) visual.finalPoseAge += lifecycleElapsed;
-      if (visual.missing && visual.deathFinished && visual.finalPoseAge >= 0.2) {
+      if (lies) {
+        visual.sunk = Math.min(1, Math.max(0, (visual.finalPoseAge - hold) / sink));
+        visual.obj.position.y = .07 - visual.sunk ** 2 * lies.high * visual.obj.scale.y;
+      }
+      if (visual.missing && visual.deathFinished && (lies ? visual.sunk === 1 : visual.finalPoseAge >= 0.2)) {
         this.release(visual);
         this.creeps.delete(id);
       }
@@ -850,10 +871,19 @@ export const ArenaView = class {
       dots = 0;
     for (let l of this.creeps.values()) {
       if (shadowCount < 200) {
-        s.copy(l.obj.position);
-        // Tiles reach .095 after their randomized elevation and tilt.
-        s.y = .11;
-        n.compose(s, this.contactRotation, a.setScalar(Math.max(.7, l.height * .65)));
+        const feet = Math.max(.7, l.height * .65);
+        if (l.dying && l.lies) {
+          // From under its feet to under the whole of the body, as that comes down.
+          const { lies } = l, down = Math.min(1, l.deathAge / lies.time) ** 2, size = l.obj.scale.x * 1.5, left = 1 - l.sunk;
+          this.fallenAt(l, down);
+          a.set((feet + (lies.wide * size / .9 - feet) * down) * left, 1, (feet + (lies.long * size / .65 - feet) * down) * left);
+          s.y = .11;
+          n.compose(s, this.fallenRotation.setFromAxisAngle(UP, l.obj.rotation.y + lies.turn * down), a);
+        } else {
+          // Tiles reach .095 after their randomized elevation and tilt.
+          s.copy(l.obj.position).y = .11;
+          n.compose(s, this.contactRotation, a.setScalar(feet));
+        }
         this.contactShadows.setMatrixAt(shadowCount++, n);
       }
       if (l.status && !l.dying && dots < 395) {

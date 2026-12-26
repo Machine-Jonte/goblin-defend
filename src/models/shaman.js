@@ -30,7 +30,7 @@ export function shaman() {
   staff(k, up), costumes(k, up), power(k), casting(k, up), health(k);
   for (const spell of [null, "haste", "heal", "ward"]) k.gear("spell", spell, () => sickle(k.on("foreR"), (d, w, n) => flip(right(d, w, n), -1)));
   return k.creature("gd2-shaman", 1.815, biped({
-    speed: 1.8 / 1.1, step: .32, duty: .58, lift: .1, bob: .035, sway: .025, lean: 9, twist: 8, roll: 5, swing: 14, crouch: .02, idle: 2.2, look: 14,
+    speed: 1.8 / 1.1, step: .32, duty: .58, lift: .1, bob: .035, sway: .025, lean: 9, twist: 8, roll: 5, swing: 14, crouch: .02, death: "staff", idle: 2.2, look: 14,
     arms: { L: { arm: [-8, 0, -2], fore: [4, 0, 0], swing: .7 }, R: { arm: [-16, 0, 4], fore: [-30, 0, 0] } },
     extra(p, t, wave, still) {
       p.skirt = [still ? 0 : 3 + wave(t * 2) * 4, wave(t) * (still ? 1 : 6), 0];

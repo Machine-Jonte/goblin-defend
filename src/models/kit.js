@@ -4,6 +4,7 @@
 // a creature is one skinned mesh and so one draw call, whatever it wears.
 import { AnimationClip, BufferAttribute, BufferGeometry, Bone, Box3, Color, Euler, Group, IcosahedronGeometry, Matrix4, Mesh, MeshStandardMaterial, Quaternion, QuaternionKeyframeTrack, ShapeUtils, Skeleton, SkinnedMesh, TorusGeometry, Vector2, Vector3, VectorKeyframeTrack } from "../vendor/three/three.module.js";
 import { shadeUnits } from "./unit-shader.js";
+import { addPose, DEATHS, fall } from "./fall.js";
 
 // What a surface is made of travels in the colour's alpha (unit-shader.js reads it).
 export const MATTE = 1, METAL = .75, GLOSS = .5, GLOW = .25;
@@ -455,20 +456,6 @@ export class Rig {
     });
   }
   at(name) { return this.rest.get(name); }
-  lowest(pose) {
-    const world = [], q = new Quaternion(), m = new Matrix4(), v = new Vector3();
-    let low = Infinity;
-    this.joints.forEach((j, i) => {
-      const a = pose[j.name] || [], own = this.rest.get(j.name).clone();
-      if (j.parent) own.sub(this.rest.get(j.parent));
-      own.add(v.set(a[3] || 0, a[4] || 0, a[5] || 0).multiplyScalar(this.scale));
-      const s = a[6] ?? 1;
-      m.compose(own, turn(a, q), new Vector3(s, a[7] ?? s, s));
-      world[i] = j.parent ? world[this.joints.findIndex(k => k.name === j.parent)].clone().multiply(m) : m.clone();
-      for (const h of this.hull[i]) low = Math.min(low, v.copy(h).applyMatrix4(world[i]).y);
-    });
-    return low;
-  }
   clip(name, times, poses) {
     const tracks = [], q = new Quaternion(), used = new Set(poses.flatMap(p => Object.keys(p)));
     for (const j of this.joints) if (used.has(j.name)) {
@@ -537,17 +524,6 @@ export class Rig {
     const e = new Euler().setFromQuaternion(level, "YXZ");
     pose[first] = [r[0], 0, r[1]]; pose[second] = [r[2], 0, 0]; pose[end] = [e.x / RAD, e.y / RAD, e.z / RAD];
   }
-  // Holds the lowest point of every key at the ground while `root` tumbles.
-  settle(keys, float = 0) {
-    for (const [, pose] of keys) {
-      const r = pose.root ||= [0, 0, 0, 0, 0, 0];
-      while (r.length < 6) r.push(0);
-      const gap = this.lowest(pose) / this.scale;
-      r[4] -= gap - float - (pose.hop || 0);
-      delete pose.hop;
-    }
-    return this.clip("Death", keys.map(k => k[0]), keys.map(k => k[1]));
-  }
 }
 const euler = new Euler();
 function turn(a, q) {
@@ -600,54 +576,11 @@ export function floater({ seconds = 1.6, idle = 2.6, lean = 14, extra, arms = {}
       return p;
     };
     const p = pose(0, true);
-    return [rig.loop("Walk", seconds, t => pose(t, false)), rig.loop("Idle", idle, t => pose(t, true), 12), rig.settle([
-      [0, add(p, {})],
-      [.16, add(p, { root: [-10, 0, 0], chest: [-14, 0, 0], head: [-22, 0, 0], armL: [-60, 0, 50], armR: [-60, 0, -50], hop: .16 })],
-      [.42, add(p, { root: [-14, 30, 0], hips: [0, 0, 0, 0, 0, 0, 1.12, .8], chest: [10, 0, 0], head: [20, 0, 0], armL: [-40, 0, 80], armR: [-40, 0, -80], hop: .08 })],
-      [.7, add(p, { root: [10, 60, 0], hips: [0, 0, 0, 0, 0, 0, 1.3, .3], chest: [24, 0, 0], head: [16, 10, 0], armL: [-20, 0, 60], armR: [-20, 0, -60] })],
-      [.95, add(p, { root: [10, 64, 0], hips: [0, 0, 0, 0, 0, 0, 1.4, .14], chest: [26, 0, 0], head: [16, 12, 0], armL: [-14, 0, 60], armR: [-14, 0, -60] })]
-    ])];
+    return [rig.loop("Walk", seconds, t => pose(t, false)), rig.loop("Idle", idle, t => pose(t, true), 12), fall(rig, [
+      [0, p],
+      [.16, addPose(p, { root: [-12, 0, 0], chest: [-14, 0, 0], head: [-22, 0, 0], armL: [-60, 0, 50], armR: [-60, 0, -50], hop: .2 }), "out"],
+      [.4, addPose(p, { root: [-10, 24, 0], hips: [0, 0, 0, 0, 0, 0, 1.1, .85], chest: [6, 0, 0], head: [14, 0, 0], armL: [-50, 0, 70], armR: [-50, 0, -70], hop: .1 })],
+      [.85, addPose(p, { root: [8, 60, 0], hips: [0, 0, 0, 0, 0, 0, 1.4, .16], chest: [28, 0, 0], head: [20, 12, 8], armL: [-24, 0, 60], armR: [-14, 0, -60] }), "in"]
+    ], { settle: .35, bounce: 0 })];
   };
 }
-const add = (p, more) => {
-  const out = {};
-  for (const k of new Set([...Object.keys(p), ...Object.keys(more)])) {
-    if (k === "hop") { out.hop = more.hop; continue; }
-    const a = p[k] || [], b = more[k] || [];
-    out[k] = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => i > 5 ? b[i] ?? a[i] ?? 1 : (a[i] || 0) + (b[i] || 0));
-  }
-  return out;
-};
-export { add as addPose };
-const DEATHS = {
-  // Knocked back off its feet, one small bounce, limbs come to rest apart.
-  back(rig, p, { heavy = 1, rest = {} }) {
-    const flat = { legL: [-12, 0, 7], legR: [-4, 0, -9], shinL: [20, 0, 0], shinR: [8, 0, 0], armL: [6, 0, 62], armR: [12, 0, -56], head: [-6, 24, 0], chest: [-8, 0, 0], ...rest };
-    const k = heavy;
-    return rig.settle([
-      [0, add(p, {})],
-      [.12 * k, add(p, { chest: [-16, 8, 0], head: [-14, 0, 0], armL: [-34, 0, 24], armR: [-26, 0, -30], root: [-6, 0, 0, 0, 0, -.02] })],
-      [.3 * k, add(p, { root: [-34, 4, 0, 0, 0, .06], chest: [-8, 0, 0], armL: [-70, 0, 40], armR: [-60, 0, -44], legL: [-26, 0, 0], shinL: [30, 0, 0], head: [16, 0, 0], hop: .05 })],
-      [.48 * k, add(p, { ...flat, root: [-86, 6, 0, 0, 0, .3], head: [-14, 10, 0], armL: [-30, 0, 70], armR: [-24, 0, -66], legL: [-34, 0, 4], legR: [-22, 0, -4] })],
-      [.58 * k, add(p, { ...flat, root: [-84, 6, 0, 0, 0, .32], hop: .05 / k, legL: [-26, 0, 6] })],
-      [.7 * k, add(p, { ...flat, root: [-90, 7, 0, 0, 0, .33] })],
-      [.95 * k, add(p, { ...flat, root: [-90, 7, 0, 0, 0, .33] })]
-    ]);
-  },
-  // Knees go first, then the whole weight comes down on its front.
-  front(rig, p, { heavy = 1, rest = {} }) {
-    const kneel = { legL: [-52, 0, 4], shinL: [112, 0, 0], footL: [20, 0, 0], legR: [-44, 0, -4], shinR: [104, 0, 0], footR: [20, 0, 0] };
-    const flat = { legL: [6, 0, 8], legR: [4, 0, -10], shinL: [10, 0, 0], shinR: [22, 0, 0], armL: [-96, 0, 34], armR: [-70, 0, -40], head: [-10, 30, 0], ...rest };
-    const k = heavy;
-    return rig.settle([
-      [0, add(p, {})],
-      [.14 * k, add(p, { chest: [-10, -6, 0], head: [-16, 0, 0], armL: [-10, 0, 16], armR: [-10, 0, -16] })],
-      [.36 * k, add(p, { ...kneel, chest: [14, 0, 0], head: [22, 0, 0], armL: [-8, 0, 12], armR: [-4, 0, -12] })],
-      [.5 * k, add(p, { ...kneel, root: [18, 0, 0], chest: [16, 0, 0], head: [16, 0, 0], armL: [-40, 0, 20], armR: [-30, 0, -20] })],
-      [.7 * k, add(p, { ...flat, root: [84, -4, 0, 0, 0, -.34] })],
-      [.79 * k, add(p, { ...flat, root: [83, -4, 0, 0, 0, -.35], hop: .035 / k })],
-      [.88 * k, add(p, { ...flat, root: [88, -4, 0, 0, 0, -.36] })],
-      [1.1 * k, add(p, { ...flat, root: [88, -4, 0, 0, 0, -.36] })]
-    ]);
-  }
-};

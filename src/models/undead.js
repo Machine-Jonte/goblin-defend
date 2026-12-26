@@ -63,9 +63,8 @@ export function skeleton() {
   k.skin(rust, Array.from({ length: 28 }, (_, i) => { const a = i / 28 * TAU; return [[1.0, 1.090], [1.055, 1.094], [1.055, 1.122], [1.0, 1.128]].map(([r, y]) => [Math.sin(a) * .206 * r, y, .05 + Math.cos(a) * .212 * r]); }), { wrap: true, mat: METAL });
   k.limb(rust, [[0, 1.100, .262], [0, 1.158, .232], [0, 1.214, .172], [0, 1.246, .100], [0, 1.256, .04], [0, 1.246, -.03], [0, 1.206, -.100], [0, 1.150, -.142], [0, 1.100, -.160]], [[.020, .012], [.026, .015], [.032, .015], [.036, .015], [.038, .015], [.036, .015], [.030, .015], [.024, .014], [.018, .012]], { n: 8, ref: [0, 1, .2], mat: METAL });
   return k.creature("gd2-skeleton", 1.3, biped({
-    speed: 1.8, step: .44, duty: .56, lift: .12, bob: .03, sway: .025, lean: 5, twist: 9, roll: 6, swing: 26, nod: 6, idle: 1.9,
-    arms: { L: { arm: [-10, 0, 12], fore: [-40, 0, 0], swing: .5 }, R: { arm: [2, 0, 12], fore: [-30, 0, 0] } },
-    rest: { head: [-10, 60, 0], armL: [0, 0, 84], armR: [10, 0, -70], legL: [-4, 0, 16], legR: [0, 0, -20], shinL: [4, 0, 0], shinR: [2, 0, 0] }
+    speed: 1.8, step: .44, duty: .56, lift: .12, bob: .03, sway: .025, lean: 5, twist: 9, roll: 6, swing: 26, nod: 6, death: "heap", idle: 1.9,
+    arms: { L: { arm: [-10, 0, 12], fore: [-40, 0, 0], swing: .5 }, R: { arm: [2, 0, 12], fore: [-30, 0, 0] } }
   }));
 }
 // An old sword with bites out of its edge.
@@ -129,7 +128,7 @@ export function ghoul() {
     flesh(k.on("fore" + side), wrap, joints, [[1.56, .056], [1.58, .066], [1.70, .068], [1.72, .060], [1.74, .066], [1.86, .062], [1.90, .052]], s, { n: 12 });
   });
   return k.creature("gd2-ghoul", 1.3, biped({
-    speed: 1.88, step: .46, duty: .54, lift: .13, bob: .04, sway: .02, lean: 17, twist: 11, roll: 5, swing: 30, crouch: .02, nod: 6, look: 14, idle: 1.7,
+    speed: 1.88, step: .46, duty: .54, lift: .13, bob: .04, sway: .02, lean: 17, twist: 11, roll: 5, swing: 30, crouch: .02, nod: 6, look: 14, death: "crumple", idle: 1.7,
     arms: { both: { arm: [-14, 0, 2], fore: [-46, 0, 0] } },
     extra(p, t, wave, still) { for (const [s, side] of [[1, "L"], [-1, "R"]]) p["ear" + side] = [0, s * (still ? wave(t, .2) * 2 : 8 + wave(t * 2, .4) * 5), s * (still ? wave(t, .5) * 2 : wave(t * 2, .2) * 6)]; }
   }));
@@ -228,7 +227,7 @@ export function necromancer() {
   k.limb(red, [[0, 1.068, .050], [0, 1.074, .050], [0, 1.120, .048], [0, 1.128, .047]], [.196, .212, .194, .176], { n: 24, ref: [1, 0, 0] });
   k.limb(gold, [[0, 1.098, .235], [0, 1.104, .262]], [.042, .034], { n: 6, mat: METAL, ref: [0, 1, 0], turn: 0 }).gem(glow, [0, 1.096, .262], .026, .060);
   return k.creature("gd2-necromancer", 1.38, biped({
-    speed: 1.65 / 1.3, step: .3, duty: .6, lift: .07, bob: .02, sway: .02, lean: 9, twist: 6, roll: 4, swing: 5, crouch: .01, idle: 2.6, look: 14,
+    speed: 1.65 / 1.3, step: .3, duty: .6, lift: .07, bob: .02, sway: .02, lean: 9, twist: 6, roll: 4, swing: 5, crouch: .01, death: "staff", idle: 2.6, look: 14,
     arms: { L: { arm: [-20, 0, 8], fore: [-22, 0, 0] }, R: { arm: [-8, 0, 6], fore: [4, 0, 0] } },
     extra(p, t, wave, still) { p.robe = [still ? 0 : 5 + wave(t * 2) * 3, wave(t) * (still ? 1 : 5), 0]; p.orb = [0, t * 120, 0, 0, wave(t * (still ? 1 : 2)) * .025, 0]; },
     rest: { robe: [-6, 0, 0], orb: [0, 0, 0, 0, -.2, 0, .05, .05] }
@@ -351,6 +350,6 @@ export function revenant() {
   k.limb(glow, [[0, 1.106, .280], [0, 1.106, .300], [0, 1.106, .310]], [.030, .024, .010], { n: 6, mat: GLOW, ref: [0, 1, 0], turn: 0, edge: 30 });
   return k.creature("gd2-revenant", 1.36, biped({
     speed: 1.7 / 1.85, step: .38, duty: .62, lift: .09, bob: .025, sway: .03, lean: 7, twist: 7, roll: 4, swing: 17, heavy: 1.2, idle: 2.8, look: 10,
-    arms: { L: { arm: [0, 0, 10], fore: [-24, 0, 0] }, R: { arm: [-4, 0, 14], fore: [-14, 0, 0], swing: .5 } }, extra: swing, rest: { cape: [0, 0, 0], cape2: [0, 0, 0] }
+    arms: { L: { arm: [0, 0, 10], fore: [-24, 0, 0] }, R: { arm: [-4, 0, 14], fore: [-14, 0, 0], swing: .5 } }, extra: swing
   }));
 }
