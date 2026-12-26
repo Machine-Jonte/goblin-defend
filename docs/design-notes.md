@@ -258,7 +258,10 @@ Each round pays every player the same two sums, both growing round by round:
 
 - Build gold pays for towers, barricades, research and training. What is left carries over, and
   selling a tower pays back into it.
-- Send gold pays for units and nothing else. What is left when the wave sets out is lost.
+- Send gold pays for units and nothing else. Prices and pay are multiples of 40
+  (`SEND_STEP`), so a round's gold can be spent to the last coin. Up to 80 left over
+  (`SEND_KEPT`, one Troll) is kept for the next round, the rest is lost: units grow 15%
+  tougher every round, so with more kept the best plan would be to save up for one huge wave.
 
 There is no other gold: sending does not raise income, and a killed creature
 pays nothing.
@@ -340,7 +343,9 @@ the one in the queue included, and travel with it (`receiveWave(…, trained)`).
 A Shaman knows one of four spells at a time (haste, shield, heal, freedom from
 slows) and casts by itself every 6 s on creatures of the same sender within 2.6
 tiles. Another spell can be bought in its place (`SPELL_SWITCH_COST`, dearer than
-the first); shamans already walking keep the one they left with.
+the first), and going back to one already taught is free; shamans already walking keep the
+one they left with. Each level of Quick casting also reaches 0.4 tiles further: War Chant and
+a strong Free Step outlast the wait before the next cast, so sooner alone did nothing for them.
 
 Training shows on the unit. `lookOf` packs the levels of its three subjects and
 the spell into one number that travels with every creature; the models dress by it
@@ -451,6 +456,10 @@ lesson prices stayed. A short run after it (12 games a pairing, 300 matches): me
 minutes, half between 19 and 31, two still going after 90. Share of build gold put
 into training: none 52%, a tenth 67%, a fifth 65%, three tenths 42%, two fifths 17%. Bots:
 Easy 10%, Normal 38%, Hard 70%. Solo games ended around rounds 21 to 26.
+
+Then send gold came to be paid in multiples of 40 (80, 80, 120, ...; before, 16 more each
+round from 70), with change kept. That gave most to who sends only Trolls, 59% before and 86%
+after, as an odd 40 used to be lost; at 540 health (was 590) it is 63%.
 
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:

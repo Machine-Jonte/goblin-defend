@@ -1,11 +1,11 @@
 // One player's arena: towers, creatures, gold, lives, sends and combat. It is
 // pure (no three.js, no DOM, no clock of its own), so the host runs every
 // arena, clients replay snapshots of it, and tests/ drive it directly.
-import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, SEND_SPACING, TICK, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
+import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, SEND_KEPT, SEND_SPACING, TICK, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
 import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
-import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, lookOf, packSize, trainingCost, trainingGrowth, unitStats } from "./training.js";
+import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, lookOf, packSize, teach, trainingCost, trainingGrowth, unitStats } from "./training.js";
 import { comboOf, footprint, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
@@ -16,7 +16,7 @@ const EVENT_FIELDS = {
   hit: ["type", "lvl", "x", "y", "sx", "sy"],
   chain: ["from", "to", "n"],
   combo: ["key", "x", "y"],
-  cast: ["spell", "x", "y"],
+  cast: ["spell", "x", "y", "reach"],
   kill: ["id", "unit", "x", "y"],
   leak: ["id", "unit", "x", "y", "lives"],
   incoming: ["kind", "from", "n"]
@@ -340,9 +340,7 @@ export const Field = class {
   }
   learn(key) {
     this.gold -= trainingCost(this.trained, key);
-    const [unit, what] = key.split(".");
-    if (unit === "spell") this.trained.spell = what;
-    else this.trained[key] = (this.trained[key] || 0) + 1;
+    teach(this.trained, key);
     this.grow("training");
     return true;
   }
@@ -386,7 +384,7 @@ export const Field = class {
     }
     const build = buildAllowance(this.round), send = sendAllowance(this.round);
     this.gold += build;
-    this.sendGold = send;
+    this.sendGold = send + Math.min(this.sendGold, SEND_KEPT);
     this.emit("round", {n: this.round, build, send});
   }
   // The creatures one unit is made of when it sets out at the end of `round`.
@@ -470,16 +468,16 @@ export const Field = class {
   castSpells() {
     for (const shaman of this.creeps) {
       if (!shaman.spell || shaman.dying || shaman.gone || shaman.y < 0 || this.T < (shaman.castAt || 0)) continue;
-      const {key, amount, every} = shaman.spell, near = this.companions(shaman);
+      const {key, amount, every, reach} = shaman.spell, near = this.companions(shaman, reach);
       const wanted = {haste: c => !this.has(c, "haste"), shield: c => !this.has(c, "shield"), heal: c => c.hp < c.maxHp * (1 - amount / 2), ward: c => this.slowOf(c) > 0}[key];
       if (!near.some(wanted)) continue;
       shaman.castAt = this.T + every;
       for (const creep of near) this.enchant(creep, key, amount);
-      this.emit("cast", {spell: key, ...place(shaman)});
+      this.emit("cast", {spell: key, reach, ...place(shaman)});
     }
   }
-  companions(shaman) {
-    return this.creeps.filter(c => c.from === shaman.from && !c.dying && !c.gone && Math.hypot(c.x - shaman.x, c.y - shaman.y) <= SPELL_RANGE);
+  companions(shaman, reach = SPELL_RANGE) {
+    return this.creeps.filter(c => c.from === shaman.from && !c.dying && !c.gone && Math.hypot(c.x - shaman.x, c.y - shaman.y) <= reach);
   }
   enchant(creep, spell, amount) {
     const until = this.T + SPELLS[spell].lasts;

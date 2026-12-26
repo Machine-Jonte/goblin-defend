@@ -3,13 +3,15 @@ const assert = require("node:assert/strict");
 // Rounds: what they pay, how waves are queued and set out, and building while
 // creatures walk.
 const {Field} = require("../src/rules/field.js");
-const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance} = require("../src/rules/config.js");
+const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, SEND_KEPT, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 
 {
   const waves = [];
   const field = new Field(1, {launch: units => waves.push([field.T, units])});
   assert.deepEqual([field.round, field.gold, field.sendGold], [1, buildAllowance(1), sendAllowance(1)]);
-  for (let r = 1; r < 40; r++) assert(buildAllowance(r + 1) > (r > 1 ? buildAllowance(r) : 0) && sendAllowance(r + 1) > sendAllowance(r), "Rounds pay more and more");
+  for (let r = 1; r < 40; r++) assert(buildAllowance(r + 1) > (r > 1 ? buildAllowance(r) : 0) && sendAllowance(r + 1) >= sendAllowance(r) && sendAllowance(r + 3) > sendAllowance(r), "Rounds pay more and more");
+  for (const {cost} of Object.values(UNITS)) assert.equal(cost % UNITS.goblin.cost, 0);
+  for (let r = 1; r < 40; r++) assert.equal(sendAllowance(r) % UNITS.goblin.cost, 0, "Send gold can be spent to the last coin");
   // The queue sets out when the round ends, and not by the field's own clock.
   field.sendGold += UNITS.goblin.cost;
   assert(field.queueUnit("goblin") && field.queueUnit("goblin"));
@@ -23,7 +25,8 @@ const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, 
   assert.deepEqual(waves.map(([, units]) => units), [[["goblin", 1]]]);
   assert.equal(field.round, 2);
   assert.equal(field.gold, saved + buildAllowance(2), "Build gold carries over");
-  assert.equal(field.sendGold, sendAllowance(2), "Send gold does not");
+  assert.equal(field.sendGold, sendAllowance(2) + SEND_KEPT, "Of send gold the price of a Troll does");
+  assert.equal(SEND_KEPT, Math.max(...Object.values(UNITS).map(unit => unit.cost)));
   // An empty queue sends nothing and keeps the last wave for repeating.
   field.endRound();
   assert.equal(field.round, 3);

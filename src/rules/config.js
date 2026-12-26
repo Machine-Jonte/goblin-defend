@@ -20,14 +20,19 @@ export const START_LIVES = 20;
 export const SETUP_SECONDS = 60;
 export const ROUND_SECONDS = 30;
 // What a round pays into the two purses. Build gold is kept, and pays for towers, research
-// and training; send gold pays for units alone, and what the round does not use is lost.
+// and training; send gold pays for units alone, and only change is kept of it.
 const allowance = (first, growth) => round => {
   const gold = first * growth ** (round - 1);
   return gold < 200 ? Math.round(gold / 5) * 5 : gold < 2000 ? Math.round(gold / 10) * 10 : Math.round(gold / 100) * 100;
 };
 const laterBuild = allowance(70, 1.1);
 export const buildAllowance = round => round <= 1 ? 240 : laterBuild(round);
-export const sendAllowance = round => 70 + 16 * (round - 1);
+// Every unit costs a multiple of SEND_STEP and so does what a round pays, so it can always
+// be spent to the last coin. Up to SEND_KEPT, the price of the dearest unit, waits for the
+// next round; keeping more would make saving up for one huge wave the best plan.
+export const SEND_STEP = 40;
+export const SEND_KEPT = 80;
+export const sendAllowance = round => Math.round((70 + 16 * (round - 1)) / SEND_STEP) * SEND_STEP;
 // The most creatures one player can have in a wave, and how long a wave may
 // take to come through the gate.
 export const WAVE_LIMIT = 40;

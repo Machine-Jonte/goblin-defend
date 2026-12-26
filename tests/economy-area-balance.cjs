@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const {Field} = require("../src/rules/field.js");
 const {RESEARCH_KEYS} = require("../src/rules/research.js");
-const {TOWERS, UNITS, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
+const {TOWERS, UNITS, TICK, buildAllowance, sendAllowance, SEND_KEPT} = require("../src/rules/config.js");
 const {towerFacts} = require("../src/rules/towers.js");
 const {createPeers} = require("./host-authority.cjs");
 
@@ -122,7 +122,7 @@ async function rewardChecks() {
   assert.equal(guest.send("goblin"),null);
   room.drain();
   room.settle();
-  assert.equal(host.authoritativeFields.get(2).sendGold,sendAllowance(2)-UNITS.goblin.cost);
+  assert.equal(host.authoritativeFields.get(2).sendGold,sendAllowance(2)+SEND_KEPT-UNITS.goblin.cost);
   const gold = [...host.authoritativeFields].map(([id,f]) => [id,f.gold,f.sendGold,f.outbox]);
   const pending = host.handOff();
   room.drain();

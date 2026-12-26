@@ -1,6 +1,6 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
-import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue } from "../rules/config.js";
+import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SEND_KEPT, SETUP_SECONDS, sellValue } from "../rules/config.js";
 import { playerPortrait, unitFace } from "../render/face-thread.js";
 import { unitPicture } from "../render/unit-portrait.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
@@ -339,7 +339,7 @@ export const Hud = class {
       <div id="tray"><div class="frame wood-frame hx"><i class="vine top"></i>
         <div class="row1">
           <div class="round txt"><div class="state"><div class="lbl"><span></span><b></b></div><div class="bar"><i></i></div></div><button type="button" id="ready" class="slab" aria-pressed="false">Ready</button></div>
-          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold, for towers, research and training: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold, for units only: what you do not spend is lost when the wave sets out"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
+          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold, for towers, research and training: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold, for units only: up to ${SEND_KEPT} you do not spend is kept for the next round"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
         </div>
         <div class="tower-groups" aria-label="Tower category">
           <button type="button" class="tab slab on" data-group="Damage" aria-pressed="true">Damage</button>
@@ -845,9 +845,9 @@ export const Hud = class {
     const wearing = (unit, change) => `<img src="${unitPicture(unit, lookOf(unit, { ...trained, ...change }))}" alt="">`;
     const skill = (id, name, level, most, image = "") => {
       const cost = trainingCost(trained, id), full = cost === null;
-      return `<button type="button" class="skill${full ? " full" : gold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? most ? "fully trained" : "known" : cost + " build gold"}">${image}<span>${name}</span>` +
+      return `<button type="button" class="skill${full ? " full" : gold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? most ? "fully trained" : "known" : cost ? cost + " build gold" : "known, free to switch to"}">${image}<span>${name}</span>` +
         (most ? `<div class="pips">${'<i class="has"></i>'.repeat(level)}${"<i></i>".repeat(most - level)}</div>` : "") +
-        `<em>${full ? most ? "Full" : "Known" : `<span class="coin s"></span>${cost}`}</em></button>`;
+        `<em>${full ? most ? "Full" : "Known" : cost ? `<span class="coin s"></span>${cost}` : "Free"}</em></button>`;
     };
     const roster = this.q("#training .roster");
     patch(roster, SEND_KEYS.map(unit => {
@@ -872,7 +872,7 @@ export const Hud = class {
     patch(about, `<div class="looks">${looks}</div><h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
       (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))}${trained.spell && cost !== null ? ` Your next Shamans cast it instead of ${SPELLS[trained.spell].name}.` : ""}</p>` :
         `${level ? `<p>Now: ${escapeHtml(text(level))}.</p>` : ""}${cost === null ? "" : `<p>${level ? "Next: " + escapeHtml(text(level + 1)) : say(text(1))}.</p>`}`) +
-      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`));
+      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price">${cost ? `<span class="coin s"></span>${cost}` : "Free"}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`));
     this.bindBuilding("#training", "training", field);
     const begin = this.q("#training .begin");
     if (begin) begin.onclick = () => this.h.train(this.trainSel);
@@ -960,7 +960,7 @@ export const Hud = class {
     if (key === this.waveKey) return;
     this.waveKey = key;
     const units = this.q(".wave .units");
-    if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = closed ? "<p>Opens once every creature on your board is gone. Then pick units for the next wave.</p>" : "<p>Pick units: when the wave sets out they walk in the order you picked. Send gold you do not use is lost.</p>");
+    if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = closed ? "<p>Opens once every creature on your board is gone. Then pick units for the next wave.</p>" : "<p>Pick units: when the wave sets out they walk in the order you picked. Up to " + SEND_KEPT + " send gold you do not use is kept.</p>");
     patch(units, field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back.">${unitFace(unit, lookOf(unit, field.trained))}\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join(""));
     for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
     // The newest is at the end; keep it in view.
@@ -1129,7 +1129,7 @@ function unitTip(key, trained, round) {
   if (resist) facts.push(["Splash damage", `\u2212${Math.round(resist * 100)}%`]);
   if (slowed) facts.push(["Slows on it", `+${Math.round((slowed - 1) * 100)}%`]);
   if (regrowth) facts.push(["Heals", `${+(regrowth * 100).toFixed(2)}% a second`]);
-  if (spell) facts.push(["Casts", `every ${spell.every.toFixed(1)}s`]);
+  if (spell) facts.push(["Casts", `every ${spell.every.toFixed(1)}s`], ["Reach", `${spell.reach.toFixed(1)} tiles`]);
   const words = [unit.description, spell && `${SPELLS[spell.key].name}: ${SPELLS[spell.key].blurb(spell.amount)}`].filter(Boolean);
   return `${unitFace(key, lookOf(key, trained))}<div class="h txt">${unit.name}</div>${words.map(line => `<div class="st">${escapeHtml(line)}</div>`).join("")}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;
 }

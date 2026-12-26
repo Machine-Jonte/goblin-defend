@@ -1,7 +1,7 @@
 // The waves of a solo game: wave n is what one opponent could send in round n,
 // out of the same gold. Every solo game gets the same waves, so scores compare.
 import { UNITS, WAVE_LIMIT, buildAllowance, sendAllowance } from "./config.js";
-import { SPELL_COST, TRAINING_KEYS, trainedLevel, trainingCost, packSize } from "./training.js";
+import { SPELL_COST, TRAINING_KEYS, teach, trainingCost, packSize } from "./training.js";
 
 // They take turns. `units` are bought over and over in this order, and what is
 // left buys goblins; `trains` is what is trained before it. A shaman
@@ -26,7 +26,7 @@ const waves = [];
 function train(trained, units, gold, round) {
   let spent = 0;
   const spell = SPELLS_IN_TURN[Math.floor((round - 1) / THEMES.length) % SPELLS_IN_TURN.length];
-  if (units.includes("spell") && trained.spell !== spell) spent += trainingCost(trained, `spell.${spell}`), trained.spell = spell;
+  if (units.includes("spell") && trained.spell !== spell) spent += trainingCost(trained, `spell.${spell}`), teach(trained, `spell.${spell}`);
   // The first spell has to be paid for when its turn comes.
   if (!trained.spell) gold -= SPELL_COST;
   // The cheapest first, which keeps the levels of a unit close together.
@@ -37,7 +37,7 @@ function train(trained, units, gold, round) {
       if (!key.startsWith("spell.") && units.includes(key.split(".")[0]) && cost !== null && cost <= gold - spent && (!best || cost < best.cost)) best = { key, cost };
     }
     if (!best) return spent;
-    trained[best.key] = trainedLevel(trained, best.key) + 1, spent += best.cost;
+    teach(trained, best.key), spent += best.cost;
   }
 }
 function nextWave(round, { trained: before, purse } = { trained: {}, purse: 0 }) {

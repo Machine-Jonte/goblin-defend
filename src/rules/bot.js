@@ -152,8 +152,9 @@ export const Bot = class {
       troll: style.weights.troll
     } : style.weights;
     this.lessons = {weights, spell: seen && seen.slows > .2 ? "ward" : style.spell};
-    const keep = sendAllowance(f.round) * (1 - L.sends), wave = [];
-    let gold = f.sendGold - keep;
+    const wave = [];
+    // What a weaker bot leaves out it does not catch up on with what was kept.
+    let gold = L.sends < 1 ? Math.min(f.sendGold, sendAllowance(f.round) * L.sends) : f.sendGold;
     const shaman = f.trained.spell && gold >= UNITS.shaman.cost * 3;
     let room = WAVE_LIMIT;
     if (shaman) gold -= UNITS.shaman.cost, room--;

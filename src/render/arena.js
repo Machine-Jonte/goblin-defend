@@ -750,10 +750,10 @@ export const ArenaView = class {
     }
   }
   // A shaman's spell: a ring as wide as it reaches, and sparks over its head.
-  cast({spell, x, y}) {
+  cast({spell, x, y, reach = SPELL_RANGE}) {
     const color = SPELLS[spell].color, at = [colEdge(x), rowEdge(y)];
-    this.ripple(...at, color, SPELL_RANGE, .7);
-    this.ripple(...at, color, SPELL_RANGE * .55, .5);
+    this.ripple(...at, color, reach, .7);
+    this.ripple(...at, color, reach * .55, .5);
     this.puff(new Vector3(at[0], 1.2, at[1]), color, 6);
   }
   quake(tower) {

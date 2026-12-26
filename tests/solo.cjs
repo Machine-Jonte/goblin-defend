@@ -17,7 +17,7 @@ function lessons(before, after) {
     const [unit, what] = key.split("."), spell = unit === "spell";
     if (spell ? state.spell === after.spell || after.spell !== what : (state[key] || 0) >= (after[key] || 0)) break;
     cost += trainingCost(state, key);
-    if (spell) state.spell = what; else state[key] = (state[key] || 0) + 1;
+    if (spell) state.spell = what, state[key] = 1; else state[key] = (state[key] || 0) + 1;
   }
   assert.deepEqual(state, after);
   return cost;
