@@ -95,13 +95,18 @@ function tattoos(k, { skull, nose, ears, arms, chest }) {
 
 // The walk: bent over, in short flat steps that hardly leave the ground, swaying from side to side
 // over every four of them. The staff comes down at the second, stands while the body passes it and
-// is carried on over the other two.
-const BALL = .110, STRIDE = { speed: 1.8 / .64, step: .50, duty: .54, lift: .026 }, STAFF = { land: .25, stand: .27, from: .19, lift: .10, lean: [-15, 22] };
+// is carried on over the other two. The run takes four steps as well, so the game can go from one to
+// the other at any point; both feet leave the ground in it, and the staff hangs level in the hand.
+const BALL = .110, STRIDE = { speed: 1.8 / .64, step: .50, duty: .54, lift: .026 }, STAFF = { land: .25, stand: .27, from: .19, lift: .035, lean: [-15, 22] };
+const ELBOW = new Vector3(.8, -.2, -.6), RUN = { step: .54, duty: .32, lift: .045 };
 const sole = tread({ ...STRIDE, high: BODY.foot[1], ball: BALL, heel: -.056, land: 9, leave: 34 });
+const stamp = tread({ ...RUN, high: BODY.foot[1], ball: BALL, heel: -.056, land: 5, leave: 40 });
 const gait = foot => rig => {
-  const { speed, step, duty } = STRIDE, round = (t, at, n = 1) => Math.cos((t - at) * n * TAU), rest = rig.at("staff").clone().add(new Vector3(...foot).multiplyScalar(rig.scale));
-  // Holds the staff at a tilt, its foot at `z` and `y` from where it stands at rest.
-  const lean = (p, pitch, y = 0, z = 0) => rig.plant(p, "", rest.clone().add(new Vector3(0, y, z).multiplyScalar(rig.scale)).sub(new Vector3(...turned(foot, [pitch, 0, 0])).multiplyScalar(rig.scale)), pitch, ["armL", "foreL", "staff"]);
+  const { speed, step, duty } = STRIDE, round = (t, at, n = 1) => Math.cos((t - at) * n * TAU), hold = rig.at("staff").clone(), low = new Vector3(...foot);
+  // Holds the staff at a tilt, the hand at `x`, `y` and `z` from where it is at rest.
+  const carry = (p, rot, [x, y, z]) => rig.grasp(p, hold.clone().add(new Vector3(x, y, z).multiplyScalar(rig.scale)), rot, ["armL", "foreL", "staff"], () => ELBOW);
+  // The same, but `y` and `z` are for its foot.
+  const lean = (p, pitch, y = 0, z = 0) => carry(p, [pitch, 0, 0], new Vector3(0, y, z).add(low).sub(new Vector3(...turned(foot, [pitch, 0, 0]))).toArray());
   const clips = biped({
     speed, step, duty, lean: 5, idle: 2.6, look: 6, crouch: .035, death: "staff",
     arms: { R: { arm: [-16, 0, 4], fore: [-30, 0, 0] } },
@@ -134,6 +139,29 @@ const gait = foot => rig => {
     p.cape = [2.5 * round(u, .26, 2), 5 * round(u, .15), -4 * round(t, .42)];
     return p;
   }, 64);
+  clips.push(rig.loop("Run", 2 * RUN.step * rig.scale / (RUN.duty * speed), t => {
+    // Lowest in the middle of a step, highest between two.
+    const u = t * 2 % 1, up = -round(u, RUN.duty / 2, 2), over = round(u, .16), sway = round(t, .30);
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [9, -11 * round(u, .02), 3 * over, .012 * over, -.046 + .036 * up, 0] };
+    p.chest = [11 - 3 * up, 15 * round(u, .03), -3 * over + 3 * sway, 0, 0, 0];
+    p.head = [-25 + 3 * round(u, .30, 2), -8 * round(u, .05), 2 * over - 4 * round(t, .38), 0, 0, 0];
+    for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+      const own = (u + (s > 0 ? 0 : .5)) % 1, f = stamp(own), to = rig.at("foot" + side).clone();
+      // The heel is thrown up behind before the knee comes through.
+      const kick = own < RUN.duty ? 0 : Math.sin(Math.PI * Math.min(1, (own - RUN.duty) / (1 - RUN.duty) * 1.35)) ** 2;
+      to.x -= s * .024 * rig.scale, to.y += (f.y + .045 * kick) * rig.scale, to.z += f.z * rig.scale;
+      rig.grasp(p, to, [f.pitch + 46 * kick, 0, 0], ["leg" + side, "shin" + side, "foot" + side], line => new Vector3(s * .3, line.z, -line.y));
+      p["toe" + side] = [-f.toe, 0, 0];
+      p["ear" + side] = [9 * round(u, .30, 2), s * (-8 + 4 * round(u, .30, 2)), s * (-20 + 8 * round(u, .32, 2))];
+    }
+    p.armR = [-4 + 34 * round(u, .52), 0, -10], p.foreR = [-62 - 14 * round(u, .56), 0, 0];
+    carry(p, [62 + 5 * round(u, .10) + 2 * round(u, .30, 2), 17 + 4 * round(u, .06), 0], [.012, -.085 + .012 * round(u, .26, 2), -.130 - .050 * round(u, .02)]);
+    p.skirt = [10 + 8 * round(u, .24, 2), 9 * round(u, .12), -3 * over];
+    p.halo = [-4, 0, 5 * round(t, .44), 0, .035 * round(u, .36, 2), 0];
+    p.crown = [-7 + 7 * round(u, .32, 2), 0, -6 * round(t, .44)];
+    p.cape = [9 + 5 * round(u, .28, 2), 6 * round(u, .15), -3 * round(t, .40)];
+    return p;
+  }, 64));
   return clips;
 };
 

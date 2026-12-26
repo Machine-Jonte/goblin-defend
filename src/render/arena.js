@@ -265,7 +265,8 @@ export const ArenaView = class {
       visual.status = creep.status;
       visual.left = creep.left;
       if (creep.dying && !visual.dying) this.kill(visual);
-      if (visual.walk) visual.walk.timeScale = visual.walkRate;
+      if (visual.run && !visual.dying) stepOut(visual, Math.hypot(dx, dz), t);
+      else if (visual.walk) visual.walk.timeScale = visual.walkRate;
     }
     for (let [id, visual] of this.creeps) if (!seen.has(id)) {
       if (visual.dying) visual.missing = true;else if (visual.obj.position.z >= this.world.exitPortal.position.z - 0.5) {
@@ -289,7 +290,8 @@ export const ArenaView = class {
       let walkClip = clips.find(clip => clip.name === metadata.walk),
         deathClip = clips.find(clip => clip.name === metadata.die);
       let walk = walkClip ? mixer.clipAction(walkClip) : null,
-        die = deathClip ? mixer.clipAction(deathClip) : null;
+        die = deathClip ? mixer.clipAction(deathClip) : null,
+        runClip = clips.find(clip => clip.name === "Run");
       if (die) {
         die.setLoop(LoopOnce, 1);
         die.clampWhenFinished = true;
@@ -298,6 +300,7 @@ export const ArenaView = class {
         obj,
         mixer,
         walk,
+        run: runClip && mixer.clipAction(runClip),
         die,
         lies: deathClip?.lies,
         key: e.key,
@@ -354,6 +357,13 @@ export const ArenaView = class {
       visual.walk.time = Math.random() * 2;
       visual.walk.play();
     }
+    if (visual.run) {
+      visual.pace = visual.fullPace = UNITS[e.key].speed;
+      visual.run.reset();
+      visual.run.time = visual.walk.time / visual.walk.getClip().duration * visual.run.getClip().duration;
+      visual.run.play();
+      stepOut(visual, 0, 0);
+    }
     this.root.add(visual.obj);
     return visual;
   }
@@ -365,6 +375,7 @@ export const ArenaView = class {
     // No two fall quite the same way.
     e.face += Math.random() * .8 - .4;
     if (e.walk) e.walk.fadeOut(0.15);
+    if (e.run) e.run.fadeOut(0.15);
     if (e.die) {
       e.die.reset();
       e.die.fadeIn(0.1);
@@ -378,7 +389,7 @@ export const ArenaView = class {
   }
   release(e) {
     this.visualVersion++;
-    this.root.remove(e.obj), e.walk && e.walk.stop(), e.die && e.die.stop();
+    this.root.remove(e.obj), e.walk && e.walk.stop(), e.run && e.run.stop(), e.die && e.die.stop();
     let t = this.pool.get(e.key);
     t || (t = [], this.pool.set(e.key, t)), t.length < 30 && t.push(e);
   }
@@ -967,6 +978,15 @@ export const ArenaView = class {
     this.shots.clear(), this.route.count = 0;
   }
 };
+// A creature with a run of its own runs at its full pace and walks when it is slowed: `moved` is how
+// far it came in the last `dt`. The two clips take the same steps, so they are kept at the same
+// point of them and mixed by how fast it goes; what lies between them makes the feet fit the ground.
+export function stepOut(visual, moved, dt) {
+  if (dt > 0 && moved < 1) visual.pace += (moved / dt - visual.pace) * (1 - Math.exp(-dt / .18));
+  const { walk, run, pace } = visual, u = Math.min(1, Math.max(0, (pace / visual.fullPace - .7) / .2)), mix = u * u * (3 - 2 * u);
+  const [slow, fast] = [walk, run].map(action => action.getClip().duration), rate = visual.walkRate * pace / visual.fullPace / (slow + (fast - slow) * mix);
+  walk.weight = 1 - mix, run.weight = mix, walk.timeScale = rate * slow, run.timeScale = rate * fast;
+}
 // Up to the top of its hat, but not to the top of a flag.
 function modelHeight(object, model) {
   const { size } = spec(model);

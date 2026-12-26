@@ -66,6 +66,11 @@ every frame.
   painted by `Cut.ink`: a field in the shape of the sign cuts the facets along its edge and
   colours what is inside. Its walk (`gait`) goes round once in four steps, and the staff stands
   still on the ground for one of them. `STRIDE.step` and `STAFF` set how far they reach.
+  It has a second clip, `Run`, with the staff carried in the hand. A creature with a `Run` runs
+  at its full pace (or hasted) and walks when slowed: `stepOut` (arena.js) follows how fast it
+  really goes over the ground and mixes the two, which must count the same number of steps.
+  A limb that follows its hand or foot through a wide swing uses `rig.grasp`; `rig.plant` looks for
+  the joints by trial and jumps when the hand comes near the shoulder, or the foot the hip.
 - Deaths are in src/models/fall.js. A style (`DEATHS`: back, crumple, front, staff,
   heap; the troll has its own) is only a few poses with their times, the last one
   roughly lying. `fall()` does the rest from the creature's own shape: it lets the
