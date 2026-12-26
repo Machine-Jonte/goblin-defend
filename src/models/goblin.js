@@ -30,26 +30,27 @@ export function goblinoid(b) {
   const k = figure(b);
   return k.both((s, side) => k.joint("ear" + side, "head", [s * .185, .885, .01], false, [s, .15, -.2]));
 }
-export function torso(k) {
+function torso(k) {
   k.on("hips", "chest", .14).skin((c, n) => n[2] > .74 && c[1] > .43 && c[1] < .62 ? LIGHT : SKIN, hoops(
     [[0, .345, 0], [0, .38, .008], [0, .425, .012], [0, .49, .010], [0, .575, .002], [0, .64, -.006], [0, .685, -.005], [0, .715, -.002], [0, .79, .010]],
     [[.100, .088], [.118, .106], [.124, .114], [.116, .107], [.130, .098], [.126, .088], [.094, .076], [.068, .064], [.062, .060]], 14, { first: [0, 1, 0], last: [0, 1, 0] }), { soft: 1 });
   return k.parts[k.parts.length - 1];
 }
-// `hand` is the right hand, closed round what it holds; the left one hangs open.
-export function limbs(k, hand, ref) {
-  const { arm: SHOULDER, fore: ELBOW, hand: WRIST } = k.b, open = palm(ELBOW, WRIST, 1, ref);
+// `right` is the right hand, closed round what it holds; the left one hangs open but for `left`.
+// `dressed`: sleeves and a robe hide all but the ends.
+export function limbs(k, right, { left, dressed } = {}) {
+  const { arm: SHOULDER, fore: ELBOW, hand: WRIST } = k.b, open = palm(ELBOW, WRIST);
   const upper = minus(ELBOW, SHOULDER), lower = minus(WRIST, ELBOW), thigh = minus(KNEE, HIP), shin = minus(ANKLE, KNEE);
   k.both((s, side) => {
-    const skin = (path, radii, n) => k.skin(SKIN, hoops(path, radii, n, { ref: [0, 0, 1] }).map(r => r.map(p => flip(p, s))), { soft: 1 });
+    const skin = (path, radii, n) => k.skin(SKIN, hoops(dressed ? path.slice(3) : path, dressed ? radii.slice(3) : radii, n, { ref: [0, 0, 1] }).map(r => r.map(p => flip(p, s))), { soft: dressed ? 0 : 1 });
     k.on("chest", "arm" + side, "fore" + side, .09);
-    skin([plus(SHOULDER, [-.055, .006, 0]), plus(SHOULDER, [-.022, .006, 0]), plus(SHOULDER, upper, .10), plus(SHOULDER, upper, .5), plus(SHOULDER, upper, .84), plus(ELBOW, lower, .1), plus(ELBOW, lower, .42), plus(ELBOW, lower, .75), plus(WRIST, open.reach, .012)],
+    skin([plus(SHOULDER, [-.055, .006, 0]), plus(SHOULDER, [-.022, .006, 0]), plus(SHOULDER, upper, .10), plus(SHOULDER, upper, .5), plus(SHOULDER, upper, .84), plus(ELBOW, lower, .1), plus(ELBOW, lower, .42), plus(ELBOW, lower, .75), plus(WRIST, (s > 0 && left || open).reach, .012)],
       [.046, .061, .062, .054, .044, .043, .053, .047, .036], 10);
     k.on("hips", "leg" + side, "shin" + side, .09);
     skin([plus(HIP, [-.004, .03, 0]), plus(HIP, thigh, .32), plus(HIP, thigh, .72), plus(KNEE, [0, .010, .002]), plus(KNEE, plus(shin, [0, 0, -.030]), .34), plus(KNEE, plus(shin, [0, 0, -.012]), .68), ANKLE],
       [[.076, .074], [.080, .075], [.066, .062], [.055, .053], [.063, .057], [.050, .046], .038], 10);
     k.gear("speed", [0, 0], () => foot(k.on("foot" + side), s, ANKLE, SKIN, TOOTH));
-    fingers(k.on("fore" + side), s, s > 0 ? open : hand, SKIN, s > 0);
+    fingers(k.on("fore" + side), s, s > 0 ? left || open : right, SKIN, s > 0 && !left);
   });
 }
 function knife(k, hand) {
@@ -59,8 +60,8 @@ function knife(k, hand) {
   k.skin(TOOTH, [...[[.070, .092, .025], [.105, .094, .031], [.150, .096, .037], [.225, .092, .041], [.300, .076, .030]].map(([w, c, h]) => [at(c - h, w, .034), at(c - h * .2, w, .046), at(c + h, w, .034), at(c - h * .2, w, .022)]), [at(.046, .378, .034)]]);
 }
 
-export function head(k, lit = EYE) {
-  k.on("head").skin((c, n) => c[1] < .80 && n[2] > .5 && Math.abs(c[0]) < .06 ? LIGHT : SKIN, [[[0, .700, .025]], ...levels(SKULL, [0, .4, .8, 1.2, 1.7, 2.2, 2.7, 3.2, 3.8, 4.4, 5, 5.5, 6, 7]), [[0, 1.064, 0]]]);
+export function head(k, { lit = EYE, hair, grim } = {}) {
+  k.on("head").skin((c, n) => c[1] < .80 && n[2] > .5 && Math.abs(c[0]) < .06 ? LIGHT : hair != null && c[1] > .94 && c[2] < .095 - (c[1] - .94) * .5 ? hair : SKIN, [[[0, .700, .025]], ...levels(SKULL, [0, .4, .8, 1.2, 1.7, 2.2, 2.7, 3.2, 3.8, 4.4, 5, 5.5, 6, 7]), [[0, 1.064, 0]]]);
   const skull = k.parts[k.parts.length - 1], face = (x, y, lift) => plus(k.meet(skull, [x, y, .6], [0, 0, -1]), [0, 0, lift]);
   k.skin((c, n) => c[2] > .30 && n[1] > -.3 ? LIGHT : SKIN, hoops([[0, .938, .150], [0, .940, .212], [0, .926, .278], [0, .888, .328], [0, .834, .358], [0, .782, .350]], [[.029, .030], [.040, .040], [.049, .046], [.048, .042], [.036, .031], 0], 12, { turn: 0 }), { soft: 1 });
   k.both(s => k.skin(SKIN, hoops([[s * .034, .872, .160], [s * .042, .888, .222], [s * .036, .884, .258], [s * .018, .872, .290]], [.022, .027, .021, 0], 6), { soft: 1 }));
@@ -73,6 +74,14 @@ export function head(k, lit = EYE) {
     earring(k, s, [.388, .880, -.004]);
     k.on("head");
   });
+  if (grim) {
+    // A shut mouth, turned down, with two fangs over the lip.
+    const line = [-1, -.6, -.2, .2, .6, 1].map(u => face(u * .098, .790 - .034 * u * u, .002));
+    k.skin(0x24380f, hoops(line, [.005, .011, .012, .012, .011, .005], 6));
+    k.skin(SKIN, hoops([-1, 0, 1].map(u => face(u * .062, .762 - .014 * u * u, -.004)), [.008, .024, .008], 7), { soft: 1 });
+    for (const s of [1, -1]) k.skin(TOOTH, [[face(s * .056 - .013, .776, .006), face(s * .056 + .013, .776, .006), face(s * .056, .776, .022)], [face(s * .058, .826, .012)]], { jitter: .02 });
+    return;
+  }
   // A crooked grin.
   const grin = u => .792 + .046 * u * u + .010 * u, steps = Array.from({ length: 11 }, (_, i) => i / 5 - 1);
   k.add(0x3a1216, [...steps.map(u => face(u * .112, grin(u) + .017 * (1 - u ** 4), .010)), ...steps.map(u => face(u * .112, grin(u) - .021 * (1 - u ** 4), .010))], steps.slice(1).map((_, i) => [i, i + 1, i + 12, i + 11]), { open: true, back: true, jitter: 0 });
