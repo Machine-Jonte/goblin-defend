@@ -93,12 +93,14 @@ const HUD_CSS = `
 .round .state { flex:1; min-width:0; }
 .round .lbl span,.round .lbl b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #ready { flex:none; min-width:52px; min-height:34px; padding:2px 7px; font-size:13px; }
-#ready[aria-pressed="true"] { color:#c6e07f; }
+#ready[aria-pressed="true"] { border-image-source:var(--green); }
 #ready[hidden] { display:none; }
 .round .lbl b { display:block; color:#c6e07f; font-variant-numeric:tabular-nums; }
 .round .lbl span { display:block; }
 .round .bar { height:9px; margin-top:2px; border-radius:6px; background:#0006; border:1.5px solid var(--ink); overflow:hidden; }
 .round .bar i { display:block; height:100%; background:linear-gradient(#b9d674, #6f9a35); }
+.round.fight .bar { display:none; }
+.round.fight .lbl span { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .round.soon .bar i { background:linear-gradient(#ffc46b, #d9622b); }
 @media (max-width:360px) {
   .row1 { gap:5px; }
@@ -108,6 +110,7 @@ const HUD_CSS = `
 .tab { font-size:14px; min-height:36px; padding:0 4px 1px; border-width:5px 9px; border-image-width:10px 18px; border-image-source:var(--dark); color:#cdb092; }
 .tab.on { border-image-source:var(--green); color:var(--cream); }
 .tab[data-tab] { position:relative; min-width:86px; min-height:46px; text-align:center; line-height:15px; }
+@media (max-width:430px) { .tab[data-tab] { min-width:0; width:74px; padding-inline:0; white-space:normal; } }
 .tab .purse { display:flex; align-items:center; justify-content:center; gap:3px; font-size:15px; color:#fff; font-variant-numeric:tabular-nums; }
 .tab .count { position:absolute; left:-10px; top:-11px; z-index:1; min-width:20px; padding:0 4px; font-size:12px; line-height:18px; border-radius:11px; color:#fff; background:#b3372c; border:2px solid var(--ink); }
 .tab .count[hidden] { display:none; }
@@ -305,7 +308,6 @@ const el = (r, e, t) => {
   let n = document.createElement(r);
   return e && (n.className = e), t !== void 0 && (n.innerHTML = t), n;
 };
-const creatures = n => `${n} creature${n === 1 ? "" : "s"} left`;
 const clock = r => (r = Math.max(0, Math.floor(r)), `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`);
 // 950, 1.2k, 34k: always rounded down, so it never promises more than there is.
 const shortNumber = n => n < 1e3 ? String(Math.floor(n)) : n < 1e4 ? (Math.floor(n / 100) / 10) + "k" : n < 1e6 ? Math.floor(n / 1e3) + "k" : (Math.floor(n / 1e5) / 10) + "M";
@@ -733,16 +735,17 @@ export const Hud = class {
     let title = setup ? "Building time" : `Round ${field.round}`, text = "Wave on its way";
     if (left !== null) {
       text = `Wave in ${Math.ceil(left)}s`;
-      if (players > 1) title += ` \u00b7 ${readyPlayers}/${players} ready`;
-    } else if (field.left) text = creatures(field.left);
+      if (players > 1) title = `${readyPlayers}/${players} ready`;
+    } else if (field.left) title = "Your board", text = `${field.left} left`;
     else if (fighting.length) {
       title = `Waiting for ${fighting.length > 1 ? fighting.length + " players" : fighting[0].name}`;
-      text = creatures(fighting.reduce((sum, board) => sum + board.left, 0));
+      text = `${fighting.reduce((sum, board) => sum + board.left, 0)} left`;
     }
     const span = box.querySelector(".lbl span");
     if (span.textContent !== title) span.textContent = span.title = title;
     box.querySelector(".lbl b").textContent = text;
     box.querySelector(".bar i").style.width = left === null ? 0 : Math.min(100, 100 - left / (setup ? SETUP_SECONDS : ROUND_SECONDS) * 100) + "%";
+    box.classList.toggle("fight", left === null);
     box.classList.toggle("soon", left !== null && left <= 5);
     button.hidden = !playing;
     button.disabled = field.left > 0;

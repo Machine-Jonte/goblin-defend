@@ -361,7 +361,13 @@ Every pairing plays the same maps from both sides. Add part names and a number o
 to run less (`npm run balance mazes 24`). `tests/ends.cjs` plays a few such matches in
 the normal test run.
 
-The last full run, 24 games a pairing, 7128 matches:
+Since waves wait for every board to be clear, matches take longer than in the run below.
+A short run (4 games a pairing, 1188 matches, nobody pressing Ready) had a median of
+22.5 minutes, half between 18 and 29, the longest 72. Prices and strengths were left as
+they are.
+
+The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
+matches:
 
 - Every match ended. The longest took 30 minutes; half took 9.5 to 13.5, the
   median 11. Between even, careful players it is 13 to 14.
