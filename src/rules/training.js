@@ -1,7 +1,7 @@
 // The Training Ground: what each unit of the send menu can be trained in, and
-// the spell of the shamans. Paid from the send gold, which cannot be saved: the dear
-// last lessons wait for a round that pays that much. First lessons are a bargain, last
-// ones hardly pay, so that neither training everything nor nothing is best.
+// the spell of the shamans. Paid from build gold, like towers and research: send gold
+// buys units and nothing else. First lessons are a bargain, last ones hardly pay, so that
+// neither training everything nor nothing is best.
 import { UNITS, unitGrowth } from "./config.js";
 
 const percent = value => Math.round(value * 100) + "%";

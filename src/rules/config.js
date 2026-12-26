@@ -19,17 +19,15 @@ export const START_LIVES = 20;
 // before the clock reaches 0:00.
 export const SETUP_SECONDS = 60;
 export const ROUND_SECONDS = 30;
-// What a round pays into the two purses. Build gold is kept; send gold not used by
-// the end of its round is lost.
+// What a round pays into the two purses. Build gold is kept, and pays for towers, research
+// and training; send gold pays for units alone, and what the round does not use is lost.
 const allowance = (first, growth) => round => {
   const gold = first * growth ** (round - 1);
   return gold < 200 ? Math.round(gold / 5) * 5 : gold < 2000 ? Math.round(gold / 10) * 10 : Math.round(gold / 100) * 100;
 };
-const laterBuild = allowance(60, 1.1);
+const laterBuild = allowance(70, 1.1);
 export const buildAllowance = round => round <= 1 ? 240 : laterBuild(round);
-export const sendAllowance = round => 70 + 20 * (round - 1);
-// The first round whose send gold covers a price.
-export const roundThatPays = cost => Math.max(1, Math.ceil((cost - 70) / 20) + 1);
+export const sendAllowance = round => 70 + 16 * (round - 1);
 // The most creatures one player can have in a wave, and how long a wave may
 // take to come through the gate.
 export const WAVE_LIMIT = 40;

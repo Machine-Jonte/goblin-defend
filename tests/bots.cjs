@@ -51,7 +51,8 @@ for (const seed of [1, 2, 3]) {
   // An even game opens with few losses, trains on the way, and ends.
   const {fields, cpu, T} = match(["normal", "normal"], 1, 8);
   assert(fields.every(field => field.lives >= 16), "Hardly a leak in the first seven waves of an even game");
-  assert(fields.every(field => field.trained.spell && Object.keys(field.trained).length > 2), "Both train their units");
+  // Lessons share the build gold with towers and research, so they come one at a time.
+  assert(match(["normal", "normal"], 1, 12).fields.every(field => field.trained.spell && Object.keys(field.trained).length > 2), "Both train their units");
   assert.equal(match(["normal", "normal"], 1).fields.filter(field => field.dead).length, 1, "Upgraded waves outgrow the towers within sixty rounds");
   assert(cpu < T * 4, `Bots stay cheap on the host: ${cpu.toFixed(0)} ms over ${T} s of two bots`);
 }

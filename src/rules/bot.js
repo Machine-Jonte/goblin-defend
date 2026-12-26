@@ -7,26 +7,26 @@
 // old bot walked a fixed list of cells and stopped at the first one it could
 // not build - an obstacle rock, mostly - so on rocky maps it never built or
 // upgraded again; this one skips what it cannot use and keeps choosing.
-import { START, UNITS, TOWERS, sellValue, buildAllowance, sendAllowance } from "./config.js";
+import { START, UNITS, TOWERS, WAVE_LIMIT, sellValue, buildAllowance, sendAllowance } from "./config.js";
 import { cellIndex } from "./path.js";
 import { RESEARCH, RESEARCH_KEYS, towerUnlocked } from "./research.js";
-import { TRAINING_KEYS, trainingCost } from "./training.js";
+import { TRAINING_KEYS, packSize, trainingCost } from "./training.js";
 import { comboOf } from "./towers.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
 export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
-// sends: how much of a round's send gold it gets round to using. trains: how much
-// of it goes to the Training Ground. scouts: whether it answers rivals' towers. answers: how
+// sends: how much of a round's send gold it gets round to using. scouts: whether it answers rivals' towers. answers: how
 // far it suits its towers to the units sent at it, 0-1. slip: the
-// chance a decision is a random affordable one rather than the best. studies: the most
-// of all its build gold so far that goes into research. spread: how much less each
+// chance a decision is a random affordable one rather than the best. studies and
+// trains: the most of all its build gold so far that goes into research and into the
+// Training Ground. spread: how much less each
 // further tower of a kind is worth to it.
 const LEVELS = {
-  easy: {think: 2, sends: 0.6, trains: 0.1, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85,
+  easy: {think: 2, sends: 0.6, trains: 0.05, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85,
     roster: ["archer", "mage", "siege", "poison"]},
-  normal: {think: 1, sends: 0.9, trains: 0.3, answers: 0.5, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85,
+  normal: {think: 1, sends: 0.9, trains: 0.2, answers: 0.5, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum"]},
-  hard: {think: 0.6, sends: 1, trains: 0.7, answers: 1, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85,
+  hard: {think: 0.6, sends: 1, trains: 0.25, answers: 1, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
 // What to research, in order; a bot settles on one of these for the match and
@@ -94,9 +94,9 @@ export const Bot = class {
     this.skip = [];
     this.plan = seed % PLANS.length;
     this.style = Math.floor(this.seed / 3) % SEND_STYLES.length;
-    // Send gold it still means to spend on training.
-    this.credit = 0;
+    // Build gold it has put into research and into training.
     this.studied = 0;
+    this.drilled = 0;
     // What has been sent at it, by gold; the last rounds count most.
     this.faced = {goblin: 0, orc: 0, troll: 0, shaman: 0};
   }
@@ -107,11 +107,11 @@ export const Bot = class {
   get walls() { return WALLS; }
   // What a checkpoint keeps, so a new host carries the same bot on.
   state() {
-    const {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip, plan, studied, style, credit, faced} = this;
-    return {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip: [...skip], plan, studied, style, credit, faced: {...faced}};
+    const {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip, plan, studied, style, drilled, faced} = this;
+    return {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip: [...skip], plan, studied, style, drilled, faced: {...faced}};
   }
   restore(saved) {
-    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "facedRound", "leakAt", "studied", "credit"]) if (typeof saved[key] === "number") this[key] = saved[key];
+    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "facedRound", "leakAt", "studied", "drilled"]) if (typeof saved[key] === "number") this[key] = saved[key];
     if (saved.level) this.level = botLevel(saved.level);
     if (PLANS[saved.plan]) this.plan = saved.plan;
     if (SEND_STYLES[saved.style]) this.style = saved.style;
@@ -138,9 +138,9 @@ export const Bot = class {
   }
   // Whether its wave for this round is queued.
   get ready() { return this.sentRound === this.f.round; }
-  // Once a round, when its board is clear: train a little, then queue a wave out of the rest of the send
-  // gold, with a shaman in the middle when there is one. `rivals` are the arenas
-  // the wave goes to; only a bot that scouts looks at them.
+  // Once a round, when its board is clear: queue a wave out of the send gold, with a
+  // shaman in the middle when there is one. `rivals` are the arenas the wave goes to;
+  // only a bot that scouts looks at them.
   fillWave(send, rivals = []) {
     const f = this.f, L = this.skill;
     if (f.dead || f.left || this.ready) return;
@@ -151,17 +151,22 @@ export const Bot = class {
       orc: style.weights.orc * Math.max(.2, 1 + 2 * (seen.splash - seen.single)),
       troll: style.weights.troll
     } : style.weights;
-    this.drill(weights, seen && seen.slows > .2 ? "ward" : style.spell);
+    this.lessons = {weights, spell: seen && seen.slows > .2 ? "ward" : style.spell};
     const keep = sendAllowance(f.round) * (1 - L.sends), wave = [];
     let gold = f.sendGold - keep;
     const shaman = f.trained.spell && gold >= UNITS.shaman.cost * 3;
-    if (shaman) gold -= UNITS.shaman.cost;
+    let room = WAVE_LIMIT;
+    if (shaman) gold -= UNITS.shaman.cost, room--;
+    const pack = key => packSize(key, f.trained), dearest = Math.max(...Object.keys(weights).map(key => UNITS[key].cost / pack(key)));
     for (;;) {
-      const options = Object.keys(weights).filter(key => UNITS[key].cost <= gold);
+      let options = Object.keys(weights).filter(key => UNITS[key].cost <= gold && pack(key) <= room);
       if (!options.length) break;
+      // A wave holds only so many: a big pack must leave room to spend what is left.
+      const roomy = options.filter(key => gold - UNITS[key].cost <= (room - pack(key)) * dearest);
+      if (roomy.length) options = roomy;
       let roll = this.rand() * options.reduce((sum, key) => sum + weights[key], 0);
       const pick = options.find(key => (roll -= weights[key]) <= 0) || options[0];
-      wave.push(pick), gold -= UNITS[pick].cost;
+      wave.push(pick), gold -= UNITS[pick].cost, room -= pack(pick);
     }
     // The slow ones first, so that the quick ones catch up with them among the towers.
     wave.sort((a, b) => UNITS[a].speed - UNITS[b].speed);
@@ -179,22 +184,30 @@ export const Bot = class {
     if (!all || !level.dmg) return 1;
     return 1 + this.skill.answers * (Object.keys(fit).reduce((sum, unit) => sum + fit[unit] * this.faced[unit], 0) / all - 1);
   }
-  // Spends its share of send gold in the Training Ground: the spell first, then
-  // whatever is cheapest for its favourite units, now and then for the shamans.
-  drill(weights, spell) {
-    const f = this.f, L = this.skill;
-    if (!f.building("training")) return;
-    this.credit += sendAllowance(f.round) * L.trains;
-    const heaviest = Math.max(...Object.values(weights)), favourites = Object.keys(weights).filter(key => weights[key] === heaviest);
-    for (let n = 0; n < 4; n++) {
-      const units = this.rand() < .85 || !f.trained.spell ? favourites : ["shaman"];
-      const wish = f.round > 2 && (!f.trained.spell || spell === "ward" && f.trained.spell !== spell) ? `spell.${spell}` :
-        TRAINING_KEYS.filter(key => units.includes(key.split(".")[0]) && trainingCost(f.trained, key) !== null)
-          .sort((a, b) => trainingCost(f.trained, a) - trainingCost(f.trained, b))[0];
-      if (!wish) continue;
+  // All the build gold the rounds so far have paid it.
+  get earned() {
+    let earned = 0;
+    for (let round = 1; round <= this.f.round; round++) earned += buildAllowance(round);
+    return earned;
+  }
+  // Trains its units within its share of the build gold: the spell first, then whatever is
+  // cheapest for its favourites, every seventh time for the shamans. Returns true while
+  // saving up for a lesson.
+  drill() {
+    const f = this.f, {weights, spell} = this.lessons || this.liking;
+    if (!f.building("training") || f.T - this.leakAt < 45) return false;
+    for (;;) {
+      const taught = Object.values(f.trained).reduce((sum, level) => sum + (+level || 0), 0);
+      const heaviest = Math.max(...Object.values(weights)), favourites = Object.keys(weights).filter(key => weights[key] === heaviest);
+      const cheapest = units => TRAINING_KEYS.filter(key => units.includes(key.split(".")[0]) && trainingCost(f.trained, key) !== null)
+        .sort((a, b) => trainingCost(f.trained, a) - trainingCost(f.trained, b))[0];
+      const wish = !f.trained.spell || spell === "ward" && f.trained.spell !== spell ? `spell.${spell}` :
+        taught % 7 === 6 && cheapest(["shaman"]) || cheapest(favourites);
+      if (!wish) return false;
       const cost = trainingCost(f.trained, wish);
-      if (cost > this.credit || !f.train(wish)) break;
-      this.credit -= cost;
+      if (this.drilled + cost > (this.earned - buildAllowance(1)) * this.skill.trains) return false;
+      if (!f.train(wish)) return f.gold < cost;
+      this.drilled += cost;
     }
   }
   // Also called on every host frame of the setup countdown, so it returns at
@@ -206,7 +219,7 @@ export const Bot = class {
     if (f.gold === this.seenGold && f.tv === this.seenTv && second === this.seenT) return;
     const setup = f.T === 0;
     if (f.round > 1 && f.building("hub") && !f.building("training")) this.buildLarge("training");
-    if (this.learn(now)) return;
+    if (this.learn(now) || this.drill()) return;
     for (let n = 0; n < (setup ? 8 : L.actions); n++) if (!this.act(setup)) break;
     this.seenGold = f.gold, this.seenTv = f.tv, this.seenT = second;
   }
@@ -219,10 +232,8 @@ export const Bot = class {
     // While creatures get through, towers come first.
     if (f.T - this.leakAt < 45) return false;
     if (!f.building("hub")) return this.buildLarge("hub") && false;
-    let earned = 0;
-    for (let round = 1; round <= f.round; round++) earned += buildAllowance(round);
     const { cost } = RESEARCH[next];
-    if (this.studied + cost > earned * this.skill.studies) return false;
+    if (this.studied + cost > this.earned * this.skill.studies) return false;
     if (f.gold < cost) return true;
     if (f.research(next, now)) this.studied += cost;
     return false;

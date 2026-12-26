@@ -1,9 +1,9 @@
 const assert = require("node:assert/strict");
 
-// The solo game: waves made from a player's own send gold, one seat, and rounds
+// The solo game: waves made from a player's own gold, one seat, and rounds
 // survived as the score.
 const {soloWave, waveCounts} = require("../src/rules/waves.js");
-const {UNITS, WAVE_LIMIT, SETUP_SECONDS, sendAllowance} = require("../src/rules/config.js");
+const {UNITS, WAVE_LIMIT, SETUP_SECONDS, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 const {TRAINING_KEYS, trainingCost} = require("../src/rules/training.js");
 const {Bot} = require("../src/rules/bot.js");
 const {Match} = require("../src/net/match.js");
@@ -23,12 +23,14 @@ function lessons(before, after) {
   return cost;
 }
 {
-  let trained = {};
+  let trained = {}, taught = 0, paid = 0;
   const seen = new Set();
   for (let round = 1; round <= 60; round++) {
     const wave = soloWave(round), counts = waveCounts(wave);
-    const spent = lessons(trained, wave.trained) + wave.units.reduce((sum, [unit, count]) => sum + UNITS[unit].cost * count, 0);
+    const spent = wave.units.reduce((sum, [unit, count]) => sum + UNITS[unit].cost * count, 0);
     assert(spent <= sendAllowance(round), `Round ${round} spends what a player gets`);
+    taught += lessons(trained, wave.trained), paid += buildAllowance(round);
+    assert(taught <= paid * .3, `Training stays within its share of the build gold (round ${round})`);
     if ([...counts.values()].reduce((sum, n) => sum + n) < WAVE_LIMIT - 4) assert(spent > sendAllowance(round) - UNITS.goblin.cost, `and all of it (round ${round})`);
     assert([...counts.values()].reduce((sum, n) => sum + n) <= WAVE_LIMIT);
     assert(!counts.has("shaman") || wave.trained.spell, "A shaman knows a spell");

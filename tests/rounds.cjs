@@ -3,17 +3,13 @@ const assert = require("node:assert/strict");
 // Rounds: what they pay, how waves are queued and set out, and building while
 // creatures walk.
 const {Field} = require("../src/rules/field.js");
-const {roundThatPays, UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance} = require("../src/rules/config.js");
+const {UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 
 {
   const waves = [];
   const field = new Field(1, {launch: units => waves.push([field.T, units])});
   assert.deepEqual([field.round, field.gold, field.sendGold], [1, buildAllowance(1), sendAllowance(1)]);
   for (let r = 1; r < 40; r++) assert(buildAllowance(r + 1) > (r > 1 ? buildAllowance(r) : 0) && sendAllowance(r + 1) > sendAllowance(r), "Rounds pay more and more");
-  for (const cost of [40, 70, 71, 90, 500]) {
-    const round = roundThatPays(cost);
-    assert(sendAllowance(round) >= cost && (round === 1 || sendAllowance(round - 1) < cost));
-  }
   // The queue sets out when the round ends, and not by the field's own clock.
   field.sendGold += UNITS.goblin.cost;
   assert(field.queueUnit("goblin") && field.queueUnit("goblin"));
