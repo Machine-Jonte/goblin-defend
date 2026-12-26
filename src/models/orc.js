@@ -47,11 +47,14 @@ export function orc() {
   const body = k.on("hips", "chest", .16).skin((c, n) => n[2] > .55 && c[1] > .46 && c[1] < .70 ? LIGHT : n[1] > .25 && c[2] < -.02 && Math.sin(Math.abs(c[0]) * 24 + 1) * Math.cos(c[1] * 31) > .25 ? SHADE : SKIN, TORSO).parts.at(-1);
   k.both((s, side) => {
     k.on("chest", "arm" + side, "fore" + side, .1).skin(SKIN, ARM.map(r => r.map(p => flip(p, s))));
-    fingers(k.on("fore" + side), s, open, SKIN, s > 0, UMBER);
+    if (s > 0) fingers(k.on("fore" + side), s, open, SKIN, true, UMBER);
     flesh(k.on("hips", "leg" + side, "shin" + side, .1), HIDE, [leg, shin, foot], [[-.25, .110], [.05, .128], [.45, .124], [.85, .102], [1.1, .096], [1.4, .092], [1.75, .078]], s, { n: 12, soft: 1 });
     shoe(k, s, side);
   });
-  belts(k, body), axe(k, open), head(k), armour(k, body), shield(k), health(k, body);
+  // By the camp fire it has put the axe down.
+  k.gear("camp", [0, 0], () => { fingers(k.on("foreR"), -1, open, SKIN, false, UMBER); axe(k, open); });
+  k.gear("camp", 1, () => fingers(k.on("foreR"), -1, open, SKIN, true, UMBER));
+  belts(k, body), head(k), armour(k, body), shield(k), health(k, body);
   return k.creature("gd2-orc", 1.3, march);
 }
 

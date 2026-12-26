@@ -73,7 +73,55 @@ function bend(rig, p, limb, to, pole, pitch, yaw) {
   [first, second, last].forEach((q, i) => { const e = new Euler().setFromQuaternion(q, "YXZ"); p[limb[i]] = [e.x / RAD, e.y / RAD, e.z / RAD]; });
 }
 
+// Which way an elbow or a knee points, for the rig's own `grasp`.
+const out = s => () => new Vector3(s * .52, .05, -.85);
+
 const MOVES = {
+  // ---- round the fire ----
+  // Sat on a log that is too high for it: its feet dangle, and now and then it looks round.
+  perch: rig => rig.loop("Perch", 9, t => {
+    const look = ease(t, [[0, 0], [.34, 0], [.42, 1], [.56, 1], [.64, 0], [1, 0]]), breath = wave(t * 3);
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [-6, 0, 1.5 * wave(t), 0, 0, 0], chest: [20 + 1.5 * breath, -6 * look, 2 * wave(t, .2)], head: [-10 + 2 * wave(t * 2, .3), 4 * wave(t) - 40 * look, 5 * wave(t, .4)] };
+    for (const [s, side] of SIDES) { p["leg" + side] = [-72, 0, s * 9]; p["shin" + side] = [48 + 12 * wave(t * 4, s * .25), 0, 0]; p["foot" + side] = [10 + 5 * wave(t * 4, s * .25 - .1), 0, 0]; }
+    arm(p, "L", [-34 + 1.5 * breath, -4, -34]); arm(p, "R", [-30 - 1.5 * breath, 2, -40]);
+    return trail(p, t * 3, .35);
+  }, 108),
+  // Both hands held out to the flames. It rubs them together, and holds them out again.
+  warm: rig => rig.loop("Warm", 7, t => {
+    const rub = ease(t, [[0, 0], [.10, 0], [.18, 1], [.46, 1], [.56, 0], [1, 0]]), to = wave(t * 16) * rub, breath = wave(t * 2);
+    const p = stand(rig, .045 + .008 * breath, { wide: 6, lean: 13 + 1.5 * breath + 3 * rub });
+    p.hips[3] = .018 * wave(t); p.chest[2] = 2 * wave(t); p.head = [-6 + 7 * rub + 2 * breath, 7 * wave(t, .3) * (1 - rub), 3 * wave(t, .1)];
+    for (const [s, side] of SIDES) arm(p, side, [-66 + 9 * rub + 3 * wave(t * 2, s * .1) * (1 - rub) + 5 * s * to, 2 - 20 * rub, -14 - 16 * rub], -24 * rub);
+    return p;
+  }, 168),
+  // Stirs the pot in front of it with the foot of its staff, and tips a little from its flask in.
+  // `reach` tells camp.js how far off the middle of the pot is, `dip` how deep the staff goes.
+  brew: rig => {
+    const REACH = .56, DIP = .33, LONG = .455, way = new Vector3(.20, .93, -.26).normalize();
+    const clip = rig.loop("Brew", 9, t => {
+      const pour = ease(t, [[0, 0], [.46, 0], [.58, 1], [.74, 1], [.86, 0], [1, 0]]), round = t * 5 * TAU, breath = wave(t * 3);
+      const p = stand(rig, .03 + .006 * breath, { wide: 5, lean: 8 + 4 * pour });
+      p.hips[1] = 2 * Math.sin(round); p.chest[1] = 3 * Math.sin(round) + 6 * pour; p.head = [6 + 4 * pour + 2 * breath, 4 * Math.sin(round - .6) - 8 * pour, 4 * wave(t)];
+      const u = way.clone().add(new Vector3(.05 * Math.sin(round - .5), 0, .05 * Math.cos(round - .5))).normalize();
+      const grip = new Vector3(.02 + .075 * Math.sin(round), DIP, REACH - .02 + .075 * Math.cos(round)).addScaledVector(u, LONG);
+      rig.grasp(p, grip.multiplyScalar(rig.scale), [Math.atan2(u.z, u.y) / RAD, 0, -Math.asin(u.x) / RAD], ["armL", "foreL", "staff"], out(1));
+      arm(p, "R", ease(pour, [[0, [-16 + 2 * breath, 10, -58]], [1, [-66, -8, -34]]]), 0);
+      p.skirt = [2 * wave(t * 3, .3), 0, 3 * Math.sin(round - .8)]; p.cape = [2 * breath, 0, 0]; p.halo = [0, 0, 2 * Math.sin(round)]; p.crown = [3 * breath, 0, 2 * Math.sin(round - .5)];
+      for (const [s, side] of SIDES) p["ear" + side] = [0, s * (6 + 3 * breath), s * (5 * wave(t * 3, .2) - 6)];
+      return p;
+    }, 180);
+    return Object.assign(clip, { reach: REACH * rig.scale, dip: DIP * rig.scale });
+  },
+  // Sat on the ground with its log: knocks on the earth with it, then holds it up and turns it over.
+  play: rig => rig.loop("Play", 10, t => {
+    const tap = ease(t, [[0, 0], [.05, 1], [.09, 0], [.14, 0], [.19, 1], [.23, 0], [.28, 0], [.33, 1], [.37, 0], [1, 0]]), up = ease(t, [[0, 0], [.42, 0], [.54, 1], [.84, 1], [.96, 0], [1, 0]]), over = ease(t, [[0, 0], [.54, 0], [.64, 1], [.74, -1], [.84, 0], [1, 0]]), breath = wave(t * 3);
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [-46, 0, 1.5 * wave(t), 0, -.25, .06], chest: [12 + 1.5 * breath - 4 * up, -6 - 4 * up, 0], head: [64 - 6 * up + 3 * tap, -12 + 4 * over, 8 * over] };
+    for (const [s, side] of SIDES) bend(rig, p, ["leg" + side, "shin" + side, "foot" + side], new Vector3(s * .34, .10, .04).multiplyScalar(rig.scale), new Vector3(s * .5, 1, .1), -38, s * 24);
+    const s3 = (x, y, z) => new Vector3(x, y, z).multiplyScalar(rig.scale);
+    rig.grasp(p, s3(-.36 + .10 * up, .30 + .05 * tap + .22 * up, .24 + .04 * up), [-24 * tap - 40 * up + 6, 16 * up, 75 * over], ["armR", "foreR", "handR"], out(-1));
+    rig.grasp(p, s3(.46, .30, .14 + .01 * breath), [20, -12, 0], ["armL", "foreL", "handL"], out(1));
+    return p;
+  }, 160),
   // ---- won ----
   // Down, off the ground with its knees up and both arms in the air, and down again.
   leap: rig => rig.loop("Leap", .92, t => {

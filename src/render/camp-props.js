@@ -96,18 +96,18 @@ export function table() {
   return k;
 }
 // ---- goblin housekeeping ----
-export function cauldron() {
+// A pot on three stones over embers, and what the shaman stirs in it.
+export const BREW = .50;
+export function pot() {
   const k = new Kit();
-  round(3, .62, (x, z) => k.tube(WOOD, [[x, 0, z], [-x * .1, 1.55, -z * .1]], [.05, .035], { n: 5, tip: WOODTIP }));
-  k.ring(ROPE, [0, 1.42, 0], .075, .03, { n: 7 });
-  k.tube(IRON, [[0, 1.42, 0], [0, .92, 0]], .014, { n: 4, mat: METAL });
-  k.loft(0x33363d, [[.3, .14], [.36, .3], [.54, .39], [.72, .34], [.8, .3], [.83, .35], [.88, .35]], { n: 11, tip: 0x5a606b, jitter: .08 });
-  k.ring(0x4a4e57, [0, .92, 0], .3, .016, { rot: [0, 40, 0], arc: Math.PI, n: 9, m: 4, mat: METAL });
-  k.loft(0x7fe04a, [[.84, .31], [.87, .3]], { n: 11, mat: GLOW });
-  for (const [x, z, r] of [[.12, .08, .07], [-.1, .1, .05], [-.03, -.13, .06]]) k.ball(0xb6ff6a, [x, .88, z], r, { mat: GLOW, detail: 0 });
-  k.tube(BONE, [[.1, .85, -.1], [.3, 1.18, -.2]], .025, { n: 5 }); k.ball(BONE, [.31, 1.21, -.2], .045);
-  for (let i = 0; i < 5; i++) { const a = i * 1.26; k.tube(0x4d3020, [[Math.sin(a) * .38, .05, Math.cos(a) * .38], [0, .16, 0]], .05, { n: 5, tip: 0x1d1310 }); }
-  k.ball(0xff7a22, [0, .13, 0], [.16, .1, .16], { mat: GLOW, detail: 0 });
+  k.loft(0x33231c, [[0, .36], [.03, .31]], { n: 10 });
+  round(3, .25, (x, z, a, i) => k.ball(i % 2 ? STONE : 0x8f8a84, [x, .07, z], [.12, .10, .11], { rough: .28, tip: STONETIP }));
+  round(3, -.24, (x, z) => k.tube(0x4d3020, [[x * 1.5, .04, z * 1.5], [x * .2, .09, z * .2]], .04, { n: 5, tip: 0x1d1310 }));
+  k.ball(0xff7a22, [0, .06, 0], [.15, .07, .15], { mat: GLOW, detail: 0 });
+  k.loft(0x33363d, [[.13, .12], [.18, .25], [.32, .32], [.44, .28], [.49, .25], [.51, .30], [.55, .30]], { n: 12, tip: 0x5a606b, jitter: .08 });
+  k.both(s => k.ring(0x4a4e57, [s * .32, .40, 0], .055, .014, { rot: [0, 0, 0], n: 7, m: 4, mat: METAL }));
+  k.loft(0x7fe04a, [[BREW, .27], [BREW + .02, .26]], { n: 12, mat: GLOW });
+  for (const [x, z, r] of [[.13, .06, .05], [-.12, .08, .04], [-.02, -.15, .045]]) k.ball(0xb6ff6a, [x, BREW + .02, z], r, { mat: GLOW, detail: 0 });
   return k;
 }
 function lamp(k, [x, y, z], s = 1) {
