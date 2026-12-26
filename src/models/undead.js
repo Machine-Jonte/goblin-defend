@@ -338,10 +338,10 @@ export function revenant() {
   k.loft(ice, [[.756, .238, .168], [.758, .258, .186], [.786, .262, .190], [.790, .240, .170]], { n: 24, mat: METAL, tip: frost });
   // A glaive of ice.
   const at = grip(palm(plus(k.b.hand, [-.02, .05, -.1]), k.b.hand, 1.12, [.18, .80, .55]), -1), side = at.edge;
-  k.on("foreR").limb(dark, [-.42, -.20, 0, .20, .42, .60].map(y => at(0, y)), [.022, .025, .024, .024, .025, .026], { n: 9 });
+  k.on("foreR").limb(dark, [-.31, -.17, 0, .20, .42, .60].map(y => at(0, y)), [.022, .025, .024, .024, .025, .026], { n: 9 });
   for (const y of [-.12, .16, .30]) k.limb(light, [-.020, -.012, .012, .020].map(d => at(0, y + d)), [.025, .032, .032, .025], { n: 10, mat: METAL });
   k.limb(light, [.50, .52, .58, .64, .66].map(y => at(0, y)), [.028, .044, .034, .046, .024], { n: 10, mat: METAL });
-  k.limb(light, [-.40, -.43, -.56].map(y => at(0, y)), [.024, .034, 0], { n: 8, mat: METAL });
+  k.limb(light, [-.29, -.32, -.42].map(y => at(0, y)), [.024, .034, 0], { n: 8, mat: METAL });
   blade(k, ice, at, [[-.030, .56], [.050, .58], [.130, .68], [.172, .80], [.165, .92], [.120, 1.02], [.055, 1.10], [.058, 1.00], [.040, .90], [-.005, .84], [-.062, .84], [-.108, .79], [-.060, .755], [-.045, .70], [-.085, .64]], .022, { mat: GLOW, tip: frost, middle: ([, y]) => [.035 + Math.max(0, y - .8) * .15, y], edge: 40 });
   // An iron band over the skull, and a crown of ice.
   skull(k, pale, 0xffffff, glow, [0, .010, .022], 1.02, { dark: 0x0c1c2a });

@@ -1,8 +1,6 @@
-// Loads the GLB models from the app's assets (meshopt-compressed), builds the
-// units that are made in code, and hands out clones and animation clips by name.
-import { TextureLoader, Box3, Vector3, Group, Color } from "../vendor/three/three.module.js";
-import { MeshoptDecoder } from "../vendor/three/addons/libs/meshopt_decoder.module.js";
-import { GLTFLoader } from "../vendor/three/addons/loaders/GLTFLoader.js";
+// Builds the models, all of them made in code, and hands out clones and animation
+// clips by name. Also reads the app's other assets.
+import { Color } from "../vendor/three/three.module.js";
 import { clone } from "../vendor/three/addons/utils/SkeletonUtils.js";
 import { CREATURES } from "./creatures.js";
 import { TOWERS } from "./towers.js";
@@ -10,16 +8,6 @@ import { props } from "./props.js";
 import { scenery } from "./scenery.js";
 import { portals } from "./portals.js";
 const MODELS = {
-  "gd2-ghoul": {
-    file: "gd2-ghoul-2.glb",
-    // Ground speed the walk clip is made for, so the feet don't slide; the others assume 1.4.
-    stride: 1.88,
-    fit: "h",
-    size: 1.3,
-    walk: "Walk",
-    die: "Death",
-    idle: "Idle"
-  },
   gd2props: {
     build: props
   },
@@ -39,11 +27,6 @@ for (const name in CREATURES) MODELS["gd2-" + name] = {
   idle: "Idle"
 };
 for (const name in TOWERS) MODELS["gd2-tower-" + name] = { build: TOWERS[name] };
-const gltfLoader = new GLTFLoader();
-gltfLoader.setMeshoptDecoder(MeshoptDecoder);
-gltfLoader.register(r => (r.textureLoader = new TextureLoader(r.options.manager), {
-  name: "goblinDefend_img_textures"
-}));
 export const loaded = new Map();
 export async function readAsset(r) {
   if (window.AppFold && window.__goblinDefendSdk) return (await window.AppFold.assets.read(r)).arrayBuffer();
@@ -51,86 +34,21 @@ export async function readAsset(r) {
   if (!e.ok) throw new Error(r + ": " + e.status);
   return e.arrayBuffer();
 }
-function hideParts(r, e) {
-  let t = [];
-  r.traverse(n => {
-    e.hide && e.hide.includes(n.name) && t.push(n);
-  });
-  for (let n of t) n.removeFromParent();
-  r.traverse(n => {
-    if (!n.isMesh) return;
-    n.castShadow = !0, n.receiveShadow = !0;
-    let i = Array.isArray(n.material) ? n.material : [n.material];
-    for (let s of i) "roughness" in s && (s.roughness = Math.max(.75, s.roughness)), "metalness" in s && (s.metalness = Math.min(.1, s.metalness)), s.map && (s.map.anisotropy = 4), e.glow && s.map && (s.emissive.set(16777215), s.emissiveMap = s.map, s.emissiveIntensity = e.glow);
-  });
-}
-// A few models a turn, so the loading bar keeps moving while the files come in.
-async function buildAll(names, done) {
-  let since = 0;
+// A few models a turn, so the loading bar keeps moving.
+export async function loadAll(progress) {
+  const names = Object.keys(MODELS);
+  let since = 0, done = 0;
   for (const name of names) {
     if (performance.now() - since > 24) {
       await new Promise(next => setTimeout(next));
       since = performance.now();
     }
     const spec = MODELS[name], made = spec.build();
+    // Ground speed the walk clip is made for, so the feet don't slide; without it, 1.4.
     if (made.stride) spec.stride = made.stride;
     loaded.set(name, { ...made, spec });
-    done();
+    progress && progress(++done, names.length);
   }
-}
-export async function loadAll(r) {
-  let e = Object.keys(MODELS),
-    t = 0;
-  await Promise.all([buildAll(e.filter(n => MODELS[n].build), () => r && r(++t, e.length)), ...e.filter(n => MODELS[n].file).map(async n => {
-    let i = MODELS[n],
-      s = await readAsset(i.file),
-      a = await new Promise((h, u) => gltfLoader.parse(s, "", h, u)),
-      o = a.scene;
-    hideParts(o, i);
-    let c = i.walk && a.animations.find(h => h.name === i.walk);
-    c && stripRootMotion(c);
-    let l = 1;
-    if (i.fit) {
-      o.updateMatrixWorld(!0);
-      let u = new Box3().setFromObject(o, !0).getSize(new Vector3());
-      l = i.fit === "w" ? i.size / Math.max(u.x, u.z) : i.size / u.y;
-      let d = new Group();
-      d.add(o), o.scale.multiplyScalar(l), o.updateMatrixWorld(!0);
-      let f = new Box3().setFromObject(o, !0),
-        g = f.getCenter(new Vector3());
-      o.position.x -= g.x, o.position.z -= g.z, o.position.y -= f.min.y, i.turn && (d.rotation.y = i.turn), loaded.set(n, {
-        root: d,
-        clips: a.animations,
-        skinned: hasSkin(o),
-        spec: i
-      });
-    } else loaded.set(n, {
-      root: o,
-      clips: a.animations,
-      skinned: !1,
-      spec: i
-    });
-    r && r(++t, e.length);
-  })]);
-}
-function stripRootMotion(r) {
-  for (let e of r.tracks) {
-    if (!e.name.endsWith(".position")) continue;
-    let t = e.times,
-      n = e.values,
-      i = t.length,
-      s = t[i - 1] - t[0];
-    if (!(i < 2 || !s)) for (let a = 0; a < 3; a++) {
-      let o = n[(i - 1) * 3 + a] - n[a];
-      for (let c = 0; c < i; c++) n[c * 3 + a] -= o * (t[c] - t[0]) / s;
-    }
-  }
-}
-function hasSkin(r) {
-  let e = !1;
-  return r.traverse(t => {
-    t.isSkinnedMesh && (e = !0);
-  }), e;
 }
 function has(r) {
   return loaded.has(r);

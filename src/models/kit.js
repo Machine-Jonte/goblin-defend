@@ -1,4 +1,4 @@
-// The modelling kit: every creature but the Ghoul, and every tower, is built
+// The modelling kit: every creature and every tower is built
 // here in code when the game loads, so there is no model file to fetch.
 // Parts are closed low-poly shapes in one shared vertex-coloured material:
 // a creature is one skinned mesh and so one draw call, whatever it wears.
