@@ -1,6 +1,7 @@
 // How the clan behaves when a match is over: moves for a won fight, a lost one and a lost connection,
 // as clips on the units' own rigs. A pose is written as in kit.js: degrees, and model units off the rest pose.
 import { Euler, Matrix4, Quaternion, Vector3 } from "../vendor/three/three.module.js";
+import { BODY } from "../models/goblin.js";
 
 const SIDES = [[1, "L"], [-1, "R"]];
 const TAU = Math.PI * 2, wave = (t, k = 0) => Math.sin((t + k) * Math.PI * 2);
@@ -58,8 +59,8 @@ function brace(rig, p, hands) {
 // so that a limb folded up close or held on high never flips over.
 const RAD = Math.PI / 180, spun = (a, q = new Quaternion()) => q.setFromEuler(new Euler((a[0] || 0) * RAD, (a[1] || 0) * RAD, (a[2] || 0) * RAD, "YXZ"));
 const across = (u, w) => { const x = u.clone().normalize(), z = u.clone().cross(w).normalize(); return new Matrix4().makeBasis(x, z.clone().cross(x), z); };
-function bend(rig, p, limb, to, pole, pitch, yaw) {
-  const [S, K, E] = limb.map(n => rig.at(n)), upper = K.clone().sub(S), lower = E.clone().sub(K), a = upper.length(), b = lower.length(), m = new Matrix4();
+function bend(rig, p, limb, to, pole, pitch, yaw, end = rig.at(limb[2])) {
+  const [S, K, E] = [rig.at(limb[0]), rig.at(limb[1]), end], upper = K.clone().sub(S), lower = E.clone().sub(K), a = upper.length(), b = lower.length(), m = new Matrix4();
   let from = new Vector3();
   for (const name of limb[0].startsWith("leg") ? ["root", "hips"] : ["root", "hips", "chest"]) {
     const [, , , x = 0, y = 0, z = 0] = p[name];
@@ -73,17 +74,25 @@ function bend(rig, p, limb, to, pole, pitch, yaw) {
   [first, second, last].forEach((q, i) => { const e = new Euler().setFromQuaternion(q, "YXZ"); p[limb[i]] = [e.x / RAD, e.y / RAD, e.z / RAD]; });
 }
 
+// A hand laid down with its wrist at `to`. A goblin's wrists are no joints of the rig: they are where its
+// model has them.
+function lay(rig, p, side, to, pole) {
+  const s = side === "L" ? 1 : -1, v = ([x, y, z]) => new Vector3(s * x, y, z).multiplyScalar(rig.scale);
+  bend(rig, p, ["arm" + side, "fore" + side, "hand" + side], v(to), v(pole), 0, 0, v(BODY.hand));
+}
+
 // Which way an elbow or a knee points, for the rig's own `grasp`.
 const out = s => () => new Vector3(s * .52, .05, -.85);
 
 const MOVES = {
   // ---- round the fire ----
-  // Sat on a log that is too high for it: its feet dangle, and now and then it looks round.
+  // Sat on a log that is too high for it, its hands in its lap: its feet dangle, and now and then it looks round.
   perch: rig => rig.loop("Perch", 9, t => {
     const look = ease(t, [[0, 0], [.34, 0], [.42, 1], [.56, 1], [.64, 0], [1, 0]]), breath = wave(t * 3);
-    const p = { root: [0, 0, 0, 0, 0, 0], hips: [-6, 0, 1.5 * wave(t), 0, 0, 0], chest: [20 + 1.5 * breath, -6 * look, 2 * wave(t, .2)], head: [-10 + 2 * wave(t * 2, .3), 4 * wave(t) - 40 * look, 5 * wave(t, .4)] };
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [-6, 0, 1.5 * wave(t), 0, 0, 0], chest: [20 + 2.2 * breath, -6 * look, 2 * wave(t, .2)], head: [-10 + 2 * wave(t * 2, .3), 4 * wave(t) - 40 * look, 5 * wave(t, .4)] };
     for (const [s, side] of SIDES) { p["leg" + side] = [-72, 0, s * 9]; p["shin" + side] = [48 + 12 * wave(t * 4, s * .25), 0, 0]; p["foot" + side] = [10 + 5 * wave(t * 4, s * .25 - .1), 0, 0]; }
-    arm(p, "L", [-34 + 1.5 * breath, -4, -34]); arm(p, "R", [-30 - 1.5 * breath, 2, -40]);
+    // The hands stay where they lie, one on the other, while it breathes.
+    lay(rig, p, "L", [.090, .470, .165], [1, -.2, -.6]); lay(rig, p, "R", [.090, .450, .150], [1, -.2, -.6]);
     return trail(p, t * 3, .35);
   }, 108),
   // Both hands held out to the flames. It rubs them together, and holds them out again.

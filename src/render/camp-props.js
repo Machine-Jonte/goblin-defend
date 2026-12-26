@@ -96,18 +96,23 @@ export function table() {
   return k;
 }
 // ---- goblin housekeeping ----
-// A pot on three stones over embers, and what the shaman stirs in it.
-export const BREW = .50;
+// An open pot on three stones over embers, full to the brim with what the shaman stirs in it. It leans
+// towards the camera, about the middle of the brew: from so low down the rim would hide what is inside.
+export const BREW = .52;
+const LEAN = 17, tipped = ([x, y, z]) => { const a = LEAN * Math.PI / 180, h = y - BREW; return [x, BREW + h * Math.cos(a) - z * Math.sin(a), z * Math.cos(a) + h * Math.sin(a)]; };
 export function pot() {
-  const k = new Kit();
+  const k = new Kit(), o = { at: tipped([0, 0, 0]), rot: [LEAN, 0, 0] };
   k.loft(0x33231c, [[0, .36], [.03, .31]], { n: 10 });
   round(3, .25, (x, z, a, i) => k.ball(i % 2 ? STONE : 0x8f8a84, [x, .07, z], [.12, .10, .11], { rough: .28, tip: STONETIP }));
   round(3, -.24, (x, z) => k.tube(0x4d3020, [[x * 1.5, .04, z * 1.5], [x * .2, .09, z * .2]], .04, { n: 5, tip: 0x1d1310 }));
   k.ball(0xff7a22, [0, .06, 0], [.15, .07, .15], { mat: GLOW, detail: 0 });
-  k.loft(0x33363d, [[.13, .12], [.18, .25], [.32, .32], [.44, .28], [.49, .25], [.51, .30], [.55, .30]], { n: 12, tip: 0x5a606b, jitter: .08 });
-  k.both(s => k.ring(0x4a4e57, [s * .32, .40, 0], .055, .014, { rot: [0, 0, 0], n: 7, m: 4, mat: METAL }));
-  k.loft(0x7fe04a, [[BREW, .27], [BREW + .02, .26]], { n: 12, mat: GLOW });
-  for (const [x, z, r] of [[.13, .06, .05], [-.12, .08, .04], [-.02, -.15, .045]]) k.ball(0xb6ff6a, [x, BREW + .02, z], r, { mat: GLOW, detail: 0 });
+  // Over the rim and down the inside again, to under the brew.
+  k.loft(0x33363d, [[.13, .12], [.18, .25], [.32, .33], [.44, .30], [.49, .29], [.51, .345], [.56, .35], [.565, .315], [.48, .29]], { ...o, n: 14, tip: 0x5a606b, jitter: .08 });
+  for (const s of [1, -1]) k.ring(0x4a4e57, tipped([s * .335, .40, 0]), .055, .014, { rot: [0, 0, 0], n: 7, m: 4, mat: METAL });
+  // Brighter where it is stirred than along the wall, with bubbles on it.
+  k.loft(0x1f8f1c, [[BREW - .03, .30], [BREW, .305]], { ...o, n: 14, mat: GLOW });
+  k.loft(0x3cc528, [[BREW, .23], [BREW + .006, .22]], { ...o, n: 11, mat: GLOW });
+  for (const [x, z, r] of [[.17, .10, .055], [-.17, .12, .045], [-.05, .20, .035], [-.20, -.06, .035], [.08, -.19, .04]]) k.ball(0x62e02c, tipped([x, BREW + .005, z]), r, { mat: GLOW, detail: 1 });
   return k;
 }
 function lamp(k, [x, y, z], s = 1) {
