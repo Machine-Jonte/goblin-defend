@@ -222,7 +222,7 @@ export class Camp {
     };
     this.plants("fern", fill([[-4.6, -1.9, 1.7], [-4.9, -3, 1.5], [4.6, -3.5, 1.6], [6, -3.9, 1.7], [-5.7, -4.6, 1.5], [5, -5.2, 1.4], [-4.4, 2.2, 1.2]], 58, low(4.4, .5)));
     this.plants("bush", fill([[-6.3, -3.1, 1.3], [6.4, -4.9, 1.5], [-2.4, -9.2, 1.5], [2.4, -9.4, 1.6]], 16, low(6.4, .4)));
-    this.plants("tuft", fill([], 430, low(3.7, 0)));
+    this.tufts = this.plants("tuft", fill([], 430, low(3.7, 0)));
     this.plants("mushrooms", [[-4.1, .9, 1.2], [-5, -4.2, 1.4], [4.6, -4.9, 1.3]]);
     this.plants("pebbles", fill([[1.7, 3, 1], [-2.6, 2.6, 1.2]], 26, low(2.6, 0)));
   }
@@ -452,6 +452,7 @@ export class Camp {
       this.lamp.visible = name !== "defeat";
       for (const o of this.remains) o.visible = name === "defeat";
       for (const o of this.honours) o.visible = name === "victory"; // or they show between the trees round the fire
+      this.tufts.count = name === "victory" || name === "defeat" ? 300 : 430; // pays for the crowd there
       const cast = { title: ["camp", "patrol"], create: ["camp", "create"], lobby: ["lobby"], victory: ["victory"], defeat: ["defeat"], closed: ["lost"] }[name];
       for (const a of this.everyone) a.root.visible = cast.includes(a.group);
       // One of them holds out until the scene is on. Whoever wants no movement finds them down already.
