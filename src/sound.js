@@ -88,17 +88,30 @@ export const Sound = class {
     this.arenaSeat = null;
     this.track = "menu", this.playing = null;
     try {
-      const saved = JSON.parse(localStorage.getItem(STORE));
-      if (saved && typeof saved.muted === "boolean") this.muted = saved.muted;
-      for (const key of ["volume", "effects", "music"]) {
-        if (saved && Number.isFinite(saved[key])) this[key] = percent(saved[key]);
-      }
-      // Before the music there was one volume, and 100 was what it came with.
-      if (saved && !saved.v && saved.volume === 100) this.volume = DEFAULTS.volume;
+      this.restoreSettings(JSON.parse(localStorage.getItem(STORE)));
     } catch {}
   }
 
   // Settings
+  restoreSettings(saved) {
+    if (!saved) return;
+    if (typeof saved.muted === "boolean") this.muted = saved.muted;
+    for (const key of ["volume", "effects", "music"]) {
+      if (Number.isFinite(saved[key])) this[key] = percent(saved[key]);
+    }
+    // Before the music there was one volume, and 100 was what it came with.
+    if (!saved.v && saved.volume === 100) this.volume = DEFAULTS.volume;
+    this.applySettings();
+  }
+  async loadSettings(kv) {
+    this.settingsStore = kv;
+    if (!kv) return;
+    try {
+      this.restoreSettings(await kv.get(STORE));
+    } catch (error) {
+      console.warn("Could not load saved sound settings", error);
+    }
+  }
   applySettings() {
     if (this.out) {
       this.level(this.master, this.muted ? 0 : slider(this.volume));
@@ -106,10 +119,14 @@ export const Sound = class {
       this.level(this.musicOut, slider(this.music));
       this.loadMusic();
     }
+  }
+  saveSettings() {
+    const { muted, volume, effects, music } = this;
+    const saved = { v: 2, muted, volume, effects, music };
     try {
-      const { muted, volume, effects, music } = this;
-      localStorage.setItem(STORE, JSON.stringify({ v: 2, muted, volume, effects, music }));
+      localStorage.setItem(STORE, JSON.stringify(saved));
     } catch {}
+    this.settingsStore?.set(STORE, saved).catch(error => console.warn("Could not save sound settings", error));
   }
   level(node, value, seconds = 0.02) {
     node.gain.cancelScheduledValues(this.ctx.currentTime);
@@ -118,12 +135,14 @@ export const Sound = class {
   setMuted(muted) {
     this.muted = Boolean(muted);
     this.applySettings();
+    this.saveSettings();
   }
   // part: "volume" (everything), "effects" or "music"
   setLevel(part, value) {
     if (!Number.isFinite(value)) return;
     this[part] = percent(value);
     this.applySettings();
+    this.saveSettings();
   }
 
   // Loading. The files come after the game is up, the music after the effects.
