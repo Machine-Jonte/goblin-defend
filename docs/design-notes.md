@@ -314,7 +314,8 @@ snapshot carries `rs` (what is researched) and `rn` (what is under way and when 
 is ready, on the match clock, which runs below zero during the building time).
 
 The panel opens from the Hub, the sign on it, or a locked tower's card. Without a
-Hub its button picks the Hub's card, and the Base tab glows.
+Hub its button picks the Hub's card, and the Base tab glows. What still waits for
+earlier research says which, and its button goes to the first one missing.
 Bots place a Hub first, then follow one of three research orders, picked by their seed.
 
 ## Units and the Training Ground

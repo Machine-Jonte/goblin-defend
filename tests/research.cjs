@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 // over to guests and to a new host.
 const {Field} = require("../src/rules/field.js");
 const {TOWERS, TOWER_KEYS} = require("../src/rules/config.js");
-const {RESEARCH, RESEARCH_KEYS, RESEARCH_BRANCHES} = require("../src/rules/research.js");
+const {RESEARCH, RESEARCH_KEYS, RESEARCH_BRANCHES, missingFor} = require("../src/rules/research.js");
 const {createPeers} = require("./host-authority.cjs");
 
 {
@@ -92,4 +92,45 @@ const {createPeers} = require("./host-authority.cjs");
   field.study(field.researching[1]);
   room.now += 1, host.broadcastFields(false), room.drain();
   assert(guest.field.researched.has("siege") && !guest.field.researching);
+}
+{
+  // Executioner, from an empty board to a tower that stands: Sniper opens it, and
+  // until then the reason is Sniper, also while the Hub is at work on it.
+  const room = createPeers([1, 2]);
+  room.start();
+  room.play();
+  const host = room.hostMatch(), guest = room.peers.get(2).match, field = host.authoritativeFields.get(2);
+  const act = (op, action) => {
+    guest.submit(op, action);
+    room.drain();
+    room.now += 1, host.broadcastFields(false), room.drain();
+    return room.results(2).at(-1).error;
+  };
+  field.gold = 1e4;
+  host.broadcastFields(false), room.drain();
+  assert.equal(act("build", {c: 8, r: 2, k: "hub"}), null);
+  assert.deepEqual(missingFor(guest.field.researched, "executioner"), ["sniper"]);
+  assert.equal(guest.field.whyNotResearch("executioner"), "research Sniper first");
+  assert.equal(act("research", {k: "executioner"}), "research Sniper first");
+  assert.equal(act("research", {k: "sniper"}), null);
+  assert.equal(guest.field.whyNotResearch("executioner"), "research Sniper first");
+  field.study(field.researching[1]);
+  room.now += 1, host.broadcastFields(false), room.drain();
+  assert.deepEqual(missingFor(guest.field.researched, "executioner"), []);
+  assert.equal(guest.field.whyNotResearch("executioner"), null);
+  assert.equal(act("research", {k: "executioner"}), null);
+  assert.equal(field.researching[0], "executioner");
+  field.study(field.researching[1]);
+  room.now += 1, host.broadcastFields(false), room.drain();
+  assert(guest.field.researched.has("executioner"));
+  assert.equal(act("build", {c: 4, r: 7, k: "executioner"}), null);
+  assert.equal(field.towers.get(7 * 11 + 4).type, "executioner");
+}
+{
+  // Whatever is locked names all that is missing, and the first of it can be started.
+  const field = new Field(1);
+  field.gold = 1e5;
+  field.build(8, 2, "hub");
+  assert.deepEqual(missingFor(field.researched, "prism"), ["mage", "chain"]);
+  for (const key of RESEARCH_KEYS) assert.equal(field.whyNotResearch(missingFor(field.researched, key)[0] || key), null);
 }
