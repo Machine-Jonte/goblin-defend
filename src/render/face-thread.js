@@ -124,3 +124,6 @@ if (globalThis.customElements && !customElements.get("unit-face")) customElement
   }
 });
 export const unitFace = (unit, look) => `<unit-face unit="${unit}" look="${look}"></unit-face>`;
+// Who a player is, by seat: one of the four, before the player's own color.
+export const PLAYERS = ["goblin", "orc", "shaman", "troll"];
+export const playerPortrait = seat => `<div class="pf player-portrait" role="img" aria-label="Player portrait">${unitFace(PLAYERS[(seat - 1) % 4], 0)}</div>`;

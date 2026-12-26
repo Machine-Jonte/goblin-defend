@@ -65,8 +65,7 @@ async function boot() {
   world.lightPortalMaterials(world.scene);
   world.portalMaterialsReady = true;
   let e = renderThumbnails(world, {
-      towers: TOWER_KEYS,
-      portraits: SEAT_COLORS.map(n => [n, n])
+      towers: TOWER_KEYS
     }),
     t = new ArenaView(world);
   if (world.renderThread) {

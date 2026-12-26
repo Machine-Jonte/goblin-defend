@@ -355,6 +355,9 @@ After 20 seconds of that the worker goes as well. Where it cannot run, or fails,
 software picture of the same face stays. The training ground's "now and next" pair is
 still the whole body, where the gear shows.
 
+Players have those faces too, on their own color: by seat goblin, orc, shaman and troll
+(`playerPortrait`), at the top of the match, in the lobby and in the results.
+
 Whoever a spell works on shows it for as long as it lasts (`render/buffs.js`), each
 in its own shape and colour: orange streaks behind the hasted, a blue bubble round
 the shielded, green crosses rising from the healed, a white band round the freed.
@@ -679,12 +682,8 @@ recreates the cache. Do not dispose old targets AFTER context restoration:
 their handles no longer belong to that context. First required arena draws
 use user-visible scheduler priority; steady combat remains background work.
 
-All player portraits (lobby, top bar, results) use one Asset-backed decoded
-image cache. A fixed-size, team-coloured silhouette appears while resolving
-or decoding the portrait, and remains on Asset or image-decode failure.
-Images are hidden until successfully decoded. Lobby updates retain existing
-portrait nodes; successfully loaded Assets are not requested again.
-Existing 900px fantasy portraits and the 1600x260 title Asset are unchanged,
+(The player portraits this section was about are live faces now; see `<unit-face>`.)
+The 1600x260 title Asset is unchanged,
 as are workshop/campfire images, gameplay, arena/effects and control layout.
 
 Concrete browser checks, Chromium software WebGL with 4x CPU throttling:

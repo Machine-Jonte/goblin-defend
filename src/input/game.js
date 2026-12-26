@@ -34,9 +34,7 @@ export const Game = class {
   on(e, t) {
     let n = this.match;
     if (e === "state") {
-      this.portraits = {};
-      for (let i of n.seats) this.portraits[i.seat] = this.thumbs.portraits[i.color];
-      this.hud.seats(n, this.portraits), this.hud.maps(n, this.shownSeat()), this.relayout();
+      this.hud.seats(n), this.hud.maps(n, this.shownSeat()), this.relayout();
     } else if (e === "field") this.shown = void 0;else if (e === "event") this.fieldEvent(...t);
     else if (e === "snap") {
       const snapshot = n.snaps.get(t)?.cur;

@@ -78,12 +78,10 @@
     openUrl: (url) => window.open(url, "_blank", "noopener"),
     assets: {
       read: (name) => fetch("assets/" + name).then((res) => (res.ok ? res : Promise.reject(new Error(name + ": " + res.status)))),
-      // The game asks AppFold for a URL to the portraits and the menu art;
+      // The game asks AppFold for a URL to the menu art;
       // here they are the files in _assets/.
       url: async (name) => {
-        const local = { "player-red.webp": "_assets/player-red.webp", "player-blue.webp": "_assets/player-blue.webp",
-          "player-teal.webp": "_assets/player-teal.webp", "player-gold.webp": "_assets/player-gold.webp",
-          "workshop-interior": "_assets/workshop-interior.webp",
+        const local = { "workshop-interior": "_assets/workshop-interior.webp",
           "forest-campfire": "_assets/forest-campfire.webp" };
         if (local[name]) return local[name];
         throw new Error(name + ": not in this repo");

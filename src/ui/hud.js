@@ -1,8 +1,7 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
 import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue, sendAllowance, roundThatPays } from "../rules/config.js";
-import { playerPortrait } from "../render/portraits.js";
-import { unitFace } from "../render/face-thread.js";
+import { playerPortrait, unitFace } from "../render/face-thread.js";
 import { unitPicture } from "../render/unit-portrait.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
@@ -28,11 +27,7 @@ const HUD_CSS = `
 .seat { position:relative; display:flex; flex-direction:column; align-items:center; flex:0 1 66px; min-width:0; cursor:pointer; }
 .seat .pf { position:relative; width:min(44px, calc(100% - 2px)); aspect-ratio:1; border-radius:9px; border:3px solid #7d524c; background: var(--c);
   box-shadow: 0 0 0 2px var(--ink), 0 4px 0 1px #0006; overflow:hidden; }
-.seat .pf img { width:100%; height:100%; object-fit:cover; display:block; transform: scale(1.1) translateY(3%); }
 .player-portrait { position:relative; overflow:hidden; background:var(--c,#385342); }
-.player-portrait::before { content:""; position:absolute; width:31%; height:31%; left:34.5%; top:15%; border-radius:50%; background:#e8ce8e; opacity:.75; }
-.player-portrait::after { content:""; position:absolute; width:66%; height:52%; left:17%; top:52%; border-radius:45% 45% 0 0; background:#c9ac69; opacity:.7; }
-.player-portrait[data-portrait-state="ready"]::before,.player-portrait[data-portrait-state="ready"]::after { display:none; }
 .seat .hp { position:relative; width:calc(100% - 4px); height:15px; margin-top:-4px; border-radius:8px; background:var(--plum2); border:2px solid var(--ink); overflow:hidden; box-shadow: 0 2px 0 #0006; }
 .seat .hp i { position:absolute; left:0; top:0; bottom:0; background: linear-gradient(#b9d674, #6f9a35); transition: width .3s; }
 .seat .hp b { position:absolute; inset:0; font-size:10px; line-height:11px; text-align:center; font-weight:900; text-shadow:0 1px 0 #000; }
@@ -136,6 +131,7 @@ const HUD_CSS = `
 unit-face { --tone:#5d5a3a; position:relative; display:block; box-sizing:border-box; overflow:hidden; border:2px solid var(--ink); border-radius:9px; background:radial-gradient(circle at 50% 38%, var(--tone), #2a1a26 100%); }
 unit-face[unit=goblin] { --tone:#a3703a; } unit-face[unit=orc] { --tone:#8a3f30; } unit-face[unit=shaman] { --tone:#5b4a8c; } unit-face[unit=troll] { --tone:#3f7072; }
 unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
+.player-portrait unit-face[unit] { --tone:var(--c); position:absolute; inset:-13%; width:auto; height:auto; border:0; border-radius:0; }
 #card-tip unit-face { align-self:center; width:104px; height:104px; flex:none; }
 .cards { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding: 6px 2px 10px; }
 .cards::-webkit-scrollbar { display:none; }
@@ -957,7 +953,7 @@ export const Hud = class {
     this.q(".wave .again").hidden = true;
     this.q(".wave .units").innerHTML = `<p><b>${name}</b><br>${tip}</p>`;
   }
-  seats(e, t) {
+  seats(e) {
     let n = e.mySeat,
       i = [...e.seats];
     if (n) {
@@ -979,12 +975,11 @@ export const Hud = class {
       let d = this.seatEls.get(l.seat);
       if (!d) {
         d = el("div", "seat hx");
-        d.innerHTML = '<div class="pf player-portrait" role="img" aria-label="Player portrait"></div><div class="hp"><i></i><b></b></div><div class="nm txt"></div>';
+        d.innerHTML = playerPortrait(l.seat) + '<div class="hp"><i></i><b></b></div><div class="nm txt"></div>';
         d.onclick = () => this.h.watch(l.seat);
         this.seatEls.set(l.seat, d);
       }
       d.style.setProperty("--c", hexColor(l.color));
-      playerPortrait(d.querySelector(".pf"), t[l.seat] || "");
       const name = d.querySelector(".nm");
       if (name.textContent !== l.name) name.textContent = l.name;
       d.title = l.name;

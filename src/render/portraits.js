@@ -1,17 +1,14 @@
-// Player portraits and the small tower thumbnails the HUD shows, rendered once
-// offscreen; the units are drawn in unit-portrait.js.
+// The small tower thumbnails the HUD shows, rendered once offscreen; the units are drawn in
+// unit-portrait.js, and the faces of units and players in face-thread.js.
 import { Vector2, Scene, HemisphereLight, DirectionalLight, PerspectiveCamera, Group, Box3, Vector3, MathUtils, Color } from "../vendor/three/three.module.js";
 import { towerModel } from "./looks.js";
-import { escapeHtml } from "../ui/hud.js";
-import { sdk as appSdk } from "../../index.jsx";
 import renderedThumbnails from "./thumbnail-data.json";
 const THUMB_SIZE = 160;
-const THUMB_CACHE = "goblin-defend.thumbnails.v3";
+const THUMB_CACHE = "goblin-defend.thumbnails.v4";
 export function renderThumbnails(r, {
-  towers: e,
-  portraits: n
+  towers: e
 }) {
-  const signature = JSON.stringify([e, n]);
+  const signature = JSON.stringify(e);
   if (renderedThumbnails.signature === signature) return renderedThumbnails.value;
   try {
     const cached = JSON.parse(sessionStorage.getItem(THUMB_CACHE));
@@ -29,8 +26,7 @@ export function renderThumbnails(r, {
   l.position.set(-2, 4, 3), c.add(l);
   let h = new PerspectiveCamera(30, 1, 0.05, 50),
     u = {
-      towers: {},
-      portraits: {}
+      towers: {}
     },
     d = (f, {
       pitch: g = 0.35,
@@ -55,67 +51,7 @@ export function renderThumbnails(r, {
     pad: 1,
     focus: 0.5
   });
-  const portraitAssets = ["player-blue.webp", "player-red.webp", "player-teal.webp", "player-gold.webp"];
-  n.forEach(([color], slot) => {
-    u.portraits[color] = "_assets/" + portraitAssets[slot];
-  });
   i.setPixelRatio(a), i.setSize(s.x, s.y, false), i.toneMappingExposure = o;
   try { sessionStorage.setItem(THUMB_CACHE, JSON.stringify({signature, value:u})); } catch {}
   return u;
-}
-const playerPortraitCache = new Map();
-export function playerPortrait(box, source, sdk = appSdk) {
-  if (box.dataset.portraitSource === source) return;
-  box.dataset.portraitSource = source;
-  box.dataset.portraitState = "loading";
-  box.replaceChildren();
-  let record = playerPortraitCache.get(source);
-  if (!record) {
-    record = {
-      image: null,
-      failed: false
-    };
-    playerPortraitCache.set(source, record);
-    record.ready = (async () => {
-      try {
-        if (!source) throw new Error("No portrait");
-        const url = source.startsWith("_assets/") && sdk ? await sdk.assets.url(source.slice(8), {
-          size: "original"
-        }) : source;
-        const image = new Image();
-        image.alt = "";
-        image.src = url;
-        await image.decode();
-        if (!image.naturalWidth) throw new Error("Empty portrait");
-        record.image = image;
-      } catch {
-        record.failed = true;
-      }
-    })();
-  }
-  const paint = async () => {
-    if (box.dataset.portraitSource !== source) return;
-    if (record.failed) {
-      box.dataset.portraitState = "fallback";
-      return;
-    }
-    const image = record.image.cloneNode();
-    image.style.visibility = "hidden";
-    box.replaceChildren(image);
-    try {
-      if (!image.complete || !image.naturalWidth) await image.decode();
-      if (box.dataset.portraitSource !== source || box.firstChild !== image) return;
-      image.style.visibility = "visible";
-      box.dataset.portraitState = "ready";
-    } catch {
-      if (box.firstChild === image) {
-        box.replaceChildren();
-        box.dataset.portraitState = "fallback";
-      }
-    }
-  };
-  if (record.image || record.failed) paint();else record.ready.then(paint);
-}
-export function playerPortraitMarkup(source) {
-  return `<div class="pf player-portrait" data-portrait="${escapeHtml(source)}" role="img" aria-label="Player portrait"></div>`;
 }
