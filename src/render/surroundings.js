@@ -18,11 +18,8 @@ const EDGE = [
   ["tree-pine", -7.5, -6.6, .8], ["tree-pine", -7.6, -3.2, .74], ["tree-pine", -7.7, .7, .82], ["tree-pine", -7.55, 4.3, .72], ["tree-pine", -7.7, 7.2, .85],
   ["tree-pine", 8.1, -6, .85], ["tree-pine", 7.9, -2.3, .72], ["tree-pine", 8.2, 1.9, .86], ["tree-pine", 7.9, 5.6, .74], ["tree-pine", 7.9, 8.4, .82],
   ["tree-pine", -7.1, 10.9, .8], ["tree-pine", 7.3, 10.9, .84],
-  // Along the top of the cliff.
-  ["tree-pine", -8.3, -10.5, .8], ["tree-pine", -6.6, -10.75, .9], ["tree-fir", -5, -11.4, .9], ["tree-pine", -3.4, -11.1, .8], ["tree-fir", -1.5, -11.9, .9], ["tree-pine", .6, -11.5, .75], ["tree-fir", 2.4, -11.9, 1], ["tree-pine", 4.2, -11, .85], ["tree-fir", 5.8, -11.3, .9], ["tree-pine", 7.3, -10.6, .85], ["tree-pine", 9.1, -10.5, .8],
-  // Young ones at its very edge, leaning out into the picture.
-  ...[[-12.6, .8], [-10.9, .62], [-9.5, .75], [-7.6, .6], [-5.7, .72], [-4.3, .5], [4.9, .6], [6.3, .75], [8.2, .6], [9.9, .78], [11.6, .62], [13.4, .8]].map(([x, size]) => ["tree-pine", x, cliffFoot(x) - 1.05, size, x, cliffHeight(x) - .45]),
-  ["fern", -4.3, -10.9, 1], ["fern", -2.4, -10.95, 1.1], ["fern", -.4, -11, 1], ["fern", 1.6, -11, 1.1], ["fern", 3.2, -10.9, .9], ["fern", 4.9, -10.9, 1.1],
+  // Young ones that hold on to the ledges at the foot of the mountain, between the peaks.
+  ...[[-14.6, .8], [-13.3, .6], [-11, .72], [-10.4, .5], [-8, .66], [-7.4, .48], [-4.9, .6], [-4.4, .42], [-2, .4], [2.3, .42], [5.3, .58], [5.9, .42], [8.3, .66], [8.9, .46], [11.5, .7], [12.1, .5], [15.3, .8]].map(([x, size]) => ["tree-pine", x, cliffFoot(x) - .75, size, x, cliffHeight(x) - .45]),
   ["stump", -7.05, -1.2, .9], ["log", -7.4, 2.5, .72, 1.45], ["stump", 7.1, 3.8, 1], ["log", 7.35, -4.3, .75, 1.75], ["stump", 6.9, -7.9, .85], ["log", -7.3, 9.1, .7, .5], ["rock-moss", 7, -.4, .9], ["rock-moss", -7, 6, .85], ["rock-moss", 6.95, 7.2, .8], ["rock-moss", -6.9, -5, .8]
 ];
 // Low plants: how many, and how deep in the forest each starts, in cells from the kerb.
@@ -32,8 +29,8 @@ const between = (from, to, v) => Math.max(0, Math.min(1, (v - from) / (to - from
 // How far outside the kerb a point lies.
 const depth = (x, z) => Math.max(Math.abs(x) - 5.95, Math.abs(z) - 7.95);
 
-// Too near the edge of the cliff, on top or below, for something that reaches `r`.
-const onCliff = (x, z, r) => { const back = cliffFoot(x) - z; return back > -r - .7 && back < 1.75 + r * .3; };
+// On the mountain, or too near its foot for something that reaches `r`.
+const onCliff = (x, z, r) => cliffFoot(x) - z > -r - .7;
 
 export function surroundings(world) {
   const random = seededRandom(71), scenery = new Group(), library = loaded.get("gd2scenery").root, spots = new Map();
