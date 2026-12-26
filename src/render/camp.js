@@ -237,6 +237,13 @@ export class Camp {
     root.traverse(o => { if (o.isBone) actor.bones[o.name] = o; });
     return actor;
   }
+  // Sends a creature through `steps`, over and over: [walk or hop, x, z, height off the ground], or [move, the way it faces].
+  seek(a, steps) {
+    const actions = { walk: a.mixer.clipAction(a.made.clips.find(c => c.name === "Walk")) };
+    for (const [what] of steps) actions[what] ||= a.mixer.clipAction(move(a.name, what, a.made.rig));
+    a.action.stop(); a.action = actions[steps[0][0]].play(); a.action.time = 1; // already looking, should nothing move
+    a.seek = { steps, actions, n: 0, time: 1, from: a.root.position.clone(), off: 0 };
+  }
   group(name, make) {
     const list = this.actors[name] ||= [];
     make(a => { list.push(a); return a; });
@@ -261,8 +268,13 @@ export class Camp {
       add(this.creature("troll", .55, -3.1, .15, { size: 1.75 }));
     });
     this.group("patrol", add => { for (const [i, n] of ["goblin", "orc", "goblin"].entries()) Object.assign(add(this.creature(n, 0, -8, 0, { clip: "Walk", size: i === 1 ? 1.25 : 1.05, look: i === 1 ? { armor: 2 } : { health: 8, count: i } })), { march: i * 1.5 }); });
-    // Two who lost the others wait at a dead fire.
-    this.group("lost", add => { add(this.creature("shaman", -1.4, -1.6, .5, { size: 1.1, look: { spell: "ward" } })); add(this.creature("goblin", 1.75, -.35, -1.75, { size: 1 })); });
+    // One who lost the others looks for them round a dead fire, for as long as it takes.
+    this.group("lost", add => this.seek(add(this.creature("goblin", -.15, 1.8, -.2, { size: 1.2 })), [
+      ["peer", -.2], ["walk", .62, 1.62], ["stoop", 1.1], ["shrug", -.1],
+      ["walk", -.9, 1.85], ["hop", ...LOG], ["peer", -.6], ["hop", -1.9, .25],
+      ["walk", -1.5, -1.5], ["walk", 1.4, -1.65], ["stoop", 1.6], ["walk", .15, -1.75], ["peer", 0], ["shrug", 0],
+      ["walk", -1.55, -1.45], ["walk", -1.9, .25], ["hop", ...LOG], ["hop", -.95, 1.85], ["walk", -.15, 1.8],
+    ]));
   }
   table() {
     const at = new Group();
@@ -541,6 +553,7 @@ export class Camp {
       const { round, turn } = a.action.getClip(), r = round * a.size, d = a.ring - (t - a.since) * turn;
       a.root.position.set(HEARTH[0] + Math.sin(d) * r, 0, HEARTH[1] + Math.cos(d) * r); a.root.rotation.y = d - Math.PI / 2;
     }
+    if (a.seek) this.search(a, dt);
     if (a.march !== undefined) { // out of the woods, past the fire and back in
       const speed = .62, long = 23, d = ((t * speed - a.march) % long + long) % long, x = d - long / 2, z = -6.3 - .5 * Math.cos(x * .4);
       a.root.position.set(x, height(x, z), z); a.root.rotation.y = Math.PI / 2 + .2 * Math.sin(x * .4);
@@ -557,9 +570,35 @@ export class Camp {
       a.root.scale.setScalar(Math.max(.0001, a.size * pop)); a.root.position.y = height(a.root.position.x, a.root.position.z) + Math.sin(k * Math.PI) * .5;
     }
   }
+  // One step of what `seek` asked for: it turns first, then goes or looks.
+  search(a, dt) {
+    const s = a.seek, r = a.root, [what, x, z, off = 0] = s.steps[s.n], going = what === "walk" || what === "hop", speed = 1.15;
+    const dx = x - r.position.x, dz = z - r.position.z, facing = !going ? x : what === "hop" ? Math.atan2(x - s.from.x, z - s.from.z) : Math.atan2(dx, dz);
+    const turn = Math.atan2(Math.sin(facing - r.rotation.y), Math.cos(facing - r.rotation.y)), ready = s.time > 0 || Math.abs(turn) < (what === "walk" ? .7 : .06);
+    r.rotation.y += Math.sign(turn) * Math.min(Math.abs(turn), dt * 4.2);
+    const next = s.actions[ready ? what : "walk"]; // it steps round on its feet
+    if (next !== a.action) { next.reset().play().crossFadeFrom(a.action, .22); a.action = next; }
+    s.actions.walk.timeScale = speed / (a.made.stride * a.size);
+    if (!ready) return;
+    s.time += dt;
+    let done;
+    if (what === "walk") {
+      const left = Math.hypot(dx, dz), step = Math.min(left, speed * dt); done = left - step < .01;
+      if (left) r.position.x += dx / left * step, r.position.z += dz / left * step;
+    } else {
+      const long = next.getClip().duration, u = Math.min(1, Math.max(0, (s.time / long - .28) / .44)); done = s.time >= long - (what === "hop" ? 0 : .22);
+      if (what === "hop") {
+        r.position.x = s.from.x + (x - s.from.x) * u; r.position.z = s.from.z + (z - s.from.z) * u;
+        s.lift = s.off + (off - s.off) * u + 1.5 * u * (1 - u);
+      }
+    }
+    if (done) { s.n = (s.n + 1) % s.steps.length; s.time = 0; s.from.copy(r.position); if (going) s.lift = s.off = off; }
+    r.position.y = height(r.position.x, r.position.z) + (s.lift || 0);
+  }
   dispose() { this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const up = new Vector3(0, 1, 0);
+const LOG = [-1.75, 1.25, .40]; // the top of the log beside the dead fire
 
 // Tiling value noise, four octaves: the grain of the ground, the fire and the mist.
 function noiseTexture() {
