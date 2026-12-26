@@ -52,8 +52,6 @@ Third-party code, copied into `src/vendor/three/` and bundled into `index.js`:
 
 - **three.js** r181, MIT License, Copyright © 2010–2025 three.js authors.
   https://github.com/mrdoob/three.js
-- **meshoptimizer** (`MeshoptDecoder`), MIT License, Copyright © 2016–2025
-  Arseny Kapoulkine. https://github.com/zeux/meshoptimizer
 
 The title font, in `src/vendor/lilita-one/` with its license, is **Lilita One**,
 SIL Open Font License 1.1, Copyright © 2011 Juan Montoreano, with Reserved Font
@@ -62,6 +60,6 @@ Name Lilita.
 Tools used, not redistributed: Blender (GPL; files made with Blender are not
 covered by its license) and gltfpack (part of meshoptimizer, MIT).
 
-Every 3D model here is original: the Ghoul comes from Blender, everything
-else is built in code (`src/models/`).
+Every 3D model here is original. The ones in the game are built in code
+(`src/models/`); those in `assets/` were made in Blender for earlier versions.
 No third-party models or textures are included.

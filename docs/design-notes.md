@@ -14,52 +14,46 @@ for three, Orc 40, Troll 80, Shaman 40, fixed on every send. The older units
 stay in `src/rules/catalog.js` with their models, out of the menu, in case they
 come back. What follows here describes those.
 
-The three new tiers increase HP/armor/speed/lives to
-130000/130/1.5/12, 155000/170/1.7/15 and 240000/220/1.9/20.
-Each has its own rigged Blender model with Walk/Idle/Death
-(gd2-colossus/revenant/sovereign.glb, 1170-1690 triangles, 40-47 KB):
-an obsidian giant with ember seams and horns, a frost skeleton with a
-crown and glaive, and a crowned purple demon with bat wings and a sceptre.
-They replaced the earlier recoloured golem/deathknight/brute rigs with
-attached regalia. The Ghoul Lord and Death Knight capes hang from the
+The three new tiers increase HP/armor/speed/lives to 130000/130/1.5/12,
+155000/170/1.7/15 and 240000/220/1.9/20. Each has a model of its own with
+Walk/Idle/Death (src/models/): an obsidian giant with ember seams and horns, a
+frost skeleton with a crown and glaive, and a crowned purple demon with bat
+wings and a sceptre. The Ghoul Lord and Death Knight capes hang from the
 shoulders down the back. Their HUD thumbnails are baked in
 src/render/thumbnail-data.json, regenerated with the models (the game leaves
 them in sessionStorage; stored here as WebP to keep the bundle small).
-The Ghoul is gd2-ghoul-2.glb (1664 triangles, 50 KB). Its walk clip covers
-1.88 squares a second (`stride` in src/models/models.js), and arena.js sets
-the clip's rate from that, so its feet stay put on the ground.
 Abyss Sovereign is unstoppable: all damage and control effects are ignored,
 including after full snapshot restore. It follows the normal maze route
 and deducts 20 lives at the exit even against maximum-level defenses.
 The test also covers repeat prices, setup locking, all-rival host routing,
 stats counts, snapshot keys used by maps, and deterministic full replay.
-Only the Ghoul is a model made in Blender, loaded from gd2-ghoul-2.glb. Every
-other creature, every tower, the scenery, the portals and the projectiles are
+Every creature, every tower, the scenery, the portals and the projectiles are
 built in three.js code when the game loads: src/models/kit.js has the shapes,
-the bones and the Walk/Idle/Death motion, creatures.js the list of units (from
-creatures-*.js or a file of their own), towers-*.js the towers, scenery.js, portals.js and props.js the rest. All of them share one material; what a
-surface is (matte, metal, glossy, glowing) is carried in the vertex colour's
-alpha, and unit-shader.js reads it. A tower is 2-4 meshes: what stands still
-is one, what aims, fires or idles are its own. Parts that idle cast no shadow,
-or the cached shadow map would be redrawn every frame.
+the bones and the Walk/Idle/Death motion, creatures.js the list of units (a file
+each for the four on the menu, undead.js, demons.js and stone.js for the
+others), towers-*.js the towers, scenery.js, portals.js and props.js the rest.
+All of them share one material; what a surface is (matte, metal, glossy,
+glowing) is carried in the vertex colour's alpha, and unit-shader.js reads it. A
+tower is 2-4 meshes: what stands still is one, what aims, fires or idles are its
+own. Parts that idle cast no shadow, or the cached shadow map would be redrawn
+every frame.
 - `stride` is the ground speed a walk was made for; arena.js plays the walk
   faster or slower so the feet match the unit's real speed.
-- A weapon with an edge or a striking face takes its turn from `held()` in
-  src/models/parts.js, so the edge faces the way the arm swings.
 - `kit.fine = true` gives a model smooth shading and finer shapes: segments by
   size, curved lofts and tubes (`edgy` keeps the corners), `paint` per point.
   Its points are shared between triangles, so a finer model costs the GPU about
   what a faceted one does. The castle uses it.
-- Goblin, orc, troll and shaman are bold shapes, shaded smooth, in plain colours
-  without textures. `Cut` (src/models/cut.js) is a Kit for this: `skin()` draws a
+- The creatures are bold shapes, shaded smooth, in plain colours without
+  textures. `Cut` (src/models/cut.js) is a Kit for this: `skin()` draws a
   surface through rings of corners and gives every point its bones, so a body
   part is one piece that bends (`on()` names the bones it lies over). Facets
   that meet at less than `edge` degrees share their light, `soft` lays more
   rings between the given ones, and colours chosen per facet run into each other
   unless the part is `crisp`. figure.js has what they share: hands, feet, ears,
-  eyes, straps. A body is 6,400-7,700 triangles, with everything trained
-  8,000-10,000. Rings along a path have to go forward all the time, or the part
-  turns inside out.
+  eyes, straps; outfit.js skulls, bones, rocks, armour, robes, capes and wings.
+  A body of the four on the menu is 6,400-7,700 triangles, with everything
+  trained 8,000-10,000; the others are 4,900-12,500. Rings along a path have to
+  go forward all the time, or the part turns inside out.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in
@@ -70,7 +64,7 @@ or the cached shadow map would be redrawn every frame.
   holds an example map (camp-map.js): one fixed seed, laid out by the rules' own
   rocks, checkpoints and route. It follows the settings; matches draw their own.
 - v1.43 (commit 2d0f503) is the last version with the Blender creatures and
-  towers. Their gd2-*.glb Assets are kept, so going back is a release of that
+  towers; the Ghoul stayed one for longer (gd2-ghoul-2.glb). Their gd2-*.glb Assets are kept, so going back is a release of that
   commit.
 Towers turn to aim, so every part of a model has to sit on its frame from all
 sides. The earlier third-party models and their credits are gone.
