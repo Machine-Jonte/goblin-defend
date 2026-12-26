@@ -2,7 +2,8 @@
 import { biped } from "./kit.js";
 import { hoop, hoops, levels, plus, minus, cross, unit, between, flip } from "./cut.js";
 import { shingles, staves, leaf, feather, branch, trophy, PLANKS, BARK, MOSS, LICHEN, IVORY } from "./parts.js";
-import { figure, mirrored, band, foot, palm, fingers, ear, earring, eye, brow, fold, strap, fitted, TAU, TOOTH } from "./figure.js";
+import { figure, mirrored, band, foot, palm, fingers, ear, earring, eye, brow, fold, strap, fitted, tread, TAU, TOOTH } from "./figure.js";
+import { Vector3 } from "../vendor/three/three.module.js";
 
 const SKIN = 0x6db034, LIGHT = 0xa8d94c, SHADE = 0x3f7420, RED = 0xa63a26, REDTIP = 0xc65a38, HIDE = 0x7c4526, UMBER = 0x5b3218;
 const CAP = 0xb98232, CAPTOP = 0xdcae58, WOOD = 0x4a2d18, CORD = 0xd9bd84, POUCH = 0x8a5128, EYE = 0xfff27a;
@@ -201,8 +202,16 @@ export function goblin() {
   limbs(k, hand), knife(k.on("foreR"), hand), head(k), scarf(k), clothes(k, body);
   k.gear("health", [0, 7], () => cap(k));
   health(k), count(k), speed(k);
-  return k.creature("gd2-goblin", 1.3, biped({
-    speed: 2.6 / .74, step: .56, duty: .42, lift: .17, bob: .05, sway: .012, lean: 24, twist: 13, swing: 46, crouch: .02, nod: 4, look: 18, death: "crumple", idle: 1.3,
+  return k.creature("gd2-goblin", 1.3, scamper);
+}
+
+// It runs wherever it can. Slowed, it creeps on: low, in long steps on bent knees, the knife held
+// ready and the head put out in front, with a look to either side.
+const SPEED = 2.6 / .74, CREEP = { step: .50, duty: .53, lift: .050 };
+const sole = tread({ ...CREEP, high: ANKLE[1], ball: .185, heel: -.050, land: 9, leave: 21 });
+function scamper(rig) {
+  const clips = biped({
+    speed: SPEED, step: .56, duty: .42, lift: .17, bob: .05, sway: .012, lean: 24, twist: 13, swing: 46, crouch: .02, nod: 4, look: 18, death: "crumple", idle: 1.3,
     arms: { both: { arm: [10, 0, -8], fore: [-58, 0, 0] } },
     extra(p, t, wave, still) {
       p.scarf = [still ? -50 + wave(t) * 5 : -12 + wave(t * 2) * 12, wave(t, .2) * 12, 0];
@@ -210,5 +219,26 @@ export function goblin() {
       p.cap = [still ? wave(t, .3) * 3 : 10 + wave(t * 2, .3) * 12, wave(t, .1) * (still ? 3 : 7), 0];
       for (const [s, side] of [[1, "L"], [-1, "R"]]) p["ear" + side] = [0, s * (still ? wave(t, .2) * 2 : 10 + wave(t * 2, .4) * 6), s * (still ? wave(t, .5) * 2 : wave(t * 2, .2) * 7)];
     }
-  }));
+  })(rig);
+  clips[0].name = "Run";
+  const round = (t, at, n = 1) => Math.cos((t - at) * n * TAU);
+  // t: 0 when the left foot lands, .5 when the right one does.
+  clips.push(rig.loop("Walk", CREEP.step * rig.scale / (CREEP.duty * SPEED), t => {
+    const drop = round(t, .10, 2), over = round(t, .30), turn = round(t, .03);
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [6, -9 * turn, 3 * over, .020 * over, -.064 - .010 * drop, .006 * round(t, .35, 2)] };
+    p.chest = [22 + 3 * round(t, .16, 2), 13 * round(t, .06), -5 * over, 0, 0, 0];
+    p.head = [-30 - 4 * round(t, .24, 2), -4 * turn + 7 * round(t, .40), 3 * round(t, .36), 0, 0, .012 * round(t, .28, 2)];
+    for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+      const own = (t + (s > 0 ? 0 : .5)) % 1, f = sole(own), to = rig.at("foot" + side).clone();
+      to.x -= s * .014 * rig.scale, to.y += f.y * rig.scale, to.z += f.z * rig.scale;
+      rig.grasp(p, to, [f.pitch, 0, 0], ["leg" + side, "shin" + side, "foot" + side], line => new Vector3(s * .35, line.z, -line.y));
+      p["arm" + side] = [-14 + (s > 0 ? 22 : 11) * round(own, .06), 0, s * (-4 + 2 * drop)];
+      p["fore" + side] = [-64 - 9 * round(own, .16), 0, 0];
+      p["ear" + side] = [0, s * (4 + 4 * round(t, .32, 2)), s * (-7 + 6 * round(t, .30, 2))];
+    }
+    p.scarf = [-40 + 6 * round(t, .22, 2), 8 * round(t, .16), 0], p.scarf2 = [-18 + 9 * round(t, .32, 2), 10 * round(t, .26), 0];
+    p.cap = [5 + 6 * round(t, .32, 2), 5 * round(t, .45), 0];
+    return p;
+  }, 32));
+  return clips;
 }
