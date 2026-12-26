@@ -16,11 +16,9 @@ const REACH = { "tree-pine": 1, "tree-fir": 1.05, "tree-far": 1.05, stump: .5, l
 const EDGE = [
   ["tree-pine", -7.5, -6.6, .8], ["tree-pine", -7.6, -3.2, .74], ["tree-pine", -7.7, .7, .82], ["tree-pine", -7.55, 4.3, .72], ["tree-pine", -7.7, 7.2, .85],
   ["tree-pine", 8.1, -6, .85], ["tree-pine", 7.9, -2.3, .72], ["tree-pine", 8.2, 1.9, .86], ["tree-pine", 7.9, 5.6, .74], ["tree-pine", 7.9, 8.4, .82],
-  ["tree-pine", -5.6, -10, .85], ["tree-pine", 5.7, -10.1, .9], ["tree-pine", -5.8, 10.6, .8], ["tree-pine", 6, 10.7, .84],
+  ["tree-pine", -5.6, -10, .85], ["tree-pine", 5.7, -10.1, .9], ["tree-pine", -7.1, 10.9, .8], ["tree-pine", 7.3, 10.9, .84],
   // On top of the cave.
   ["tree-fir", -2.7, -11.5, .85], ["tree-fir", .3, -11.9, 1], ["tree-fir", 3, -11.6, .9], ["tree-pine", -4.6, -11.4, .8], ["tree-pine", 4.7, -11.6, .8], ["fern", -1.7, -11.2, 1], ["fern", 1.5, -11.3, 1.1],
-  // Close about the bough gate.
-  ["rock-moss", -2.75, 8.75, .6], ["rock-moss", 3.2, 8.6, .5], ["fern", -2.2, 9.35, .95], ["fern", 2.35, 9.3, 1], ["fern", -3.4, 8.5, .8], ["fern", 2.6, 8.4, .7], ["bush", 3.6, 9.4, .8], ["bush", -3.7, 9.5, .85],
   ["stump", -7.05, -1.2, .9], ["log", -7.4, 2.5, .72, 1.45], ["stump", 7.1, 3.8, 1], ["log", 7.35, -4.3, .75, 1.75], ["stump", 6.9, -7.9, .85], ["log", -7.3, 9.1, .7, .5], ["rock-moss", 7, -.4, .9], ["rock-moss", -7, 6, .85], ["rock-moss", 6.95, 7.2, .8], ["rock-moss", -6.9, -5, .8]
 ];
 // Low plants: how many, and how deep in the forest each starts, in cells from the kerb.
@@ -158,7 +156,6 @@ function motes(time, random) {
   }
   // Dust hanging in the torchlight at the mouth of the cave.
   for (let i = 0; i < 14; i++) add([spread(1.3), .1 + random() * 1.2, -8.1 + random() * .7], [spread(.4), .25 + random() * .3, .3 + random() * .5], 0, 0xffd9a0, 0xb07a48, .2, [.03 + random() * .02, .02], .2, .1);
-  for (let i = 0; i < 24; i++) { const a = random() * Math.PI * 2; add([Math.cos(a) * 1.05, .1 + random() * 2.2, 7.4], [Math.cos(a) * .35, .5 + random() * .5, -.2 - random() * .5], 0, i % 3 ? 0x7fc4ff : 0xffe6a0, 0x2f6fff, .36, [.06, .02], .12, 0); }
   for (let i = 0; i < 26; i++) add([(i % 2 ? 1 : -1) * (6.2 + random() * 1.8), .05 + random() * .6, -3 + random() * 11], [spread(.8), .4 + random() * .4, spread(.8)], 0, 0xfff3b0, 0xffd870, .13, [.03, .035], .3, .2);
   const count = list.length, sizes = { position: 3, drift: 3, from: 3, to: 3, life: 4, corner: 4, fall: 1 }, data = {}, geometry = new BufferGeometry(), index = [];
   for (const name in sizes) geometry.setAttribute(name, new BufferAttribute(data[name] = new Float32Array(count * 4 * sizes[name]), sizes[name]));
@@ -175,7 +172,7 @@ function motes(time, random) {
     uniforms: { portalTime: time },
     transparent: true, premultipliedAlpha: true, depthWrite: false,
     vertexShader: `uniform float portalTime; attribute vec3 drift; attribute vec3 from; attribute vec3 to; attribute vec4 life; attribute vec4 corner; attribute float fall;
-      varying vec2 spot; varying vec4 tone;
+      varying vec2 spot; varying vec3 hue; varying vec2 power;
       void main() {
         float t=fract(portalTime*life.y+life.x);
         vec3 at=position+drift*t+vec3(0.0,fall*t*t,0.0);
@@ -185,13 +182,15 @@ function motes(time, random) {
         gl_Position=projectionMatrix*eye;
         spot=corner.xy;
         float fade=smoothstep(0.0,0.12,t)*(1.0-smoothstep(0.55,1.0,t));
-        tone=vec4(mix(from,to,t)*fade,corner.w*fade);
+        hue=mix(from,to,t);
+        power=vec2(fade,corner.w*fade);
       }`,
-    fragmentShader: `varying vec2 spot; varying vec4 tone;
+    fragmentShader: `varying vec2 spot; varying vec3 hue; varying vec2 power;
       void main() {
         float a=smoothstep(1.0,0.25,length(spot));
-        gl_FragColor=vec4(tone.rgb*a,tone.a*a);
+        gl_FragColor=vec4(hue,1.0);
         #include <colorspace_fragment>
+        gl_FragColor=vec4(gl_FragColor.rgb*power.x,power.y)*a;
       }`
   }));
   mesh.name = "forest-motes";

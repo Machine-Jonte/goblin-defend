@@ -17,10 +17,10 @@ were deleted; commit 71f596a is the last with their models, stats and sounds. A
 snapshot from before that still names one plays on: the creature walks with its
 saved health and is drawn as a goblin, and those still waiting in a wave are left
 out (tests/retired-units.cjs).
-Every creature, every tower, the scenery, the portals and the projectiles are
-built in three.js code when the game loads: src/models/kit.js has the shapes,
+Every creature, every tower, the scenery, the cave, the village and the
+projectiles are built in three.js code when the game loads: src/models/kit.js has the shapes,
 the bones and the Walk/Idle/Death motion, creatures.js the list of units (a file
-each), towers-*.js the towers, scenery.js, portals.js and props.js the rest.
+each), towers-*.js the towers, scenery.js, portals.js, village.js and props.js the rest.
 All of them share one material; what a surface is (matte, metal, glossy,
 glowing) is carried in the vertex colour's alpha, and unit-shader.js reads it. A
 tower is 2-4 meshes: what stands still is one, what aims, fires or idles are its
@@ -112,31 +112,33 @@ every frame.
 Towers turn to aim, so every part of a model has to sit on its frame from all
 sides. The earlier third-party models and their credits are gone.
 
-## Portals
+## The cave and the village
 
-src/models/portals.js builds gate-entrance (a horned beast's skull in basalt,
-with fire in the cracks) and gate-exit (an arch of bent boughs on two mossy
-trunks, tied with rope). makePortal in world.js clones one onto each portal and
-lays the magic and its light on the ground. Both are built round the same opening:
-0.84 to each side, straight to 1.62, then a half circle. The exit's magic is wider and
-runs on into the boughs and the ground, so no gap shows round it. Keep it clear, as
-creatures walk through it and are cut off at the magic. The magic is computed in
-its shader from low frequencies only: finer threads turned to grain at the size a
-gate has on a phone.
+src/models/portals.js builds the cave the creatures come out of: a mossy outcrop,
+1.1 to each side and 2.5 high, so that the biggest troll fits. It is seen from
+high above, so the brow over the mouth sits back from its sides and the dark
+between them shows. Behind the mouth is only a glow. Creatures are cut off by one
+clip plane a little inside it (CAVE in world.js), and dust comes off the floor as
+one steps out. Keep the mouth and the first row clear.
 
-The exit is nothing but its portal: upright across the path like the entrance, a
-third larger so that its trunks fill the opening in the kerb. Nothing leads on behind
-it: there is no path, only grass and a closed fence. The camera sees it from above: do not lean it
-towards the camera, it then looks fallen over and turned away from the goblins.
+Below the board stands a village (src/models/village.js, src/render/village.js):
+five huts, a well, hay and a fence. A creature that gets through runs in, strikes
+twice at a hut and is gone (src/render/raid.js). It is only for show: the lives,
+the clock and what goes over the network know nothing of it. How far the village
+has fallen follows from the lives of the arena on screen, twenty steps from whole
+to all in ruins (TOLL), so every player who looks at an arena sees the same. A step
+falls due with a creature's last blow, and after 1.2 seconds without one all the
+same, for lives lost out of sight. Another arena or a new match stands at once
+as its lives say. Each hut has five states, swapped whole: standing, scorched, roof
+alight, fallen in, burnt out. All the fire and smoke is one mesh of quads, 26 to
+a hut on computers and 20 on phones, whether it burns or not.
 
 ## Forest and light
 
-The board is a clearing in one goblin forest: pines close in behind the skull's
-gate, oaks stand round the blue portal, both line the sides, over ferns, bushes and mossy
-stone. One muted green, darker the deeper in, so the pale board stays the brightest
-thing on screen; the ground beside the kerb is kept quiet. Only what belongs to a
-gate stands there once: stake walls and fire bowls north, a fence and
-lanterns south. Do not add lone props or bright flowers: they read as clutter. The
+The board is a clearing in a dark northern wood that goes on into blue-green mist on
+every side: pines, ferns, bushes, stumps, fallen logs and mossy stone. One muted green, darker the deeper in, so the pale board stays the brightest
+thing on screen; the ground beside the kerb is kept quiet. Only what belongs to
+the cave or the village stands there once. Do not add lone props or bright flowers: they read as clutter. The
 shapes are in src/models/scenery.js, the layout in src/render/surroundings.js
 (seeded, so every player sees the same). What grows comes in numbers, one
 InstancedMesh per kind; everything that stands there once is merged into one mesh, and so is the kerb. Phones get fewer low
@@ -366,7 +368,7 @@ Stats is inside Menu on phones. At widths of 1000px and above, Build/Send
 is on the left and Stats starts visible on the right with Hide/Show Stats
 controls. The desktop header is 77px high; the board fills the remaining
 space between the sidebars, and hiding Stats releases its reserved space.
-The island terrain shares vertices at its radial join and uses continuous
+The terrain shares vertices at its radial join and uses continuous
 heights and normals, avoiding a hard lighting line across the clearing.
 Portrait nodes are retained through snapshot updates. Exit still
 requires confirmation; Cancel stays in the current game.
@@ -500,7 +502,7 @@ locked first, then advanced only in the scratch preview for send testing.
 upgrade current/next stats, exit Cancel, and stable loaded portraits over
 an actual income tick. Large models and portraits remain in Assets.
 
-## Aiming towers, light and sea (view only)
+## Aiming towers and light (view only)
 
 Watch, archer and sniper turn their bow on a pivot; cannon and catapult turn
 whole. The own field passes the simulation's real shot bearing to `fired`, so
@@ -510,10 +512,7 @@ between shots it follows the creep the simulation would pick (re-run every
 the creep about to enter range. Nothing in the simulation, events or the vfx
 tuples changed.
 
-Light is a small lift (hemi 0.5, sun 2.75, fill 0.33, exposure 1.15). The sea
-gets moving swells (normals and a faint tint in the fragment shader) and foam
-rings that breathe against the cliffs, both on high quality only: low quality
-keeps the static sea, and a step down to low freezes the waves.
+Light is a small lift (hemi 0.5, sun 2.75, fill 0.33, exposure 1.15).
 
 ## Sound
 

@@ -124,8 +124,8 @@ export class DirtyRegions {
       const top = Math.max(0, Math.floor((y0 - 12) / this.tile));
       const bottom = Math.min(rows - 1, Math.floor((y1 + 12) / this.tile));
       for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
-        // The solid course lies above the sea; water cannot change these pixels.
-        if (water && [[x,y],[x+1,y],[x+1,y+1],[x,y+1]].every(([a,b]) =>
+        // Nothing that stirs in the wood hangs over the course.
+        if (sways && [[x,y],[x+1,y],[x+1,y+1],[x,y+1]].every(([a,b]) =>
           insideCourse(a * this.tile, b * this.tile))) continue;
         current.add(y * cols + x);
       }

@@ -442,6 +442,7 @@ export const Game = class {
         this.view.syncShots([]);
       }
     }
+    if (n !== null) this.view.setLives(this.livesOf(n));
     this.view.frame(e, this.world.camera, elapsed);
   }
   frame(e) {

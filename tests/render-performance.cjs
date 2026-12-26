@@ -116,6 +116,7 @@ const dying = {
   obj:{position:{x:0,y:0,z:0}}, height:1
 };
 dying.mixer = {update() { dying.deathFinished = true; }};
+deathView.raid = {frame() {}};
 deathView.creeps = new Map([[1,dying]]);
 deathView.towers = new Map();
 deathView.fx = [];
@@ -149,11 +150,11 @@ deathView.frame(.1, {quaternion:{}}, 8);
 assert.equal(deathView.creeps.size, 0, "Slow drawing cannot stretch completed deaths indefinitely");
 const escaped = {exiting:true, height:1, speedHint:1, mixer:{update(){}},
   obj:{position:{x:0,y:0,z:8}, rotation:{}}};
-deathView.world = {entrancePortal:{position:{z:-8}}, exitPortal:{position:{z:8}}};
+deathView.world = {entrancePortal:{position:{z:-8}}, exitZ:8};
+deathView.raid = {frame() {}, step(visual, elapsed) { assert.equal(elapsed, 8, "What a creature does past the last row uses elapsed time, not the capped effects step"); visual.obj.position.z = 9; visual.exitFinished = true; }};
 deathView.creeps.set(3, escaped);
 deathView.release = visual => { assert(visual.exitFinished); };
 deathView.frame(.1, {quaternion:{}}, 8);
-assert(escaped.exitFinished, "Exit travel uses elapsed time, not the capped effects step");
 assert.equal(deathView.creeps.size, 1, "Present the completed exit before releasing its model");
 deathView.frame(.1, {quaternion:{}}, 8);
 assert.equal(deathView.creeps.size, 0);

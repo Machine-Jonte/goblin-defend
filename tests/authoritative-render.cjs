@@ -24,7 +24,7 @@ game.hud = {watching() {}};
 game.relayout = () => {};
 let displayed, shots, rocks, syncs = 0;
 game.view = {
-  clear() {}, setColor() {}, setRoute() {}, setCheckpoints() {}, frame() {},
+  clear() {}, setColor() {}, setRoute() {}, setCheckpoints() {}, setLives() {}, frame() {},
   setObstacles:next => { rocks = next; },
   syncTowers() { syncs++; },
   syncCreeps:next => { displayed = next; },

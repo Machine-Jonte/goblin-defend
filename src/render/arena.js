@@ -11,6 +11,7 @@ import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
 import { routeArrows, layRoute } from "./route-arrows.js";
 import { BuffEffects } from "./buffs.js";
+import { Raid } from "./raid.js";
 import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel, dressUnit, lookScale } from "./looks.js";
 const TOWER_BASE_GEOMETRY = new RoundedBoxGeometry(0.9, 0.16, 0.9, 2, 0.06);
 const SHOT_GEOMETRY = new OctahedronGeometry(0.07);
@@ -35,7 +36,7 @@ FOOTPRINT_TEXTURE.needsUpdate = true;
 const STATUS_LOOKS = [[STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff]];
 export const ArenaView = class {
   constructor(e) {
-    this.world = e, this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
+    this.world = e, this.raid = new Raid(this), this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
       color: 9211801,
       roughness: 0.9
     });
@@ -257,7 +258,7 @@ export const ArenaView = class {
       visual.obj.position.set(x, 0.07, z);
       if (!visual.enteredPortal && z >= this.world.entrancePortal.position.z + .315) {
         visual.enteredPortal = true;
-        this.portalPassage(visual, false);
+        this.leaveCave(visual);
       }
       visual.obj.rotation.y += angleDelta(visual.obj.rotation.y, visual.face) * Math.min(1, t * 12);
       visual.hp = creep.hp;
@@ -268,7 +269,7 @@ export const ArenaView = class {
       else if (visual.walk) visual.walk.timeScale = visual.walkRate;
     }
     for (let [id, visual] of this.creeps) if (!seen.has(id)) {
-      if (visual.dying) visual.missing = true;else if (visual.obj.position.z >= this.world.exitPortal.position.z - 0.5) {
+      if (visual.dying) visual.missing = true;else if (visual.obj.position.z >= this.world.exitZ - 0.5) {
         visual.exiting = true;
       } else {
         this.release(visual);
@@ -333,7 +334,6 @@ export const ArenaView = class {
     visual.height = modelHeight(visual.obj, look.model) * size;
     visual.top = modelTop(visual.obj, look.model) * size;
     visual.dying = false;
-    visual.passageGeneration = (visual.passageGeneration || 0) + 1;
     visual.exiting = false;
     visual.exitFinished = false;
     visual.enteredPortal = rowEdge(e.y) > this.world.entrancePortal.position.z + 1;
@@ -388,98 +388,54 @@ export const ArenaView = class {
     return this.framePosition.set(lies.x, 0, lies.z).multiplyScalar(obj.scale.x * down).applyAxisAngle(UP, obj.rotation.y).add(obj.position);
   }
   release(e) {
+    this.raid.end(e);
     this.visualVersion++;
     this.root.remove(e.obj), e.walk && e.walk.stop(), e.run && e.run.stop(), e.die && e.die.stop();
     let t = this.pool.get(e.key);
     t || (t = [], this.pool.set(e.key, t)), t.length < 30 && t.push(e);
   }
-  portalPassage(visual, exit) {
-    const portal = exit ? this.world.exitPortal : this.world.entrancePortal;
-    portal.userData.passageTime.value = performance.now() / 1000;
+  // Dust off the cave floor as one steps out.
+  leaveCave(visual) {
+    this.world.entrancePortal.userData.passageTime.value = performance.now() / 1000;
     if (!this.passagePool) {
       this.passagePool = Array.from({
         length: 24
       }, () => ({
         age: 1,
-        position: new Vector3()
+        from: new Vector3()
       }));
       this.passageCursor = 0;
-      this.passageRings = new InstancedMesh(new RingGeometry(.42, .48, 20), new MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: .65,
-        depthWrite: false,
-        side: 2
-      }), 24);
       this.passageSparks = new InstancedMesh(new IcosahedronGeometry(.055, 4, 3), new MeshBasicMaterial({
-        color: 0xffffff
+        color: 0xa88a64
       }), 144);
-      this.passageRings.frustumCulled = this.passageSparks.frustumCulled = false;
-      this.passageRings.count = this.passageSparks.count = 0;
-      this.root.add(this.passageRings, this.passageSparks);
+      this.passageSparks.frustumCulled = false;
+      this.passageSparks.count = 0;
+      this.root.add(this.passageSparks);
       this.passageMatrix = new Matrix4();
       this.passageScale = new Vector3();
       this.passagePosition = new Vector3();
     }
     const effect = this.passagePool[this.passageCursor++ % 24];
     effect.age = 0;
-    effect.visual = visual;
-    effect.generation = visual.passageGeneration;
     effect.height = Math.max(.7, visual.height);
-    effect.dust = !exit;
-    effect.color = exit ? 0x45baff : 0xa88a64;
-    effect.tint = effect.tint || new Color();
-    effect.tint.set(effect.color);
-    effect.position.copy(visual.obj.position);
-    effect.from = (effect.from || new Vector3()).copy(effect.position);
+    effect.from.copy(visual.obj.position);
   }
   framePassages(dt, camera) {
     if (!this.passagePool) return;
-    let rings = 0,
-      sparks = 0;
-    const matrix = this.passageMatrix,
-      scale = this.passageScale,
-      position = this.passagePosition;
-    for (const effect of this.passagePool) {
-      effect.age += dt;
-      if (effect.age >= .9) continue;
-      if (effect.visual.passageGeneration === effect.generation && effect.visual.obj.parent === this.root) effect.position.copy(effect.visual.obj.position);
-      const fade = 1 - effect.age / .9,
-        height = effect.height,
-        radius = height * (.6 + effect.age * .4);
-      if (effect.dust) {
-        // Dust kicked up at its feet, rolling out along the ground.
-        for (let j = 0; j < 6; j++) {
-          const angle = j * Math.PI / 3 + .4, out = height * .25 + (1 - fade * fade) * .55;
-          position.set(effect.from.x + Math.cos(angle) * out, effect.from.y + .08 + effect.age * (.15 + j % 3 * .12), effect.from.z + Math.sin(angle) * out * .7);
-          matrix.compose(position, camera.quaternion, scale.setScalar(Math.sin(Math.min(1, effect.age * 5 + .25) * Math.PI / 2) * fade * (1.7 + j % 2 * .8) * (height > 1.6 ? 1.5 : 1)));
-          this.passageSparks.setMatrixAt(sparks, matrix);
-          this.passageSparks.setColorAt(sparks++, effect.tint);
-        }
-        continue;
-      }
-      position.copy(effect.position);
-      position.y += height * .5;
-      matrix.compose(position, camera.quaternion, scale.set(radius, height * fade, 1));
-      this.passageRings.setMatrixAt(rings, matrix);
-      this.passageRings.setColorAt(rings++, effect.tint);
-      for (let j = 0; j < 4; j++) {
-        const angle = j * Math.PI * .5 + effect.age * 5;
-        position.copy(effect.position);
-        position.x += Math.cos(angle) * height * .4;
-        position.z += Math.sin(angle) * height * .4;
-        position.y += height * (.2 + j * .2) + effect.age * .5;
-        matrix.compose(position, camera.quaternion, scale.setScalar(fade * (height > 1.6 ? 1.5 : 1)));
-        this.passageSparks.setMatrixAt(sparks, matrix);
-        this.passageSparks.setColorAt(sparks++, effect.tint);
+    let count = 0;
+    const matrix = this.passageMatrix, scale = this.passageScale, position = this.passagePosition;
+    for (const { from, height, age } of this.passagePool.filter(effect => (effect.age += dt) < .9)) {
+      const fade = 1 - age / .9;
+      // Kicked up at its feet, rolling out along the ground.
+      for (let j = 0; j < 6; j++) {
+        const angle = j * Math.PI / 3 + .4, out = height * .25 + (1 - fade * fade) * .55;
+        position.set(from.x + Math.cos(angle) * out, from.y + .08 + age * (.15 + j % 3 * .12), from.z + Math.sin(angle) * out * .7);
+        matrix.compose(position, camera.quaternion, scale.setScalar(Math.sin(Math.min(1, age * 5 + .25) * Math.PI / 2) * fade * (1.7 + j % 2 * .8) * (height > 1.6 ? 1.5 : 1)));
+        this.passageSparks.setMatrixAt(count++, matrix);
       }
     }
-    this.passageRings.count = rings;
-    this.passageSparks.count = sparks;
-    for (const mesh of [this.passageRings, this.passageSparks]) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
+    this.passageSparks.count = count;
+    this.passageSparks.instanceMatrix.needsUpdate = true;
   }
   syncShots(e) {
     let t = new Set();
@@ -836,6 +792,7 @@ export const ArenaView = class {
   }
   frame(e, t, elapsed = e) {
     this.framePassages(elapsed, t);
+    this.raid.frame(elapsed);
     let fallen = 0;
     for (const visual of this.creeps.values()) if (visual.dying) fallen++;
     // Bodies lie a moment and sink into the ground, sooner when the board is full of them.
@@ -850,10 +807,7 @@ export const ArenaView = class {
           this.release(visual);
           this.creeps.delete(id);
         } else {
-          const end = this.world.exitPortal.position.z + 0.52 + Math.max(1, visual.height);
-          visual.obj.position.z = Math.min(end, visual.obj.position.z + Math.max(1.4, visual.speedHint * 1.4) * lifecycleElapsed);
-          visual.obj.rotation.y = 0;
-          visual.exitFinished = visual.obj.position.z >= end;
+          this.raid.step(visual, lifecycleElapsed);
         }
         continue;
       }
@@ -905,7 +859,7 @@ export const ArenaView = class {
           n.compose(s, this.fallenRotation.setFromAxisAngle(UP, l.obj.rotation.y + lies.turn * down), a);
         } else {
           // Tiles reach .095 after their randomized elevation and tilt.
-          s.copy(l.obj.position).y = .11;
+          s.copy(l.obj.position).y = l.raid ? l.obj.position.y + .04 : .11;
           n.compose(s, this.contactRotation, a.setScalar(feet));
         }
         this.contactShadows.setMatrixAt(shadowCount++, n);
@@ -918,7 +872,7 @@ export const ArenaView = class {
           n.compose(s, i, a.set(1, 1, 1)), this.statusDots.setMatrixAt(dots, n), this.statusDots.setColorAt(dots++, c.set(color));
         });
       }
-      if (l.dying || l.hp >= 100 || o >= 200 || l.obj.position.z < this.world.entrancePortal.position.z || l.obj.position.z > this.world.exitPortal.position.z) continue;
+      if (l.dying || l.hp >= 100 || o >= 200 || l.obj.position.z < this.world.entrancePortal.position.z || l.obj.position.z > this.world.exitZ) continue;
       s.copy(l.obj.position), s.y += l.top + 0.22, n.compose(s, i, a.set(0.56, 0.1, 1)), this.barBg.setMatrixAt(o, n);
       let h = Math.max(0, l.hp) / 100,
         u = this.frameOffset.set(-(1 - h) * 0.26, 0, 0).applyQuaternion(i);
@@ -956,6 +910,10 @@ export const ArenaView = class {
     }
     this.fx = this.fx.filter(l => l.t <= (l.duration || .7));
   }
+  // The lives left in the arena on show: the village is as far gone as they are.
+  setLives(lives) {
+    this.raid.setLives(lives);
+  }
   clear() {
     this.towerVersion++;
     this.visualVersion++;
@@ -963,7 +921,7 @@ export const ArenaView = class {
     this.contactShadows.count = 0;
     if (this.passagePool) {
       for (const effect of this.passagePool) effect.age = 1;
-      this.passageRings.count = this.passageSparks.count = 0;
+      this.passageSparks.count = 0;
     }
     for (const effect of this.fx) {
       this.root.remove(effect.m);
@@ -981,6 +939,7 @@ export const ArenaView = class {
     this.towers.clear();
     for (let e of this.creeps.values()) this.release(e);
     this.creeps.clear();
+    this.raid.reset();
     for (let e of this.shots.values()) {
       this.root.remove(e);
       if (e.userData.owned) {

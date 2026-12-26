@@ -1,6 +1,6 @@
 // The forest round the board, from the same kit as the creatures: conifers,
 // ferns, dead wood and mossy stone in one cool green, and what stands at the
-// two ends of the board: torches by the cave, a fence and lanterns by the bough gate.
+// two ends of the board: torches by the cave, the gate, well and hay of the village.
 import { BufferAttribute, BufferGeometry, Color, Euler, Group, Matrix4, Mesh, Quaternion, Vector3 } from "../vendor/three/three.module.js";
 import { Kit, unitMaterial, METAL, GLOW } from "./kit.js";
 import { round } from "./towers-stone.js";
@@ -155,9 +155,27 @@ function fence(k) {
   for (const x of [-1.12, 0, 1.12]) k.box(ROPE, [x, .42, 0], [.1, .14, .44], { chamfer: .03, tip: 0xe0c791 });
   for (const s of [1, -1]) for (let i = 0; i < 5; i++) { const x = -1.2 + i * .6 + (k.random() - .5) * .3; k.ball(MOSS, [x, .02, s * .26], [.2 + k.random() * .08, .1, .14], { rough: .35, tip: MOSSTIP, detail: 0 }); }
 }
+// The way into the village: two lamp posts, and pickets from there to the kerb.
+function gate(k) {
+  k.both(s => {
+    for (let i = 0; i < 4; i++) { const h = .5 + k.random() * .12; k.loft(i % 2 ? WOOD : 0x7d5733, [[-.1, .1], [h, .09], [h + .18, .01]], { at: [s * (1.5 + i * .21), 0, 0], n: 6, tip: WOODTIP, jitter: .1 }); }
+    k.tube(DARK, [[s * 1.35, .36, .08], [s * 2.25, .34, .08]], .045, { n: 5, tip: WOODTIP });
+  });
+}
+function well(k) {
+  round(9, .4, (x, z, a, i) => k.box(i % 2 ? 0x6a675f : 0x5a5750, [x, .18, z], [.3, .42, .2], { rot: [0, a * DEG, 0], chamfer: .05, tip: 0xa8a494, jitter: .12 }));
+  k.loft(0x17303a, [[.18, .36], [.22, .36]], { n: 10, tip: 0x2f6470 });
+  k.both(s => k.tube(WOOD, [[s * .42, 0, 0], [s * .42, 1.05, 0]], [.055, .05], { n: 5, tip: WOODTIP }));
+  for (const s of [-1, 1]) k.box(0x9c7436, [0, 1.12, s * .16], [1.1, .07, .42], { rot: [s * 32, 0, 0], chamfer: .02, tip: 0xd9b468 });
+  k.tube(DARK, [[-.42, .84, 0], [.42, .84, 0]], .04, { n: 5, tip: WOODTIP }); k.tube(ROPE, [[.08, .84, 0], [.08, .5, 0]], .02, { n: 4 }); k.loft(WOOD, [[.4, .08], [.54, .1]], { at: [.08, 0, 0], n: 7, tip: WOODTIP });
+}
+function hay(k) {
+  k.loft(0xb58b46, [[-.05, .42], [.2, .44], [.42, .3], [.6, .06]], { n: 9, tip: 0xe3c270, jitter: .14 });
+  k.loft(0xb58b46, [[-.05, .24], [.14, .25], [.28, .06]], { at: [.52, 0, .14], n: 8, tip: 0xe3c270, jitter: .14 });
+}
 const LANDMARKS = [
   [torch, -2.05, -8.05], [torch, 2.05, -8.05],
-  [fence, -3.15, 10.55, 0], [fence, 0, 10.55, 0], [fence, 3.15, 10.55, 0], [lamp, -1.75, 10.65], [lamp, 1.75, 10.65]
+  [gate, 0, 7.95], [lamp, -1.3, 7.98, 0, .85], [lamp, 1.3, 7.98, 0, .85], [well, 1.65, 9.45], [hay, -1.75, 9.5, 20], [fence, -3.9, 10, 3], [fence, 3.9, 10, -3]
 ];
 // Where fire burns, for the sparks in surroundings.js.
 export const FIRES = [[-2.05, 1.08, -8.05, .8], [2.05, 1.08, -8.05, .8], [-5.75, 1.0, -7.75, .75], [5.75, 1.0, -7.75, .75]];
@@ -175,8 +193,8 @@ function join(pieces) {
   for (const name in sizes) out.setAttribute(name, new BufferAttribute(data[name], sizes[name]));
   return out;
 }
-// The ground they and the two gates stand on, as [x0, z0, x1, z1], for what grows between them.
-export const taken = [[-4.9, -13, 4.9, -8.1], [-1.9, -8.2, 1.9, -7.7], [-2.9, 7.9, 2.9, 10.9]];
+// The ground they, the cave and the village stand on, as [x0, z0, x1, z1], for what grows between them.
+export const taken = [[-4.9, -13, 4.9, -8.1], [-1.9, -8.2, 1.9, -7.7], [-6.1, 7.9, 6.1, 10.6]];
 function landmarks() {
   return join(LANDMARKS.map(([build, x, z, turn = 0, size = 1], i) => {
     const k = new Kit(), sin = Math.sin(turn / DEG) * size, cos = Math.cos(turn / DEG) * size;
@@ -202,14 +220,14 @@ function kerb() {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 17; i++) block(s * 5.72, -7.2 + i * .9, 90, .9);
     for (const z of [-7.72, 7.72]) for (let i = 0; i < 4; i++) block(s * (1.95 + (z < 0 ? .15 : .55) + i * (z < 0 ? .92 : .84)), z, 0, z < 0 ? .92 : .84);
-    // Corner posts: fire bowls towards the cave, stones of light towards the blue portal.
+    // Corner posts: fire bowls towards the cave, lamps towards the village.
     k.loft(0x3f3a35, [[-.4, .5], [-.1, .44], [.55, .36], [.7, .42], [.78, .4]], { at: [s * 5.75, 0, -7.75], n: 7, tip: 0x857c6e, jitter: .12 });
     k.loft(IRON, [[.74, .2], [.9, .33], [.97, .33], [.97, .25]], { at: [s * 5.75, 0, -7.75], n: 8, mat: METAL, tip: 0x98a0ad });
     for (let i = 0; i < 6; i++) k.ball(i % 2 ? 0xff6a1c : 0xffb23c, [s * 5.75 + Math.sin(i * 2.4) * .14, 1, -7.75 + Math.cos(i * 2.4) * .14], .085, { detail: 0, mat: GLOW, jitter: 0 });
     for (const a of [.6, 2.2, 3.8, 5.4]) k.spike(BONE, [s * 5.75 + Math.sin(a) * .36, .6, -7.75 + Math.cos(a) * .36], [s * 5.75 + Math.sin(a) * .62, 1.05, -7.75 + Math.cos(a) * .62], .075, { n: 5, tip: 0xfff4d8 });
     k.loft(WOOD, [[-.4, .5], [-.1, .43], [.7, .39]], { at: [s * 5.75, 0, 7.75], n: 10, tip: WOODTIP, jitter: .12 }); k.loft(0xe0bd84, [[.7, .35], [.73, .35]], { at: [s * 5.75, 0, 7.75], n: 10, tip: 0xf0d8a4 });
     for (const y of [.2, .28, .5]) k.loft(ROPE, [[y, .44], [y + .06, .44]], { at: [s * 5.75, 0, 7.75], n: 10, tip: 0xe0c791 });
-    k.gem(0x4aa8ff, [s * 5.75, 1.12, 7.75], .2, .66, { tip: 0xc6ecff, jitter: .08 }); for (const a of [.8, 2.4, 3.9, 5.5]) k.spike(BONE, [s * 5.75 + Math.sin(a) * .28, .7, 7.75 + Math.cos(a) * .28], [s * 5.75 + Math.sin(a) * .36, 1.14, 7.75 + Math.cos(a) * .36], .07, { n: 5, tip: 0xfff4d8 });
+    k.loft(0xffd98a, [[.73, .15], [1.02, .17]], { at: [s * 5.75, 0, 7.75], n: 6, mat: GLOW, jitter: 0 }); k.loft(0x8a5128, [[1, .3], [1.05, .28], [1.2, .14], [1.34, .02]], { at: [s * 5.75, 0, 7.75], n: 7, tip: 0xc99058, jitter: .1 });
   }
   return k.still(false);
 }

@@ -255,7 +255,7 @@ self.onmessage = event => {
       applyTier(data.quality || quality, dynamic);
     let retired;
     if (spawns.length || data.removes?.length) {
-      World.prototype.lightPortalMaterials.call({exitPortal: {position: {z: data.exitZ - .7}}}, scene);
+      World.prototype.lightPortalMaterials(scene);
       retired = prune();
       // DirtyRegions already invalidates stationary topology, not actor spawns.
     }

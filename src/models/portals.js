@@ -1,10 +1,6 @@
-// The two ends of the board: the cave the goblins come out of, and the arch of
-// boughs they must not reach. The arch is built round an opening that stays clear:
-// .84 to each side, straight to 1.62 and a half circle above that. The cave's is
-// 1.1 to each side and 2.5 high, for the biggest of them.
+// The cave the goblins come out of, 1.1 to each side and 2.5 high for the biggest of them.
 import { Group, Mesh } from "../vendor/three/three.module.js";
 import { Kit, unitMaterial } from "./kit.js";
-import { rope, MOSS } from "./parts.js";
 import { group, skull } from "./scenery.js";
 
 const DEG = 180 / Math.PI;
@@ -44,48 +40,8 @@ export function caveMouth() {
   return k;
 }
 
-// The gate they must not reach: two mossy trunks with boughs bent over them, tied
-// together round the blue magic.
-const LOGS = [[0x5b4029, 0x86623c], [0x6b4a2a, 0x9a7242]];
-export function boughGate() {
-  const k = new Kit();
-  k.seed = 23;
-  k.fine = true;
-  const cord = (at, R, r, o) => rope(k, at, R, r, { m: 4, ...o }), bark = (x, y, z, i) => [0x3a2413, i % 3 === 0 ? .5 : 0];
-  const moss = (at, r, flat = .4) => k.ball(MOSS, at, [r, r * flat, r * .85], { rough: .3, fine: 1, tip: 0x9cc04f, jitter: .12 });
-  const toadstool = ([x, y, z], r) => { k.tube(0xf1e4c6, [[x, y - .06, z], [x, y + r * .9, z]], [r * .36, r * .28], { sides: 6 }); k.loft(0xb8392a, [[y + r * .7, r * 1.02], [y + r * .95, r], [y + r * 1.5, r * .6], [y + r * 1.7, r * .1]], { at: [x, 0, z], sides: 10, edgy: true, tip: 0xe0684a }); for (const a of [.5, 2.6, 4.6]) k.ball(0xfff3dc, [x + Math.sin(a) * r * .62, y + r * 1.38, z + Math.cos(a) * r * .62], r * .17, { fine: 0 }); };
-  k.both(s => {
-    k.loft(LOGS[0][0], [[-.2, .34, .42, s * .07], [.1, .28, .35, s * .03], [.45, .23, .3], [1.1, .22, .28], [1.7, .235, .3]], { at: [s * 1.14, 0, 0], sides: 14, tip: 0x8d683d, jitter: .08, paint: bark });
-    for (const [x, z] of [[.45, .35], [.5, -.25], [.12, .62]]) k.tube(LOGS[0][0], [[s * 1.2, .34, z * .3], [s * (1.16 + x * .6), .12, z * .7], [s * (1.16 + x), -.06, z]], [.15, .1, .04], { sides: 7, tip: 0x7a5836 });
-    for (const y of [.62, 1.5]) for (const d of [-.035, .035]) cord([s * 1.14, y + d, 0], .29, .038, { sides: 14, scale: [.86, 1.08, 1] });
-    moss([s * 1.3, 1.02, .24], .13, 1.2); moss([s * 1.2, .16, .42], .17, .6);
-    toadstool([s * 1.52, .06, .5], .11); toadstool([s * 1.34, .04, .62], .075);
-  });
-  for (const z of [.13, -.21]) k.tube(LOGS[z > 0 ? 1 : 0][0], Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 - i / 8), R = 1.085; return [Math.cos(a) * R, 1.6 + Math.sin(a) * R, z]; }), .165, { sides: 9, edgy: true, tip: LOGS[1][1], jitter: .08, paint: bark });
-  for (const a of [22, 58, 90, 122, 158]) { const x = Math.cos(a / DEG), y = Math.sin(a / DEG); for (const d of [-2.4, 2.4]) cord([Math.cos((a + d) / DEG) * 1.085, 1.6 + Math.sin((a + d) / DEG) * 1.085, -.01], .27, .036, { sides: 14, rot: [0, 90, a - 90], scale: [1.32, .72, 1] }); moss([x * 1.27, 1.62 + y * 1.27, .1], .1 + a % 4 * .015, .6); }
-  // Grown into the forest: roots running out from the trunks, moss on them, ivy up one side.
-  k.both(s => {
-    for (const [x, z, bend] of [[1.25, .5, .2], [1.05, 1.0, -.15], [1.35, -.05, .1], [.35, 1.15, .2]]) {
-      k.tube(LOGS[0][0], [[s * 1.2, .2, .1], [s * (1.2 + x * .45), .1, z * .45 + bend], [s * (1.2 + x * .8), .02, z * .8], [s * (1.2 + x), -.1, z]], [.12, .1, .07, .02], { sides: 7, tip: 0x7a5836 });
-      moss([s * (1.2 + x * .5), .14, z * .5 + bend], .12, .4);
-    }
-    for (let i = 0; i < 9; i++) k.ball(i % 2 ? 0x3f5f30 : 0x4c7036, [s * (1.14 + Math.sin(i * 1.9) * .26), .3 + i * .17, .24 + Math.cos(i * 1.9) * .05], [.1, .07, .05], { fine: 0, rot: [20, i * 40, 0], tip: 0x86a84f });
-  });
-  return k;
-}
-
-// All of the arch that casts a shadow: two stubs hidden in its trunks. The whole
-// arch would darken the last rows of the board.
-function stubs() {
-  const k = new Kit();
-  k.both(s => k.box(0x3a2413, [s * 1.14, .45, 0], [.3, .9, .3], { chamfer: .02 }));
-  const mesh = new Mesh(k.still(), unitMaterial());
-  mesh.name = "gate-shadow";
-  return mesh;
-}
-
 export function portals() {
   const root = new Group();
-  root.add(group("gate-entrance", new Mesh(caveMouth().still(), unitMaterial())), group("gate-exit", new Mesh(boughGate().still(), unitMaterial()), stubs()));
+  root.add(group("gate-entrance", new Mesh(caveMouth().still(), unitMaterial())));
   return { root, clips: [], skinned: false };
 }

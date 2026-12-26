@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBox
 import { START, GOAL } from "../rules/config.js";
 import { loaded } from "../models/models.js";
 import { shadeUnits } from "../models/unit-shader.js";
+import { Village } from "./village.js";
 import { surroundings, forestFloor, MIST } from "./surroundings.js";
 import {initialQuality, qualityRatio, shadowSize, QualityMonitor} from "./quality.js";
 import { seededRandom, colX, rowZ } from "../rules/grid.js";
@@ -130,7 +131,9 @@ export const World = class {
     const smooth = (from, to, v) => { const t = Math.max(0, Math.min(1, (v - from) / (to - from))); return t * t * (3 - 2 * t); };
     const out = Math.max(Math.abs(x) - 5.95, Math.abs(z) - 7.95), far = smooth(1.5, 7, out);
     const hill = smooth(8.9, 11.4, -z) * smooth(7.5, 2.5, Math.abs(x + Math.sin(z) * .4)) * 2.9;
-    return -0.32 + Math.sin(x * 1.7) * Math.sin(z * 1.3) * 0.03 * Math.max(0, Math.min(1, out)) +
+    // Trodden up to the height of the board where they come out and where they leave.
+    const lane = smooth(1.9, 1.2, Math.abs(x)) * (z < 0 ? smooth(-9.6, -9, z) : smooth(8.7, 7.9, z)) * .33;
+    return -0.32 + (out > -.4 ? lane : 0) + Math.sin(x * 1.7) * Math.sin(z * 1.3) * 0.03 * Math.max(0, Math.min(1, out)) +
       far * (.5 + Math.sin(x * .5 + 1) * Math.cos(z * .43) * .45) + hill;
   }
   // The forest floor, out past the edge of any screen, where the mist has it.
@@ -146,8 +149,8 @@ export const World = class {
       uv.setXY(i, x / 5, z / 5);
       const g = Math.sin(x * .45 + Math.sin(z * .3) * 2) * .5 + Math.sin(z * .52 - x * .2) * .5, speck = Math.sin(x * 3.1 + Math.sin(z * 2.3) * 1.7) * Math.sin(z * 2.7 + x * .6);
       color.copy(moss).lerp(g > 0 ? needles : dark, Math.min(1, Math.abs(g) * 1.3 + speck * .15));
-      // Trodden bare beside the board, most of all at its two ends.
-      const mouth = Math.max(0, 1 - Math.hypot(x * .5, Math.abs(z) - 8.3) / 2.2);
+      // Trodden bare beside the board, most of all by the cave and all through the village.
+      const mouth = Math.max(0, 1 - Math.hypot(x * .5, z + 8.3) / 2.2, Math.min(1, (6.6 - Math.abs(x)) / 1.4, (z - 7.4) * 2, (11 - z) / 1.2));
       color.lerp(earth, Math.max(mouth, Math.max(0, Math.min(1, 1 - out / 1.1)) * .55));
       // The woods let less light through the deeper in.
       color.lerp(deep, Math.max(0, Math.min(1, (out - .5) / 3.4)) * .72);
@@ -196,125 +199,13 @@ export const World = class {
   dress(e) {
     let n = this.entrancePortal = this.caveMouth();
     n.position.set(colX(START.c), -0.18, rowZ(START.r) - 0.85), this.scene.add(n);
-    this.exitPortal = this.makePortal("exit", 0x1f7dff, 0x06205e, 0x9fe8ff);
-    this.exitPortal.position.set(colX(GOAL.c), -0.15, rowZ(GOAL.r) + 0.85);
-    this.scene.add(this.exitPortal);
-    this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z + CAVE), new Plane(new Vector3(0, 0, -1), this.exitPortal.position.z + 0.52)];
+    // What gets past the last row runs on into the village.
+    this.village = new Village(this);
+    this.exitZ = rowZ(GOAL.r) + 0.85;
+    this.scene.add(this.village);
+    this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z + CAVE)];
     this.creaturePortalMaterials = new WeakMap();
     this.scene.add(surroundings(this));
-  }
-  makePortal(kind, color, deep, hot) {
-    const portal = new Group(), stand = new Group();
-    portal.name = kind + "-portal";
-    portal.add(stand);
-    // The exit fills the opening in the kerb from stone to stone.
-    stand.position.z = .2, stand.scale.setScalar(1.3);
-    // gate-exit (models/portals.js) is built round this opening.
-    const gate = loaded.get("gd2portals").root.getObjectByName("gate-" + kind).clone();
-    gate.name = kind + "-stone-arch";
-    gate.traverse(mesh => mesh.castShadow = mesh.name === "gate-shadow", mesh.receiveShadow = true);
-    stand.add(gate);
-    // Between the boughs the magic runs on into the wood and the ground, so no gap shows round it.
-    const wide = 0.95, reach = 1.04, foot = -0.14;
-    const boundary = [[-reach, foot], [reach, foot]];
-    for (let j = 0; j <= 24; j++) {
-      const angle = j / 24 * Math.PI;
-      boundary.push([Math.cos(angle) * reach, 1.62 + Math.sin(angle) * reach]);
-    }
-    const vertices = [];
-    for (let j = 0; j < boundary.length; j++) {
-      const a = boundary[j],
-        b = boundary[(j + 1) % boundary.length];
-      vertices.push(0, 1.2, 0, a[0], a[1], 0, b[0], b[1], 0);
-    }
-    const opening = new BufferGeometry();
-    opening.setAttribute("position", new Float32BufferAttribute(vertices, 3));
-    const time = this.portalTime;
-    const energy = new ShaderMaterial({
-      uniforms: {
-        portalTime: time,
-        passageTime: {
-          value: -100
-        },
-        portalColor: {
-          value: new Color(color)
-        },
-        portalDeep: {
-          value: new Color(deep)
-        },
-        portalHot: {
-          value: new Color(hot)
-        },
-        portalWide: {
-          value: wide
-        }
-      },
-      side: DoubleSide,
-      depthWrite: true,
-      forceSinglePass: true,
-      vertexShader: `varying vec2 gatePosition;
-        void main() { gatePosition=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `uniform float portalTime; uniform float passageTime; uniform vec3 portalColor; uniform vec3 portalDeep; uniform vec3 portalHot; uniform float portalWide; varying vec2 gatePosition;
-        void main() {
-          // Seen from high above, so the middle sits low and height counts for less.
-          vec2 p=vec2(gatePosition.x,(gatePosition.y-1.2)*0.72);
-          float r=length(p), a=atan(p.y,p.x), time=portalTime*0.65;
-          // Broad arms winding inwards. Only low frequencies: thin threads
-          // turn to noise at the few dozen pixels a gate gets on a phone.
-          float wind=a+log(r+0.06)*2.1+time*1.3;
-          float sway=sin(a*2.0-time*0.9+r*5.0);
-          float arms=0.5+0.5*sin(wind*3.0+sway*0.7);
-          float veins=0.5+0.5*sin(wind*5.0-r*7.0-time*0.8+sway);
-          float body=smoothstep(0.1,0.95,arms*0.75+veins*0.35);
-          float crest=smoothstep(0.72,1.0,arms)*smoothstep(0.35,0.9,veins);
-          float edge=min(portalWide-abs(p.x),gatePosition.y-0.03);
-          edge=min(edge,portalWide-length(vec2(p.x,max(0.0,gatePosition.y-1.62))));
-          float rim=1.0-smoothstep(0.0,0.17,edge);
-          float heart=exp(-r*r*26.0)*(0.85+0.15*sin(time*3.0));
-          vec3 light=mix(portalDeep,portalColor,body*(0.35+0.65*smoothstep(0.85,0.15,r)));
-          light+=portalHot*(crest*0.55+heart*1.1);
-          light+=mix(portalColor,portalHot,0.35)*rim*rim*0.9;
-          // Stars drift in it.
-          vec2 sky=vec2(gatePosition.x,gatePosition.y-portalTime*0.12)*5.0, cell=floor(sky);
-          float chance=fract(sin(dot(cell,vec2(12.99,78.23)))*43758.5);
-          float star=smoothstep(0.32,0.0,length(fract(sky)-0.5-(fract(chance*vec2(17.0,31.0))-0.5)*0.5))*step(0.62,chance)*(0.5+0.5*sin(portalTime*2.6+chance*40.0));
-          light+=portalHot*star*1.1;
-          float age=portalTime-passageTime;
-          float ripple=(1.0-smoothstep(0.03,0.16,abs(r-age*1.6)))*max(0.0,1.0-age);
-          light+=portalHot*ripple*0.9;
-          gl_FragColor=vec4(light,1.0);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`
-    });
-    const veil = new Mesh(opening, energy);
-    veil.position.z = 0.25;
-    veil.name = kind + "-portal-veil";
-    stand.add(veil);
-    portal.userData.passageTime = energy.uniforms.passageTime;
-    const glow = new Mesh(new PlaneGeometry(4.2, 4.2).rotateX(-Math.PI / 2), new ShaderMaterial({
-      uniforms: {
-        portalTime: time,
-        passageTime: energy.uniforms.passageTime,
-        color: {
-          value: new Color(color).lerp(new Color(hot), 0.5)
-        }
-      },
-      transparent: true,
-      depthWrite: false,
-      vertexShader: `varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-      // A breathing pool of light, and a ring that runs out when somebody passes.
-      fragmentShader: `uniform vec3 color; uniform float portalTime; uniform float passageTime; varying vec2 vUv; void main(){
-        vec2 p=(vUv-.5)*2.0; float r=length(p), fade=max(0.0,1.0-r), age=portalTime-passageTime;
-        float ray=0.5+0.5*sin(atan(p.y,p.x)*9.0+portalTime*0.5);
-        float a=fade*fade*(.34+.07*sin(portalTime*1.7))+fade*ray*smoothstep(0.1,0.45,r)*.1;
-        a+=(1.0-smoothstep(0.0,0.1,abs(r-age*0.9)))*max(0.0,1.0-age)*.5*fade;
-        gl_FragColor=vec4(color,a);}`
-    }));
-    glow.position.set(0, .24, .9);
-    glow.name = kind + "-ground-light";
-    portal.add(glow);
-    return portal;
   }
   // The cave the creatures walk out of: the rock from models/portals.js, the dark
   // inside it with a fire somewhere far down, and the torchlight on the ground before it.
@@ -375,8 +266,7 @@ export const World = class {
             #endif
             vec3 portalWorld=(modelMatrix*portalVertex).xyz;
             float entryLight=max(0.0,1.0-distance(portalWorld,vec3(0.0,1.0,-7.2))/2.6);
-            float exitLight=max(0.0,1.0-distance(portalWorld,vec3(0.0,1.0,${this.exitPortal.position.z + 0.7}))/2.6);
-            portalBounce=vec3(1.0,.42,.1)*entryLight*entryLight*.22+vec3(.02,.35,1.0)*exitLight*exitLight*.35;
+            portalBounce=vec3(1.0,.42,.1)*entryLight*entryLight*.22;
             // Whatever stands in the mouth of the cave comes out of black.
             caveDark=mix(1.0,smoothstep(-8.5,-7.55,portalWorld.z),step(abs(portalWorld.x),1.75)*step(-9.4,portalWorld.z)*(1.0-smoothstep(2.3,2.8,portalWorld.y))*smoothstep(1.75,1.2,abs(portalWorld.x)));`);
           shader.fragmentShader = "varying vec3 portalBounce;\nvarying float caveDark;\n" + shader.fragmentShader;
@@ -413,7 +303,7 @@ export const World = class {
       l = [],
       h = 11 / 2 + 0.35,
       u = 15 / 2 + 0.35;
-    for (let p of [-h, h]) for (let _ of [-u - 0.9, u + 1.6]) l.push(new Vector3(p, 0, _));
+    for (let p of [-h, h]) for (let _ of [-u - 0.9, u + 1.9]) l.push(new Vector3(p, 0, _));
     let d = 5,
       f = 120,
       g = null;

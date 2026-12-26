@@ -6,6 +6,7 @@ import { TOWERS } from "./towers.js";
 import { props } from "./props.js";
 import { scenery } from "./scenery.js";
 import { portals } from "./portals.js";
+import { village } from "./village.js";
 const MODELS = {
   gd2props: {
     build: props
@@ -15,6 +16,9 @@ const MODELS = {
   },
   gd2portals: {
     build: portals
+  },
+  gd2village: {
+    build: village
   }
 };
 for (const name in CREATURES) MODELS["gd2-" + name] = {
