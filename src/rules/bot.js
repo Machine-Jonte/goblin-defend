@@ -196,7 +196,7 @@ export const Bot = class {
     const f = this.f, alive = rivals.filter(field => !field.dead), first = unit => f.outbox.findIndex(([key]) => key === unit);
     if (!alive.length || first("troll") < 0 || first("goblin") < 0) return;
     const free = WAVE_WAIT - waveWait(f.outbox);
-    const place = this.pickThrow(throwPlaces(alive[Math.floor(this.rand() * alive.length)]).filter(place => goblinWait(place) <= free));
+    const place = this.pickThrow(throwPlaces(alive[Math.floor(this.rand() * alive.length)]).filter(place => goblinWait(place) <= Math.min(free, 12)));
     if (!place) return;
     f.arrangeWave({at: first("troll"), unit: "troll", to: 0, job: "throw", spot: place.at});
     f.arrangeWave({at: first("goblin"), unit: "goblin", wait: goblinWait(place)});
