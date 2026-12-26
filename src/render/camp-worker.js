@@ -1,6 +1,7 @@
 // The camp's side of the drawing worker: the same worker file is started a
 // second time for the menus, so the game carries one copy of three.js for both.
 import { Camp } from "./camp.js";
+import { settle } from "./settle.js";
 
 const MODEST = 1000 / 30;
 let camp, state = null, running = false, last = 0, budget = 0, still = false, slow = 0, seen = 0, drawn = 0;
@@ -59,5 +60,6 @@ function draw(dt) {
     return;
   }
   costs.push(performance.now() - from); if (costs.length > 120) costs.shift();
+  if (!drawn) settle(camp.renderer.getContext()); // the first picture lifts the loading screen
   if (++drawn === 1 || drawn % 30 === 0) { const i = camp.renderer.info.render, sorted = [...costs].sort((a, b) => a - b); self.postMessage({ camp: "drawn", drawn, ms: sorted[sorted.length >> 1], worst: sorted[Math.floor(sorted.length * .95)], calls: i.calls, triangles: i.triangles, ratio: state.ratio }); }
 }

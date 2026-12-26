@@ -161,7 +161,7 @@ export const Menu = class {
     this.sceneReady();
     if (this.painted) return;
     this.painted = true;
-    for (const name of ["workshop-interior", "forest-campfire"]) {
+    this.paintings = Promise.all(["workshop-interior", "forest-campfire"].map(name =>
       this.sdk && this.sdk.assets.url(name, {
         size: "original"
       }).then(async url => {
@@ -170,8 +170,7 @@ export const Menu = class {
         await image.decode();
         this.sceneryUrls[name] = url;
         this.layoutScenery();
-      }).catch(() => {});
-    }
+      }).catch(() => {})));
   }
   sceneReady() {
     if (!this.mode) return;

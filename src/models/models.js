@@ -37,10 +37,10 @@ export async function readAsset(r) {
   if (!e.ok) throw new Error(r + ": " + e.status);
   return e.arrayBuffer();
 }
-// A few models a turn, so the loading bar keeps moving.
-export async function loadAll(progress) {
+// A few models a turn, so the page can still answer.
+export async function loadAll() {
   const names = Object.keys(MODELS);
-  let since = 0, done = 0;
+  let since = 0;
   for (const name of names) {
     if (performance.now() - since > 24) {
       await new Promise(next => setTimeout(next));
@@ -50,7 +50,6 @@ export async function loadAll(progress) {
     // Ground speed the walk clip is made for, so the feet don't slide; without it, 1.4.
     if (made.stride) spec.stride = made.stride;
     loaded.set(name, { ...made, spec });
-    progress && progress(++done, names.length);
   }
 }
 function has(r) {

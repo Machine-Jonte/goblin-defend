@@ -4,6 +4,7 @@ const match = {};
 const thread = {frames:0,busy:false,ready:false};
 const world = {renderThread:thread};
 const opening = new ArenaOpening(match,world);
+assert(thread.settle,"The first draw is reported once the GPU is done");
 assert.equal(opening.completed(world,true),false,"A render request is not a completed draw");
 thread.ready = true;
 assert.equal(opening.completed(world,true),false,"Worker readiness alone must not expose a blank canvas");

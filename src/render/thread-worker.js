@@ -9,6 +9,7 @@ import {shadowSize} from "./quality.js";
 import {shareViewLookup} from "./physical-shader.js";
 import {campMessage} from "./camp-worker.js";
 import {faceMessage} from "./face-worker.js";
+import {settle} from "./settle.js";
 
 let renderer, scene, camera = new PerspectiveCamera(), size, quality;
 const objects = new Map(), ids = new Map();
@@ -262,10 +263,12 @@ self.onmessage = event => {
       // DirtyRegions already invalidates stationary topology, not actor spawns.
     }
     const update = performance.now() - started;
-    // Submit and yield; never read pixels or wait for GPU completion.
+    // Submit and yield; never read pixels or wait for GPU completion, except for the
+    // one frame the loading screen is waiting for.
     if (quality !== "high") renderer.render(scene, camera);
     else if (profileReference) shadowCache.render(scene, camera, objects, dynamic);
     else sceneryCache.render(scene, camera, objects, dynamic, data.width, data.height, data.ratio);
+    if (data.settle) settle(renderer.getContext());
     const timing = {update, render: performance.now() - started - update, reason: "state-stream"};
     const reply = {ms: performance.now() - started, timing, calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles, width: data.width, height: data.height, buffer: data.buffer, extras: data.extras, retired};
