@@ -76,8 +76,7 @@ for (const key of SEND_KEYS) {
   assert(workers[0].ended && faces.every(one => one.stood), "without WebGL the stills are put back");
   await later(100);
   assert.equal(sent.length, 3);
-  const { playerPortrait } = require("../src/render/face-thread.js");
-  assert.deepEqual([1, 2, 3, 4].map(seat => playerPortrait(seat).match(/unit="(\w+)"/)[1]), ["goblin", "orc", "shaman", "troll"], "each seat has a face of its own");
+  assert.deepEqual([1, 2, 3, 4].map(seat => thread.exports.playerPortrait(seat).match(/unit="(\w+)"/)[1]), ["goblin", "orc", "shaman", "troll"], "each seat has a face of its own");
   console.log("PASS: four faces blink, scowl and speak at every look; pictures are asked for one at a time, and only in sight.");
   process.exit();
 })();
