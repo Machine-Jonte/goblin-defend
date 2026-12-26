@@ -80,13 +80,11 @@ creatures walk through it and are cut off at the magic. The magic is computed in
 its shader from low frequencies only: finer threads turned to grain at the size a
 gate has on a phone.
 
-The exit is nothing but its portal. The camera looks almost straight down, so an
-upright arch would show its top and hide the magic: the arch and the magic lean
-north over the goblins, and creaturePortalPlanes leans with them. How far it leans
-is bounded by the kerb at the top (it must not cover the last row of the board)
-and by the game's panel at the bottom. It casts no shadow: that would lie
-over cells people build on. The fort on the menu's ridge is `keep()` in
-camp-props.js.
+The exit is nothing but its portal: upright across the path like the entrance, a
+third larger so that its trunks fill the opening in the kerb, with flagstones from
+the board's edge to the log path. The camera sees it from above: do not lean it
+towards the camera, it then looks fallen over and turned away from the goblins.
+The fort on the menu's ridge is `keep()` in camp-props.js.
 
 ## Forest and light
 

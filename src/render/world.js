@@ -413,9 +413,7 @@ export const World = class {
     this.exitPortal = this.makePortal("exit", 0x1f7dff, 0x06205e, 0x9fe8ff);
     this.exitPortal.position.set(colX(GOAL.c), -0.15, rowZ(GOAL.r) + 0.85);
     this.scene.add(this.exitPortal);
-    this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z - 0.315), new Plane(new Vector3(0, 0, -1), 0.315)];
-    this.exitPortal.updateMatrixWorld();
-    this.creaturePortalPlanes[1].applyMatrix4(this.exitPortal.children[0].matrixWorld);
+    this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z - 0.315), new Plane(new Vector3(0, 0, -1), this.exitPortal.position.z + 0.61)];
     this.creaturePortalMaterials = new WeakMap();
     this.scene.add(surroundings(this));
   }
@@ -423,17 +421,12 @@ export const World = class {
     const portal = new Group(), stand = new Group();
     portal.name = kind + "-portal";
     portal.add(stand);
-    // The camera is high above the board: upright, the exit's magic would be a thin
-    // line. It leans towards the goblins instead, who walk in under it.
-    if (kind === "exit") stand.position.z = 1.2, stand.rotation.x = -32 * Math.PI / 180;
+    // The exit fills the opening in the kerb from stone to stone.
+    if (kind === "exit") stand.position.z = .2, stand.scale.setScalar(1.3);
     // gate-entrance and gate-exit (models/portals.js) are built round this opening.
     const gate = loaded.get("gd2portals").root.getObjectByName("gate-" + kind).clone();
     gate.name = kind + "-stone-arch";
-    // The exit's shade would lie over cells people build on.
-    gate.traverse(mesh => {
-      mesh.receiveShadow = true;
-      mesh.castShadow = kind !== "exit";
-    });
+    gate.traverse(mesh => mesh.castShadow = mesh.receiveShadow = true);
     stand.add(gate);
     const boundary = [[-0.84, 0.03], [0.84, 0.03]];
     for (let j = 0; j <= 24; j++) {
@@ -502,7 +495,7 @@ export const World = class {
           light+=mix(portalColor,portalHot,flame)*flame*0.8*portalFire;
           vec2 sky=vec2(gatePosition.x,gatePosition.y-portalTime*0.12)*5.0, cell=floor(sky);
           float chance=fract(sin(dot(cell,vec2(12.99,78.23)))*43758.5);
-          float star=smoothstep(0.32,0.0,length(fract(sky)-0.5))*step(0.62,chance)*(0.5+0.5*sin(portalTime*2.6+chance*40.0));
+          float star=smoothstep(0.32,0.0,length(fract(sky)-0.5-(fract(chance*vec2(17.0,31.0))-0.5)*0.5))*step(0.62,chance)*(0.5+0.5*sin(portalTime*2.6+chance*40.0));
           light+=portalHot*star*1.1*(1.0-portalFire);
           float age=portalTime-passageTime;
           float ripple=(1.0-smoothstep(0.03,0.16,abs(r-age*1.6)))*max(0.0,1.0-age);
@@ -536,7 +529,7 @@ export const World = class {
         a+=(1.0-smoothstep(0.0,0.1,abs(r-age*0.9)))*max(0.0,1.0-age)*.5*fade;
         gl_FragColor=vec4(color,a);}`
     }));
-    glow.position.set(0, .24, kind === "exit" ? 1.2 : .6);
+    glow.position.set(0, .24, kind === "exit" ? .9 : .6);
     glow.name = kind + "-ground-light";
     portal.add(glow);
     return portal;

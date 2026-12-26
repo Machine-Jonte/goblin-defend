@@ -161,7 +161,7 @@ function cracks(k) {
 const NORTH = -9.6;
 const LANDMARKS = [
   [cracks, 0, -7.95], [palisade, -4.25, NORTH, 4], [palisade, 4.25, NORTH, -4], [brazier, -2.75, -8.75], [brazier, 2.75, -8.75],
-  [path, 0, 9.45], [fence, -3.15, 10.55, 0], [fence, 3.15, 10.55, 0], [lamp, -1.75, 10.65], [lamp, 1.75, 10.65]
+  [path, 0, 9.3], [fence, -3.15, 10.55, 0], [fence, 3.15, 10.55, 0], [lamp, -1.75, 10.65], [lamp, 1.75, 10.65]
 ];
 // Where fire burns, for the sparks in surroundings.js.
 export const FIRES = [[-2.75, .52, -8.75, 1], [2.75, .52, -8.75, 1], [-5.75, 1.0, -7.75, .75], [5.75, 1.0, -7.75, .75]];
