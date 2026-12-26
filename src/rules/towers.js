@@ -108,14 +108,15 @@ export const CHAIN_MAX_JUMPS = 200;
 export const CHAIN_JUMP_TIME = .07;
 // Two towers that do more together. `tower` lands the hit, `on` is what another
 // tower (`from`) has done to the creature. Each hit has one tower, so it can
-// never collect two of these.
+// never collect two of these. Combustion is the one that lies in wait: it goes off as soon
+// as a creature has both, whichever tower came last.
 export const COMBOS = {
   shatter: {name: "Shatter", tower: "cannon", from: "mage", on: "frost", damage: 1.5, color: "#bfeaff",
     text: "+50% damage to chilled creatures"},
   conduction: {name: "Conduction", tower: "chain", from: "mage", on: "frost", damage: 1.25, jump: .15, color: "#8adfff",
     text: "+25% damage to chilled creatures, and it jumps on more often"},
-  combustion: {name: "Combustion", tower: "flame", from: "poison", on: "poison", radius: 1, color: "#c8ff5e",
-    text: "sets off the poison left in its target, hurting everyone around"},
+  combustion: {name: "Combustion", tower: "flame", from: "poison", on: "poison", radius: 1.2, burst: 1.5, color: "#c8ff5e",
+    text: "fire and poison on one creature blow up: all the poison left, half as much again, over everyone around"},
   steady: {name: "Steady Aim", tower: "sniper", from: "poison", on: "poison", damage: 1.6, color: "#a6f0a9",
     text: "+60% damage to poisoned creatures"},
   aftershock: {name: "Aftershock", tower: "siege", from: "quake", on: "stun", damage: 1.4, color: "#ffd98a",

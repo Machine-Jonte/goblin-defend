@@ -25,7 +25,7 @@ const EVENT_FIELDS = {
   plank: ["c", "r"]
 };
 // Combat effects are only worth sending while they can still be shown.
-export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "cast", "snare", "plank"].includes(kind) ? .4 : 2;
+export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "blast", "cast", "snare", "plank"].includes(kind) ? .4 : 2;
 // What towers, traps and shamans have done to a creature, as bits in its snapshot row.
 export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256, held: 512};
 // What an orc is doing, in the same row: `guarded` is on the creature it covers.
@@ -114,7 +114,7 @@ export const Field = class {
     for (let leg = this.checkpoints.length - 1; leg >= 0; leg--) this.legTail[leg] = this.legTail[leg + 1] + this.legDist[leg + 1][this.checkpoints[leg]];
   }
   emit(e, t) {
-    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming"].includes(e)) {
+    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming", "combo", "blast", "snare", "plank"].includes(e)) {
       const payload = e === "dead" ? {id: this.id, lives: this.lives, T: this.T} : eventPayload(e, t);
       this.eventLog.push([++this.eventSequence, this.T, e, payload]);
       if (this.eventLog.length > 256) this.eventLog.shift();
@@ -838,11 +838,11 @@ export const Field = class {
     t *= this.T < (e.curseUntil || 0) ? 1 + (e.vulnerability || 0) : 1;
     if (body.resist && (n.splash || n.pierce || n.area)) t *= 1 - body.resist;
     let s = n.kind === "bolt" || n.kind === "frost" ? t : Math.max(t * 0.25, t - body.armor);
-    if (matched?.radius && e.id === n.target) this.combust(e, matched);
     for (const type of ["poison", "burn"]) if (n[type + "Dps"]) {
       e[type + "Dps"] = Math.max(this.T < (e[type + "Until"] || 0) ? e[type + "Dps"] || 0 : 0, n[type + "Dps"]);
       e[type + "Until"] = this.T + n[type + "T"];
     }
+    if ((n.poisonDps || n.burnDps) && this.has(e, "poison") && this.has(e, "burn")) this.combust(e);
     const warded = this.has(e, "ward");
     if (n.poisonSlow && !warded) {
       e.poisonSlow = Math.max(this.T < (e.poisonSlowUntil || 0) ? e.poisonSlow : 0, n.poisonSlow);
@@ -860,14 +860,15 @@ export const Field = class {
     }
     body.hp -= s, n.slow && !warded && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), body.hp <= 0 && !body.dying && (body.hp = 0, body.dying = 1e-6, this.kills++, this.emit("kill", body));
   }
-  // The poison still to come goes off at once, over everyone close by. The slow
-  // it brought stays.
-  combust(creep, combo) {
-    const left = (creep.poisonDps || 0) * Math.max(0, creep.poisonUntil - this.T);
+  // Poison that burns goes off: all of it still to come at once and more, over everyone
+  // close by. The slow it brought stays.
+  combust(creep) {
+    const {key, radius, burst} = comboOf.flame, left = burst * (creep.poisonDps || 0) * Math.max(0, creep.poisonUntil - this.T);
     creep.poisonUntil = 0;
     creep.poisonDps = 0;
-    this.notice(combo.key, creep);
-    for (const other of this.creeps) if (Math.hypot(other.x - creep.x, other.y - creep.y) <= combo.radius) this.hurt(other, left, {kind: "bolt", area: true});
+    this.notice(key, creep);
+    this.emit("blast", place(creep));
+    for (const other of this.creeps) if (Math.hypot(other.x - creep.x, other.y - creep.y) <= radius) this.hurt(other, left, {kind: "bolt", area: true});
   }
   aura(tower) {
     if (this.auraTv !== this.tv || this.auraSize !== this.towers.size) this.auras = new Map(), this.auraTv = this.tv, this.auraSize = this.towers.size;

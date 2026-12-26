@@ -101,6 +101,9 @@ export const Game = class {
           this.hud.pop(a.x, a.y, COMBOS[t.key].name + "!", COMBOS[t.key].color);
         }
         break;
+      case "blast":
+        if (i) this.view.blast(t.x, t.y, COMBOS.combustion.radius);
+        break;
       case "snare": case "plank":
         {
           const a = s(t.c + .5, t.r + .5);
