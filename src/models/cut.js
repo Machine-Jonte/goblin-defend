@@ -1,0 +1,256 @@
+// The low-poly kit: shapes cut from as few corners as they need, every facet flat and of
+// one colour. How much sky a facet sees is worked out once, here, and darkens its colour.
+// Skin laid over several bones bends with them, so elbows and necks do not come apart.
+import { BufferAttribute, BufferGeometry, Color, Matrix4, Quaternion, Euler, Vector3 } from "../vendor/three/three.module.js";
+import { Kit, MATTE, GLOW } from "./kit.js";
+
+const tint = new Color(), RAD = Math.PI / 180, TAU = Math.PI * 2, clamp = (x, low, high) => Math.min(high, Math.max(low, x));
+export const plus = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+export const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+export const between = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+export const flip = (p, s) => [p[0] * s, p[1], p[2]];
+
+// `n` corners round `at`, across `way`; `ru` along `ref`, `rw` square to it.
+export function hoop(at, way, ru, rw, n, ref = [1, 0, 0], turn = .5) {
+  const t = unit(way), u = unit(plus(ref, t, -dot(ref, t))), w = cross(t, u);
+  return Array.from({ length: n }, (_, i) => { const a = (i + turn) / n * TAU; return plus(plus(at, u, ru * Math.cos(a)), w, rw * Math.sin(a)); });
+}
+// Hoops along a path. A radius is a number, or two: along `ref` and across it; 0 is a point.
+export function hoops(path, radii, n, o = {}) {
+  const last = path.length - 1;
+  return path.map((p, i) => {
+    const [ru, rw] = [radii[i]].flat().concat(radii[i]);
+    if (!ru) return [p];
+    let way = i < last ? unit(minus(path[i + 1], p)) : [0, 0, 0];
+    if (i) way = plus(way, unit(minus(p, path[i - 1])));
+    if (!i && o.first) way = o.first;
+    if (i === last && o.last) way = o.last;
+    return hoop(p, way, ru, rw, n, o.ref, o.turn);
+  });
+}
+
+// A curve through `p`, closed or not, at `at` steps along it.
+export function curve(p, at, closed = false) {
+  const n = p.length, get = i => closed ? p[(i % n + n) % n] : p[clamp(i, 0, n - 1)], i = Math.floor(at), t = at - i;
+  const [a, b, c, d] = [get(i - 1), get(i), get(i + 1), get(i + 2)];
+  return b.map((v, k) => v + .5 * t * (c[k] - a[k] + t * (2 * a[k] - 5 * v + 4 * c[k] - d[k] + t * (3 * (v - c[k]) + d[k] - a[k]))));
+}
+// The same ring with `n` corners, and rings laid between rings at the steps in `at`.
+export const corners = (ring, n) => Array.from({ length: n }, (_, i) => curve(ring, i * ring.length / n, true));
+export const levels = (rings, at) => at.map(t => rings[0].map((_, k) => curve(rings.map(r => r[k]), t)));
+
+// Enough sides for a radius: a finger has 4, a barrel 12.
+const sides = r => clamp(Math.round(4.6 + r * 26), 4, 12);
+// Directions all round, evenly spread, and how far along them something may stand in the light.
+const SKY = Array.from({ length: 44 }, (_, i) => { const y = 1 - (i + .5) / 22, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)]; });
+const CELL = .022, REACH = .3, STEPS = [.012, .034, .058, .086, .118, .156, .2, .25, .3];
+const SHADE = [.50, .53, .58], LIFT = 1.24;
+
+export class Cut extends Kit {
+  constructor() {
+    super();
+    this.shares = true;
+    this.chain = [0];
+  }
+  joint(name, parent, at, light = false, way = null) {
+    super.joint(name, parent, at, light);
+    this.bones[this.bones.length - 1].way = way;
+    return this;
+  }
+  // One bone, or a chain of them that the next parts bend over; `bend` is how soft.
+  on(...names) {
+    this.bend = typeof names[names.length - 1] === "number" ? names.pop() : .1;
+    this.chain = names.map(name => { super.on(name); return this.bone; });
+    this.bone = this.chain[0];
+    return this;
+  }
+  // `color` can also be a function of a facet's middle, its normal and its number.
+  add(color, points, faces, o = {}) {
+    const m = new Matrix4().compose(new Vector3(...(o.at || [0, 0, 0])), new Quaternion().setFromEuler(new Euler(...(o.rot || [0, 0, 0]).map(a => a * RAD), "YXZ")),
+      typeof o.scale === "number" ? new Vector3(o.scale, o.scale, o.scale) : new Vector3(...(o.scale || [1, 1, 1])));
+    const p = points.map(a => new Vector3(...a).applyMatrix4(m)), tris = [], face = [];
+    faces.forEach((f, id) => {
+      // A quad folds along its shorter diagonal.
+      const q = f.length === 4 && p[f[1]].distanceToSquared(p[f[3]]) < p[f[0]].distanceToSquared(p[f[2]]) ? [f[1], f[2], f[3], f[0]] : f;
+      for (let i = 2; i < q.length; i++) tris.push([q[0], q[i - 1], q[i]]), face.push(id);
+    });
+    let volume = 0;
+    const middle = p.reduce((s, a) => s.add(a), new Vector3()).divideScalar(p.length), a = new Vector3(), b = new Vector3(), c = new Vector3();
+    for (const t of tris) volume += a.subVectors(p[t[0]], middle).dot(b.subVectors(p[t[1]], middle).cross(c.subVectors(p[t[2]], middle)));
+    if (o.open ? o.back : volume < -1e-10) for (const t of tris) t.reverse();
+    this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, chain: this.chain, bend: this.bend, bone: this.bone, p, tris, face, faces: faces.length, middle, jitter: o.jitter ?? .05, gear: this.wearing || 0, paint: o.paint && points.map((a, i) => o.paint(...a, i)) });
+    return this;
+  }
+  // Skin over rings of corners. A ring of one corner is a tip; o.wrap closes the last to the
+  // first; o.ends says which ends are closed.
+  skin(color, rings, o = {}) {
+    const p = rings.flat(), start = [], f = [];
+    let at = 0;
+    for (const r of rings) start.push(at), at += r.length;
+    for (let i = 0; i < rings.length - (o.wrap ? 0 : 1); i++) {
+      const j = (i + 1) % rings.length, na = rings[i].length, nb = rings[j].length, n = Math.max(na, nb);
+      for (let k = 0; k < n; k++) {
+        const l = (k + 1) % n, q = [start[i] + k % na, start[i] + l % na, start[j] + l % nb, start[j] + k % nb];
+        f.push(q.filter((v, m) => q.indexOf(v) === m));
+      }
+    }
+    if (!o.wrap) for (const [i, on] of [[0, o.ends?.[0] ?? true], [rings.length - 1, o.ends?.[1] ?? true]])
+      if (on && rings[i].length > 2) { const q = rings[i].map((_, k) => start[i] + k); f.push(i ? q : q.reverse()); }
+    return this.add(color, p, f, o);
+  }
+  limb(color, path, radii, o = {}) {
+    return this.skin(color, hoops(path, radii, o.n || sides(Math.max(...radii.flat())), o), o);
+  }
+  loft(color, rings, o = {}) {
+    return super.loft(color, rings, { ...o, n: o.n || sides(Math.max(...rings.map(r => Math.max(r[1], r[2] ?? r[1])))) });
+  }
+  tube(color, path, radii, o = {}) {
+    return super.tube(color, path, radii, { ...o, n: o.n || clamp(sides(Math.max(...[radii].flat()) * 1.2) - 1, 4, 9) });
+  }
+  spike(color, from, to, r, o = {}) {
+    return super.spike(color, from, to, r, { n: r < .03 ? 4 : 5, ...o });
+  }
+  ball(color, at, size, o = {}) {
+    const big = Math.max(...[size].flat());
+    return super.ball(color, at, size, { ...o, detail: o.detail ?? (big < .06 ? 0 : 1) });
+  }
+  ring(color, at, R, r, o = {}) {
+    return super.ring(color, at, R, r, { ...o, m: o.m || (r < .02 ? 3 : 4), n: o.n || clamp(Math.round(7 + R * 20), 6, 14) });
+  }
+  // A block: four sides, its ends a little smaller; what is thin has plain edges.
+  box(color, at, [w, h, d], o = {}) {
+    const c = o.chamfer ?? Math.min(w, h, d) * .2, t = o.top || [1, 1], ring = (y, x, z) => [[-x, y, -z], [x, y, -z], [x, y, z], [-x, y, z]];
+    const rings = c < .007 ? [ring(-h / 2, w / 2, d / 2), ring(h / 2, w / 2 * t[0], d / 2 * t[1])] :
+      [ring(-h / 2, w / 2 - c, d / 2 - c), ring(-h / 2 + c * 1.4, w / 2, d / 2), ring(h / 2 - c * 1.4, w / 2 * t[0], d / 2 * t[1]), ring(h / 2, w / 2 * t[0] - c, d / 2 * t[1] - c)];
+    return this.skin(color, rings, { ...o, at });
+  }
+
+  // Where a line from outside first meets a part.
+  meet({ p, tris }, from, way) {
+    let near = Infinity;
+    for (const t of tris) {
+      const a = p[t[0]].toArray(), u = minus(p[t[1]].toArray(), a), v = minus(p[t[2]].toArray(), a), h = cross(way, v), det = dot(u, h);
+      if (Math.abs(det) < 1e-12) continue;
+      const q = minus(from, a), x = dot(q, h) / det, r = cross(q, u), y = dot(way, r) / det, far = dot(v, r) / det;
+      if (x >= -1e-6 && y >= -1e-6 && x + y <= 1 + 1e-6 && far > 0) near = Math.min(near, far);
+    }
+    return near < Infinity ? plus(from, way, near) : null;
+  }
+  // How far each point follows which bone: down the chain, each joint hands over to the next.
+  follow(part, at, bones, weights, i) {
+    const chain = part.chain;
+    let left = 1, best = [];
+    for (let k = chain.length - 1; k > 0; k--) {
+      const joint = this.bones[chain[k]], next = this.bones[chain[k + 1]], from = this.bones[chain[k - 1]];
+      const way = unit(joint.way || (next ? minus(next.at, joint.at) : minus(joint.at, from.at)));
+      const t = clamp(((at.x - joint.at[0]) * way[0] + (at.y - joint.at[1]) * way[1] + (at.z - joint.at[2]) * way[2]) / part.bend + .5, 0, 1), s = t * t * (3 - 2 * t) * left;
+      if (s > .004) best.push([chain[k], s]);
+      left -= s;
+    }
+    if (left > .004) best.push([chain[0], left]);
+    best.sort((a, b) => b[1] - a[1]);
+    best = best.slice(0, 4);
+    const sum = best.reduce((n, b) => n + b[1], 0);
+    let rest = 255;
+    best.forEach(([bone, w], k) => { const share = k ? Math.round(w / sum * 255) : 0; bones[i * 4 + k] = bone; weights[i * 4 + k] = share; rest -= share; });
+    weights[i * 4] = rest;
+  }
+  // Which cells of space something stands in, so that a facet can look for the sky. What is
+  // not always there keeps the light only from itself.
+  cells() {
+    const low = [Infinity, 0, Infinity], high = [-Infinity, -Infinity, -Infinity];
+    for (const part of this.parts) for (const a of part.p) { low[0] = Math.min(low[0], a.x), low[2] = Math.min(low[2], a.z), low[1] = Math.min(low[1], a.y); high[0] = Math.max(high[0], a.x), high[1] = Math.max(high[1], a.y), high[2] = Math.max(high[2], a.z); }
+    const nx = Math.ceil((high[0] - low[0]) / CELL) + 1, ny = Math.ceil((high[1] - low[1]) / CELL) + 1, nz = Math.ceil((high[2] - low[2]) / CELL) + 1;
+    const body = new Uint8Array(nx * ny * nz), gear = new Uint8Array(nx * ny * nz);
+    for (const part of this.parts) for (const t of part.tris) {
+      const [a, b, c] = t.map(i => part.p[i]), n = Math.ceil(Math.max(a.distanceTo(b), a.distanceTo(c), b.distanceTo(c)) / CELL * 1.1) + 1;
+      for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) {
+        const u = i / n, v = j / n, w = 1 - u - v;
+        const x = (a.x * w + b.x * u + c.x * v - low[0]) / CELL | 0, y = (a.y * w + b.y * u + c.y * v - low[1]) / CELL | 0, z = (a.z * w + b.z * u + c.z * v - low[2]) / CELL | 0;
+        if (part.gear) gear[(z * ny + y) * nx + x] = part.gear; else body[(z * ny + y) * nx + x] = 1;
+      }
+    }
+    return (x0, y0, z0, n, id) => {
+      let open = 0, all = 0;
+      x0 += n.x * CELL * 1.5, y0 += n.y * CELL * 1.5, z0 += n.z * CELL * 1.5;
+      for (const [dx, dy, dz] of SKY) {
+        const facing = dx * n.x + dy * n.y + dz * n.z;
+        if (facing < .08) continue;
+        all += facing;
+        let free = y0 + dy * REACH > 0 ? 1 : .45;
+        for (const s of STEPS) {
+          const x = (x0 + dx * s - low[0]) / CELL | 0, y = (y0 + dy * s - low[1]) / CELL | 0, z = (z0 + dz * s - low[2]) / CELL | 0;
+          if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) break;
+          const cell = (z * ny + y) * nx + x;
+          if (body[cell] || id && gear[cell] === id) { free = (s / REACH) ** 1.5 * .8; break; }
+        }
+        open += free * facing;
+      }
+      return open / all;
+    };
+  }
+  bake() {
+    const total = this.parts.reduce((s, p) => s + p.tris.length, 0), sky = this.cells();
+    const position = new Float32Array(total * 9), normal = new Int8Array(total * 12), color = new Uint16Array(total * 12), bones = new Uint8Array(total * 12), weights = new Uint8Array(total * 12);
+    const corner = new Uint32Array(total * 3), gear = new Uint8Array(total);
+    const e = new Vector3(), base = new Color(), other = new Color(), paint = new Color();
+    let tri = 0, points = 0;
+    for (const part of this.parts) {
+      let low = Infinity, high = -Infinity;
+      for (const a of part.p) low = Math.min(low, a.y), high = Math.max(high, a.y);
+      const normals = part.tris.map(t => new Vector3().subVectors(part.p[t[1]], part.p[t[0]]).cross(e.subVectors(part.p[t[2]], part.p[t[0]])));
+      for (let i = 0, next; i < part.tris.length; i = next) {
+        next = i + 1;
+        while (next < part.tris.length && part.face[next] === part.face[i]) next++;
+        const n = new Vector3(), mid = new Vector3(), spots = new Set(part.tris.slice(i, next).flat());
+        for (let k = i; k < next; k++) n.add(normals[k]);
+        if (n.lengthSq() < 1e-14) continue;
+        n.normalize();
+        for (const v of spots) mid.add(part.p[v]);
+        mid.divideScalar(spots.size);
+        base.set(typeof part.color === "function" ? part.color(mid.toArray(), n.toArray(), part.face[i]) : part.color);
+        if (part.tip != null) base.lerp(other.set(part.tip), high - low > 1e-5 ? (mid.y - low) / (high - low) : 1);
+        if (part.paint) {
+          other.setRGB(0, 0, 0);
+          for (const v of spots) { paint.copy(base); if (part.paint[v]) paint.lerp(tint.set(part.paint[v][0]), part.paint[v][1]); other.add(paint); }
+          base.copy(other).multiplyScalar(1 / spots.size);
+        }
+        if (part.mat !== GLOW) {
+          const seen = Math.min(1, sky(mid.x, mid.y, mid.z, n, part.gear) * LIFT);
+          const light = (1 + (this.random() + this.random() - 1) * 2 * part.jitter) * (1 + .1 * Math.max(0, n.y)) * (.93 + .1 * Math.min(1, mid.y / .9));
+          base.r *= (SHADE[0] + (1 - SHADE[0]) * seen) * light, base.g *= (SHADE[1] + (1 - SHADE[1]) * seen) * light, base.b *= (SHADE[2] + (1 - SHADE[2]) * seen) * light;
+        }
+        // The halves of a facet that lie in one plane share its corners.
+        const known = new Map();
+        for (let k = i; k < next; k++) {
+          if (normals[k].lengthSq() < 1e-14) continue;
+          const own = normals[k].normalize(), same = own.dot(n) > .9996 ? n : own;
+          for (const [side, v] of part.tris[k].entries()) {
+            const at = tri * 3 + side, a = part.p[v];
+            a.toArray(position, at * 3);
+            normal[at * 4] = Math.round(same.x * 127), normal[at * 4 + 1] = Math.round(same.y * 127), normal[at * 4 + 2] = Math.round(same.z * 127);
+            color[at * 4] = clamp(base.r, 0, 1) * 65535, color[at * 4 + 1] = clamp(base.g, 0, 1) * 65535, color[at * 4 + 2] = clamp(base.b, 0, 1) * 65535, color[at * 4 + 3] = part.mat * 65535;
+            this.follow(part, a, bones, weights, at);
+            if (same === n && known.has(v)) corner[at] = known.get(v);
+            else { corner[at] = points++; if (same === n) known.set(v, corner[at]); }
+          }
+          gear[tri++] = part.gear;
+        }
+      }
+    }
+    return { position: position.subarray(0, tri * 9), normal, color, bones, weights, corner: corner.subarray(0, tri * 3), gear: gear.subarray(0, tri), count: tri * 3 };
+  }
+  geometry(b, scale = 1, shift = [0, 0, 0]) {
+    const g = new BufferGeometry(), n = b.count * 4;
+    for (let i = 0; i < b.position.length; i++) b.position[i] = b.position[i] * scale + shift[i % 3];
+    g.setAttribute("position", new BufferAttribute(b.position, 3));
+    g.setAttribute("normal", new BufferAttribute(b.normal.subarray(0, n), 4, true));
+    g.setAttribute("color", new BufferAttribute(b.color.subarray(0, n), 4, true));
+    g.setAttribute("skinIndex", new BufferAttribute(b.bones.subarray(0, n), 4));
+    g.setAttribute("skinWeight", new BufferAttribute(b.weights.subarray(0, n), 4, true));
+    return g;
+  }
+}

@@ -329,10 +329,12 @@ export class Kit {
     let low = Infinity, high = -Infinity;
     for (let i = 1; i < b.position.length; i += 3) if (bare[b.gear[Math.floor(i / 9)]]) low = Math.min(low, b.position[i]), high = Math.max(high, b.position[i]);
     const scale = height / (high - low), g = this.geometry(b, scale, [0, -low * scale, 0]);
-    const index = new Uint16Array(b.count * 4), weight = new Float32Array(b.count * 4);
-    for (let i = 0; i < b.count; i++) index[i * 4] = b.bone[i], weight[i * 4] = 1;
-    g.setAttribute("skinIndex", new BufferAttribute(index, 4));
-    g.setAttribute("skinWeight", new BufferAttribute(weight, 4));
+    if (b.bone) {
+      const index = new Uint16Array(b.count * 4), weight = new Float32Array(b.count * 4);
+      for (let i = 0; i < b.count; i++) index[i * 4] = b.bone[i], weight[i * 4] = 1;
+      g.setAttribute("skinIndex", new BufferAttribute(index, 4));
+      g.setAttribute("skinWeight", new BufferAttribute(weight, 4));
+    }
     const rest = new Map(this.bones.map(j => [j.name, new Vector3(j.at[0], j.at[1] - low, j.at[2]).multiplyScalar(scale)]));
     const made = this.bones.map(j => {
       const bone = new Bone();
@@ -342,7 +344,7 @@ export class Kit {
       return bone;
     });
     this.bones.forEach((j, i) => j.parent && made[this.bones.findIndex(k => k.name === j.parent)].add(made[i]));
-    const dress = this.gears.length ? this.wardrobe(g, b.gear, this.fine && b.corner) : null, shape = dress ? dress({}) : g;
+    const dress = this.gears.length || this.shares ? this.wardrobe(g, b.gear, this.shares && b.corner) : null, shape = dress ? dress({}) : g;
     const mesh = new SkinnedMesh(shape, unitMaterial()), root = new Group(), rig = new Group();
     mesh.name = name; rig.name = name + "_rig"; root.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
@@ -405,7 +407,7 @@ function pick(whole, keep, corner) {
   for (const [name, a] of Object.entries(whole.attributes)) {
     const n = a.itemSize * (corner ? 1 : 3), out = new a.array.constructor(keep.length * n);
     keep.forEach((from, to) => { for (let i = 0; i < n; i++) out[to * n + i] = a.array[from * n + i]; });
-    g.setAttribute(name, new BufferAttribute(out, a.itemSize));
+    g.setAttribute(name, new BufferAttribute(out, a.itemSize, a.normalized));
   }
   return g;
 }
