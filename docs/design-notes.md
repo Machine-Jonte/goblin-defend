@@ -470,13 +470,24 @@ lower than before at the same prices, so where creatures walk decides more.
 | --- | --- | --- |
 | Shatter | Cannon + Frost Keep | +50% damage to chilled creatures |
 | Conduction | Chain Lightning + Frost Keep | +25% damage, and a 15 points better chance to jump on |
-| Combustion | Flame + Poison Tower | sets off the poison left in the target, hurting everyone within 1.2 tiles |
+| Combustion | Flame + Poison Tower | blows up: the poison left, half as much again, to everyone within 1.2 tiles |
 | Steady Aim | Sniper + Poison Tower | +60% damage to poisoned creatures |
 | Aftershock | Siege Tower + Earthquake | +40% damage to stunned creatures |
 | Cull | Executioner + Curse | finishes cursed creatures from 50% health |
 
-A hit comes from one tower, so it never collects two of these. Dots over a
-creature show what is on it: frost, poison, burn, curse, stun.
+A hit comes from one tower, so it never collects two of these. Combustion goes off
+whichever of the two comes second, also on creatures hit at the side. It uses the poison up;
+slow and burn stay. The host sends a `blast` for each, the word only now and then.
+Frost and flame do not cancel each other: Shatter and Conduction reward frost already, and
+building both should not be punished.
+
+What is on a creature shows on its body: ice with shards, flames, yellow-green goo that
+drips, mud up to the knees. The shared unit shader paints the coat (`COATS` in
+`models/unit-shader.js`), one material per base and combination, which `arena.js` swaps in;
+the drawing worker gets the swap as a change of the scene. `render/afflictions.js` adds the
+shards, flames, drops and blast, one draw call per shape. Dots over a creature are left for
+what has no coat: held, stun, curse. A blast shakes the canvas element by a CSS animation,
+which draws nothing extra, at most every 2.5 s and not with reduced motion.
 
 ## How it is balanced
 

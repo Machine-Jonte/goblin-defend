@@ -399,7 +399,7 @@ export const ArenaView = class {
   blast(x, y, radius) {
     this.afflictions.blast(colEdge(x), rowEdge(y), radius);
     const canvas = this.world.displayCanvas, now = performance.now();
-    if (!canvas?.animate || this.world.portalMotion?.matches || now - (this.shookAt ?? -1e3) < 700) return;
+    if (!canvas?.animate || this.world.portalMotion?.matches || now - (this.shookAt ?? -Infinity) < 2500) return;
     this.shookAt = now;
     canvas.animate([[0, 0], [3, -4], [-4, 2], [3, 2], [-1, -1], [0, 0]].map(([x, y], i) =>
       ({transform: `translate(${x}px,${y}px) scale(${i % 5 ? 1.012 : 1})`})), {duration: 280, easing: "ease-out"});
