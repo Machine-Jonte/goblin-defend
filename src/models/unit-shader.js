@@ -7,7 +7,6 @@ import { Vector4 } from "../vendor/three/three.module.js";
 // What a creature suffers coats its body: ice, fire, goo and mud, each 0 or 1 in
 // userData.coat. One program serves every mixture.
 const COATS = `if (unitCoat.x + unitCoat.y + unitCoat.z + unitCoat.w > 0.0) {
-          float coatUp = dot(normal, viewMatrix[1].xyz);
           vec3 coatAt = unitSpot * 9.0;
           float coatGrain = .5 + .5 * sin(coatAt.x * 1.3 + 1.7 * sin(coatAt.y * 1.1 + coatAt.z)) * sin(coatAt.z * 1.5 + 1.5 * sin(coatAt.x * .9 + 2.0) + coatAt.y * .7);
           // Mud up to the knees.
@@ -23,11 +22,8 @@ const COATS = `if (unitCoat.x + unitCoat.y + unitCoat.z + unitCoat.w > 0.0) {
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.16, .25, .0), vec3(.56, .72, .01), smoothstep(.84, .94, coatRun)), coatGoo);
           roughnessFactor = mix(roughnessFactor, .12, coatGoo);
           totalEmissiveRadiance += coatGoo * vec3(.08, .11, .0);
-          // Frozen blue all over, white where the crust lies thick.
-          float coatIce = smoothstep(.35, .75, coatGrain * .6 + coatUp * .55);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .87, 1.0), unitCoat.x * (.035 + coatIce * .05));
-          roughnessFactor = mix(roughnessFactor, .3, unitCoat.x);
-          totalEmissiveRadiance += unitCoat.x * vec3(.0, .008, .018);
+          // Frozen: blue, eighty per cent see-through as the eye sees it, hence the roots.
+          diffuseColor.rgb = pow(mix(sqrt(max(diffuseColor.rgb, 0.0)), vec3(.28, .62, 1.0), unitCoat.x * .2), vec3(2.0));
         }`;
 const shaded = new WeakSet();
 export function shadeUnits(material) {
