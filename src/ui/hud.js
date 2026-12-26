@@ -240,8 +240,8 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #training .skills { display:flex; gap:6px; }
 #training .skill { position:relative; flex:1 1 0; min-width:0; height:50px; padding:2px 1px 3px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; font:800 11px/1.1 var(--plain); color:var(--paper-ink); cursor:pointer; background:#e8cfa0; border:2px solid var(--ink); border-radius:8px; box-shadow:inset 0 -3px 0 #0002; }
 #training .spells + .skills { grid-column:1 / -1; }
-#training .spells .skill { height:80px; }
-#training .skill unit-face { width:40px; height:40px; flex:none; }
+#training .spells .skill { height:84px; }
+#training .skill unit-face { width:36px; height:36px; flex:none; }
 #training .looks { grid-row:1 / span 3; display:flex; align-items:center; gap:3px; }
 #training .looks img { width:52px; height:58px; object-fit:contain; }
 #training .looks i { border:6px solid transparent; border-left-color:var(--gold); border-right:0; }
@@ -259,7 +259,7 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #training .pips { display:flex; gap:1.5px; width:calc(100% - 8px); max-width:76px; height:5px; margin-bottom:3px; }
 #training .pips i { flex:1; border-radius:1.5px; background:#0003; }
 #training .pips i.has { background:#5d8a1e; }
-@media (max-width:370px) { #training .troop { grid-template-columns:90px minmax(0,1fr); gap:4px; } #training .who { padding-left:40px; } #training .who unit-face { top:6px; width:37px; height:37px; } #training .who b { font-size:12.5px; } #training .skills { gap:4px; } #training .skill { font-size:10px; } }
+@media (max-width:370px) { #training .troop { grid-template-columns:90px minmax(0,1fr); gap:4px; } #training .who { padding-left:40px; } #training .who unit-face { top:6px; width:37px; height:37px; } #training .who b { font-size:12.5px; } #training .skills { gap:4px; } #training .skill { font-size:10px; } #training .spells .skill { font-size:9px; } }
 #research .node .mark { position:absolute; right:3px; top:3px; }
 #research .levels .node .mark { right:-5px; top:-5px; }
 #research .levels .node .mark.tick { right:-3px; top:-4px; }
