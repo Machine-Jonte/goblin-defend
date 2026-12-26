@@ -481,7 +481,7 @@ slow and burn stay. The host sends a `blast` for each, the word only now and the
 Frost and flame do not cancel each other: Shatter and Conduction reward frost already, and
 building both should not be punished.
 
-What is on a creature shows on its body: ice with shards, flames, yellow-green goo that
+What is on a creature shows on its body: a faint tint of ice with icicles hanging off it, flames, yellow-green goo that
 drips, mud up to the knees. The shared unit shader paints the coat (`COATS` in
 `models/unit-shader.js`), one material per base and combination, which `arena.js` swaps in;
 the drawing worker gets the swap as a change of the scene. `render/afflictions.js` adds the

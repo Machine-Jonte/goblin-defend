@@ -19,15 +19,15 @@ const COATS = `if (unitCoat.x + unitCoat.y + unitCoat.z + unitCoat.w > 0.0) {
           totalEmissiveRadiance += unitCoat.y * mix(vec3(.16, .02, .0), vec3(1.5, .42, .05), smoothstep(.52, .86, coatGrain)) * (1.25 - unitSpot.y * .5);
           // Goo in thick runs, with a darker edge.
           float coatRun = .5 + .5 * sin(coatAt.x * 1.1 + 1.6 * sin(coatAt.z * .8 + coatAt.y * .25)) * cos(coatAt.z * .9 + 1.2 * sin(coatAt.x * .7));
-          float coatGoo = unitCoat.z * smoothstep(.55, .6, coatRun);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.16, .25, .0), vec3(.56, .72, .01), smoothstep(.58, .68, coatRun)), coatGoo);
+          float coatGoo = unitCoat.z * .85 * smoothstep(.81, .86, coatRun);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.16, .25, .0), vec3(.56, .72, .01), smoothstep(.84, .94, coatRun)), coatGoo);
           roughnessFactor = mix(roughnessFactor, .12, coatGoo);
           totalEmissiveRadiance += coatGoo * vec3(.08, .11, .0);
           // Frozen blue all over, white where the crust lies thick.
           float coatIce = smoothstep(.35, .75, coatGrain * .6 + coatUp * .55);
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * .3 + vec3(.08, .27, .46), vec3(.72, .9, 1.0), coatIce), unitCoat.x);
-          roughnessFactor = mix(roughnessFactor, .16, unitCoat.x);
-          totalEmissiveRadiance += unitCoat.x * vec3(.01, .06, .11);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .87, 1.0), unitCoat.x * (.035 + coatIce * .05));
+          roughnessFactor = mix(roughnessFactor, .3, unitCoat.x);
+          totalEmissiveRadiance += unitCoat.x * vec3(.0, .008, .018);
         }`;
 const shaded = new WeakSet();
 export function shadeUnits(material) {

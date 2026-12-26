@@ -1,5 +1,5 @@
 // What a creature suffers, shown on the creature itself for as long as it lasts, on top of
-// the coat its body gets (unit-shader.js). Frozen: spikes of ice round it. Burning: flames
+// the coat its body gets (unit-shader.js). Frozen: icicles hang off it. Burning: flames
 // all over it. Poisoned: goo dripping off it. In mud: brown clods flying off its feet. And
 // Combustion, when fire gets to the goo: a blast.
 import { Color, Vector3 } from "../vendor/three/three.module.js";
@@ -7,7 +7,7 @@ import { DUTY, STATUS } from "../rules/field.js";
 import { EffectLayers, TURN, quad, rings, shape } from "./effect-layers.js";
 import { Missiles } from "./missiles.js";
 
-const DROPS = 9, FLAMES = 8, SPIKES = 7, DRIPS = 5, BLOBS = 14;
+const DROPS = 9, FLAMES = 8, ICICLES = 9, DRIPS = 5, BLOBS = 14;
 const BLAST = .8;
 // The bits that coat a body, in the order the shader has them: ice, fire, goo, mud.
 const COATS = [STATUS.frost, STATUS.burn, STATUS.poison, DUTY.wading];
@@ -28,10 +28,10 @@ const flame = () => {
   }
   return shape(out);
 };
-// Three sides and a point, each lit differently.
-const spike = () => shape([0, 1, 2].map(i => {
-  const [a, b] = [i, i + 1].map(k => [Math.sin(k / 3 * TURN) * .24, 0, Math.cos(k / 3 * TURN) * .24, .9, [.62, 1, .8][i]]);
-  return [a, b, [0, 1, 0, .95, 1.25]];
+// Three sides and a point that hangs down, each lit differently.
+const icicle = () => shape([0, 1, 2].map(i => {
+  const [a, b] = [i, i + 1].map(k => [Math.sin(k / 3 * TURN) * .17, 0, Math.cos(k / 3 * TURN) * .17, .9, [.62, 1, .8][i]]);
+  return [a, b, [0, -1, 0, .95, 1.25]];
 }));
 // A ragged burst, as in a comic.
 const star = () => {
@@ -43,7 +43,7 @@ const ring = () => shape(rings([[.55, 0], [.86, .75], [.95, 1], [1, 0]], 32, (x,
 export class Afflictions extends EffectLayers {
   constructor(root, quality) {
     super(root, "suffers-");
-    this.spike = this.layer("spike", spike(), 420, 3);
+    this.icicle = this.layer("icicle", icicle(), 540, 3);
     this.drop = this.layer("drop", drop(), 400, 4);
     this.drip = this.layer("drip", drip(), 300, 4);
     this.flame = this.layer("flame", flame(), 640, 5);
@@ -53,7 +53,7 @@ export class Afflictions extends EffectLayers {
     this.mud = [new Color(0x6b3f20), new Color(0x4a2a14), new Color(0x8a5a34)];
     this.goo = [new Color(0x9fd21c), new Color(0x7db80f), new Color(0xc6ea3a)];
     this.fire = [new Color(0xff5a0a), new Color(0xff7c12)], this.core = new Color(0xffe06a);
-    this.ice = [new Color(0xaee4ff), new Color(0x8fd2f8)], this.shock = new Color(0xe9ff9a);
+    this.ice = [new Color(0xd2f0ff), new Color(0xb0e0fa)], this.shock = new Color(0xe9ff9a);
     this.blasts = [], this.up = new Vector3(0, 0, 1);
     this.bursts = new Missiles(quality);
     this.bursts.name = "combustion";
@@ -78,20 +78,21 @@ export class Afflictions extends EffectLayers {
     for (const creep of creeps) {
       nth++;
       if (creep.dying || creep.exiting) continue;
-      if (creep.status & STATUS.frost) this.freeze(creep, nth);
+      if (creep.status & STATUS.frost) this.freeze(creep);
       if (creep.status & STATUS.poison) this.ooze(creep, nth, facing);
       if (creep.status & STATUS.burn) this.burn(creep, nth, facing);
       if (creep.status & DUTY.wading) this.wade(creep, nth, facing);
     }
     for (const blast of this.blasts) this.throwGoo(blast, facing);
   }
-  // Round its feet, and a few on its shoulders and back. They turn with it.
-  freeze({ obj, height: tall, face }, nth) {
-    const { x, y, z } = obj.position, { at } = this, wide = .15 + tall * .14;
-    for (let k = 0; k < SPIKES; k++) {
-      const high = k > 3, turn = face + (high ? [2.2, -2.2, 3.1][k - 4] : k / 4 * TURN + .6 + nth * .7), out = wide * (high ? .8 : 1);
-      at.set(x + Math.sin(turn) * out, high ? y + tall * [.62, .68, .5][k - 4] : .08, z + Math.cos(turn) * out);
-      this.put(this.spike, this.turn.setFromEuler(this.euler.set(high ? .75 : .42, turn, 0, "YXZ")), (.13 + tall * .17) * [1, .65, 1.15, .8, 1, .9, .8][k], this.ice[k % 2]);
+  // Along its shoulders, arms and chest, long and short, as from the edge of a roof. They hang
+  // on the side the player sees, a little towards the eye, or from above none would show.
+  freeze({ obj, height: tall }) {
+    const { x, y, z } = obj.position, { at } = this, wide = .1 + tall * .24;
+    for (let k = 0; k < ICICLES; k++) {
+      const turn = (k / (ICICLES - 1) - .5) * 3.9, long = (.08 + tall * .27) * [.7, 1, .6, 1.1, .7, 1.2, .65, 1.05, .75][k];
+      at.set(x + Math.sin(turn) * wide, y + tall * (k % 2 ? .74 : .66), z + Math.cos(turn) * wide * .8);
+      this.put(this.icicle, this.turn.setFromEuler(this.euler.set(-.55, 0, 0)), long, this.ice[k % 2]);
     }
   }
   // The player looks down on them: flames and goo stand out from the body towards the eye.
@@ -111,7 +112,7 @@ export class Afflictions extends EffectLayers {
     for (let k = 0; k < DRIPS; k++) {
       // It swells, lets go, falls and lies there a moment.
       const age = time * .75 + k / DRIPS + nth * .23, beat = age % 1, turn = (k / DRIPS + Math.floor(age) * .27) * TURN, fall = Math.min(1, Math.max(0, beat - .35) / .35);
-      const size = .03 + tall * .042, from = tall * .8;
+      const size = Math.min(.055, .03 + tall * .03), from = tall * .8;
       at.set(x + Math.sin(turn) * wide, y + from * (1 - fall * fall) + .06, z + Math.cos(turn) * wide * .8 + .05);
       if (fall < 1) this.put(this.drip, facing, size * Math.min(1, beat * 4), this.goo[k % 3]);
       else this.put(this.drop, facing, size * (2.1 - (beat - .7) * 4), this.goo[k % 3]);
