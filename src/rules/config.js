@@ -13,9 +13,10 @@ export const GOAL = {
 };
 export const TICK = 1 / 30;
 export const START_LIVES = 20;
-// A match runs in rounds. While a round lasts, players build and queue units; when
-// its time is up everything queued walks out together and the next round pays.
-// Round 1 is the building time before the clock reaches 0:00.
+// A match runs in rounds (rounds.js). Players build and queue units until the sending
+// phase is over, then everything queued walks out together and the next round pays.
+// Its sending phase starts once every board is clear. Round 1 is the building time
+// before the clock reaches 0:00.
 export const SETUP_SECONDS = 60;
 export const ROUND_SECONDS = 30;
 // What a round pays into the two purses. Build gold is kept; send gold not used by
@@ -43,7 +44,7 @@ export const UNITS = {};
 export const UNIT_KEYS = [];
 // Creatures come tougher every round, for everyone alike: health and armour.
 export const ROUND_GROWTH = 1.15;
-export const unitGrowth = T => ROUND_GROWTH ** Math.floor(Math.max(0, T) / ROUND_SECONDS);
+export const unitGrowth = round => ROUND_GROWTH ** Math.max(0, round - 1);
 export function waveSpec(r) {
   let e = r % 10 === 0 ? "boss" : r % 4 === 0 ? "fast" : r % 3 === 0 ? "armored" : "plain",
     t = Math.round(45 * Math.pow(1.18, r - 1)),

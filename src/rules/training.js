@@ -88,9 +88,9 @@ export function readLook(key, look = 0) {
   return { ...seen, spell: SPELL_KEYS[(look >> 12) - 1] || null };
 }
 
-// One creature of a unit as it sets out at match time T.
-export function unitStats(key, trained = {}, T = 0) {
-  const unit = UNITS[key], level = what => trainedLevel(trained, `${key}.${what}`), grown = unitGrowth(T);
+// One creature of a unit as it sets out at the end of a round.
+export function unitStats(key, trained = {}, round = 1) {
+  const unit = UNITS[key], level = what => trainedLevel(trained, `${key}.${what}`), grown = unitGrowth(round);
   const stats = {
     hp: Math.round(unit.hp * grown * (1 + (HEALTH_STEP[key] || 0) * level("health"))),
     speed: unit.speed * (1 + SPEED_STEP * level("speed")),

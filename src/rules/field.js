@@ -1,7 +1,7 @@
 // One player's arena: towers, creatures, gold, lives, sends and combat. It is
 // pure (no three.js, no DOM, no clock of its own), so the host runs every
 // arena, clients replay snapshots of it, and tests/ drive it directly.
-import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, SEND_SPACING, TICK, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
+import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, SEND_SPACING, TICK, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
 import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
@@ -53,7 +53,7 @@ export const Field = class {
     this.readOnly = !!t.readOnly;
     this.eventSequence = 0;
     this.eventLog = [];
-    // Takes this player's queue, [[unit, count], ...], when a round ends.
+    // Takes this player's queue, [[unit, count], ...], when it sets out.
     this.launch = t.launch || null;
     this.id = e, this.lives = START_LIVES, this.gold = buildAllowance(1), this.sendGold = sendAllowance(1), this.round = 1, this.outbox = [], this.lastWave = [], this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.arcs = [], this.queue = [], this.nextId = 1, this.waves = 0, this.tv = 0, this.events = t.events || null;
     // Chance (lightning) is drawn from here, so a restored arena rolls the same.
@@ -305,14 +305,19 @@ export const Field = class {
     }
     return this.pathSteps.get(key(start));
   }
-  // Units wait in the outbox, paid from send gold, until the round ends.
+  // Units wait in the outbox, paid from send gold, until the wave sets out.
   get outboxCount() {
     return this.outbox.reduce((sum, [key, count]) => sum + count * packSize(key, this.trained), 0);
+  }
+  // Creatures still to deal with here: those walking and those not yet through the gate.
+  get left() {
+    return this.readOnly ? this.mirrorLeft || 0 : this.creeps.reduce((sum, creep) => sum + (creep.dying || creep.gone ? 0 : 1), this.queue.length);
   }
   whyNotSend(key) {
     if (!SEND_KEYS.includes(key)) return "unknown unit";
     if (this.dead) return "you are out";
     if (key === "shaman" && !this.trained.spell) return "teach the Shaman a spell first";
+    if (this.left) return "clear your board first";
     if (this.sendGold < UNITS[key].cost) return "not enough send gold";
     if (this.outboxCount + packSize(key, this.trained) > WAVE_LIMIT) return "this wave is full";
     return null;
@@ -382,22 +387,22 @@ export const Field = class {
     this.sendGold = send;
     this.emit("round", {n: this.round, build, send});
   }
-  // The creatures one unit is made of when it sets out at time T.
-  unitSpecs(key, from, T, trained) {
+  // The creatures one unit is made of when it sets out at the end of `round`.
+  unitSpecs(key, from, round, trained) {
     const unit = UNITS[key];
-    return Array.from({length: packSize(key, trained)}, () => ({unit: key, model: unit.model, tint: unit.tint, scale: unit.scale, look: lookOf(key, trained), ...unitStats(key, trained, T), from}));
+    return Array.from({length: packSize(key, trained)}, () => ({unit: key, model: unit.model, tint: unit.tint, scale: unit.scale, look: lookOf(key, trained), ...unitStats(key, trained, round), from}));
   }
-  receive(key, from, T = this.T, trained = {}) {
+  receive(key, from, round = this.round - 1, trained = {}) {
     if (this.readOnly || !UNITS[key] || this.dead) return;
-    for (const spec of this.unitSpecs(key, from, T, trained)) this.enqueue(spec);
+    for (const spec of this.unitSpecs(key, from, round, trained)) this.enqueue(spec);
     this.emit("incoming", {kind: key, from, n: packSize(key, trained)});
   }
   // A whole wave from one player, in the order it was bought. Each creature gets
   // a little way ahead before the next comes out; a big wave closes up, so that it
   // is through the gate in time. Several players' waves come in between each other.
-  receiveWave(units, from, T = this.T, trained = {}) {
+  receiveWave(units, from, round = this.round - 1, trained = {}) {
     if (this.readOnly || this.dead) return;
-    const specs = units.flatMap(([key, count]) => Array.from({length: count}, () => this.unitSpecs(key, from, T, trained)).flat());
+    const specs = units.flatMap(([key, count]) => Array.from({length: count}, () => this.unitSpecs(key, from, round, trained)).flat());
     if (!specs.length) return;
     const gaps = specs.map(spec => WAVE_GAP * (UNITS[spec.unit].close ?? 1) / spec.speed);
     const squeeze = Math.min(1, WAVE_SPREAD / gaps.reduce((sum, gap) => sum + gap, 0));
@@ -432,7 +437,6 @@ export const Field = class {
       this.creeps.length = 0, this.shots.length = 0, this.arcs.length = 0;
       return;
     }
-    while (t >= (this.round - 1) * ROUND_SECONDS) this.endRound();
     this.study();
     for (; this.queue.length && this.queue[0].at <= t;) this.spawn(this.queue.shift().spec);
     this.castSpells(), this.regrow(e), this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
@@ -793,6 +797,7 @@ export const Field = class {
       g: this.gold,
       sg: this.sendGold,
       rd: this.round,
+      cl: this.left,
       q: this.outbox.map(entry => [...entry]),
       lw: this.lastWave.map(entry => [...entry]),
       rs: [...this.researched],
@@ -909,6 +914,7 @@ export const Field = class {
     this.lives = s.l;
     this.sendGold = s.sg;
     this.round = s.rd;
+    this.mirrorLeft = s.cl;
     this.outbox = simulationCopy(s.q || []);
     this.lastWave = simulationCopy(s.lw || []);
     this.researched = new Set(s.rs);

@@ -2,7 +2,7 @@
 // strong against, the shaman's four spells, and that all of it survives a snapshot.
 const assert = require("node:assert/strict");
 const { Field, STATUS } = require("../src/rules/field.js");
-const { sendAllowance, UNITS, ROUND_SECONDS } = require("../src/rules/config.js");
+const { sendAllowance, UNITS } = require("../src/rules/config.js");
 const { interpolateCreeps } = require("../src/net/snapshot.js");
 const { RESEARCH_KEYS } = require("../src/rules/research.js");
 const { TRAINING_KEYS, SEND_KEYS, SPELL_KEYS, SPELL_COST, SPELL_SWITCH_COST, SPELLS, lookOf, readLook, trainingCost, unitStats, packSize } = require("../src/rules/training.js");
@@ -85,18 +85,18 @@ function grounds(seat, options) {
   rival.receiveWave(waves[0][0], 1, 0, waves[0][1]);
   assert.equal(rival.queue.length, packSize("goblin", waves[0][1]));
   assert.equal(rival.queue[0].spec.hp, Math.round(UNITS.goblin.hp * 1.05));
-  assert(unitStats("goblin", {}, ROUND_SECONDS * 10).hp > unitStats("goblin", {}, 0).hp * 3, "Later rounds bring tougher creatures");
+  assert(unitStats("goblin", {}, 11).hp > unitStats("goblin", {}, 1).hp * 3, "Later rounds bring tougher creatures");
 }
 
 // How much of a wave a defence lets through.
-function leaks(towers, unit, count, trained, T = 0) {
+function leaks(towers, unit, count, trained) {
   const field = new Field(1, { researched: RESEARCH_KEYS });
   field.gold = field.lives = 1e6;
   for (const [type, c, r, level = 0] of towers) {
     assert(field.build(c, r, type), type);
     for (let n = 0; n < level; n++) assert(field.upgrade(c, r));
   }
-  field.receiveWave([[unit, count]], 2, T, trained);
+  field.receiveWave([[unit, count]], 2, 1, trained);
   for (let n = 0; n < 30 * 60 && (field.queue.length || field.creeps.length); n++) field.step();
   return 1e6 - field.lives;
 }

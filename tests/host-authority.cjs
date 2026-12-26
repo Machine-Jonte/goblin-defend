@@ -185,11 +185,17 @@ function authorityChecks() {
   assert.equal(host.field.sent, UNITS.orc.n);
   assert.equal(authoritative.sendGold, sendAllowance(2), "Send gold starts over");
   assert.equal(authoritative.gold, 1000 + buildAllowance(2), "Build gold carries over");
+  assert.equal(host.authoritativeFields.get(2).queue.length, UNITS.orc.n);
+  assert.equal(guest.repeatWave(), null);
+  room.drain();
+  assert.equal(room.results(2).at(-1).error, "clear your board first");
+  const facing = authoritative.queue;
+  authoritative.queue = [];
   assert.equal(guest.repeatWave(), null);
   room.drain();
   assert.deepEqual(authoritative.outbox, [["goblin", 1]]);
+  authoritative.queue = facing;
   assert.equal(host.authoritativeFields.get(1).queue.length, UNITS.goblin.n);
-  assert.equal(host.authoritativeFields.get(2).queue.length, UNITS.orc.n);
   assert.equal(host.authoritativeFields.get(3).queue.length, UNITS.goblin.n + UNITS.orc.n);
   assert.equal(host.authoritativeFields.get(4).queue.length, UNITS.goblin.n + UNITS.orc.n);
   assert.equal(room.sent.slice(sentBefore).filter(packet => packet.message.t === "U").length, 0);
@@ -214,6 +220,7 @@ function authorityChecks() {
   assert(guest.field.creeps.length > 0, "Own guest arena receives creatures as snapshots");
   assert.equal(guest.field.T, authoritative.T);
   const botSent = host.authoritativeFields.get(4).sent;
+  host.authoritativeFields.get(4).queue = [], host.authoritativeFields.get(4).creeps = [];
   assert.equal(host.route(4, "goblin"), null, "Bots use the same queue");
   room.drain();
   assert.deepEqual(host.authoritativeFields.get(4).outbox, [["goblin", 1]]);
@@ -445,7 +452,8 @@ function economyDeathChecks() {
   room.play();
   const host = room.hostMatch(), guest = room.peers.get(2).match;
   host.botFields.clear();
-  room.advance(ROUND_SECONDS + .2);
+  // Out goes the empty first wave, the next sending time starts, and it runs out.
+  for (const dt of [.2, .2, ROUND_SECONDS]) room.advance(dt);
   assert.equal(guest.field.round, 3);
   assert.equal(guest.field.gold, buildAllowance(1) + buildAllowance(2) + buildAllowance(3));
   assert.equal(guest.field.sendGold, sendAllowance(3));
