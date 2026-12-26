@@ -1,7 +1,7 @@
 // The Training Ground: what training costs and does, what each unit is weak and
 // strong against, the shaman's four spells, and that all of it survives a snapshot.
 const assert = require("node:assert/strict");
-const { Field, STATUS } = require("../src/rules/field.js");
+const { Field, STATUS, POISONED_REGROWTH } = require("../src/rules/field.js");
 const { sendAllowance, UNITS } = require("../src/rules/config.js");
 const { interpolateCreeps } = require("../src/net/snapshot.js");
 const { RESEARCH_KEYS } = require("../src/rules/research.js");
@@ -126,19 +126,33 @@ assert.deepEqual([hits("orc", {}), hits("orc", { splash: 1 }), hits("orc", { spl
   assert.deepEqual([slowed("orc"), slowed("goblin")], [.3, .45]);
 }
 
-// A troll heals when nothing has hit it for a while, and never above its health.
+// A troll heals all the time, under fire too, half as fast while poisoned, and never
+// above its health.
 {
   const field = new Field(1);
   field.spawn({ ...unitStats("troll", { "troll.regrowth": 1 }), unit: "troll", speed: 0 });
   const troll = field.creeps[0], full = troll.hp;
   field.hurt(troll, 300, { kind: "bolt" });
-  const wounded = troll.hp;
-  for (let n = 0; n < 45; n++) field.step();
-  assert.equal(troll.hp, wounded, "Not while it is under fire");
-  for (let n = 0; n < 60; n++) field.step();
-  assert(troll.hp > wounded + full * .04);
-  for (let n = 0; n < 900; n++) field.step();
+  const second = (each = () => {}) => {
+    const from = troll.hp;
+    for (let n = 0; n < 30; n++) each(), field.step();
+    return Math.round((troll.hp - from) * 1000) / 1000;
+  };
+  const healing = Math.round(full * (UNITS.troll.regrowth + .0025) * 1000) / 1000;
+  assert.equal(second(), healing, "Right after a hit");
+  assert.equal(second(() => field.hurt(troll, 1, { kind: "bolt" })), Math.round((healing - 30) * 1000) / 1000, "Under constant fire");
+  field.hurt(troll, 0, { kind: "bolt", poisonDps: 3, poisonT: 1 });
+  assert(Math.abs(second() - (healing * POISONED_REGROWTH - 3)) < .01, "Weaker while poisoned");
+  field.step();
+  assert(!field.has(troll, "poison"));
+  assert.equal(second(), healing, "In full again once the poison is over");
+  field.hurt(troll, 0, { kind: "bolt", burnDps: 3, burnT: 1 });
+  assert(Math.abs(second() - (healing - 3)) < .01, "Fire does not weaken it");
+  for (let n = 0; n < 30 * 60; n++) field.step();
   assert.equal(troll.hp, full);
+  field.hurt(troll, 1e6, { kind: "bolt" });
+  second();
+  assert.equal(troll.hp, 0, "The dead stay dead");
 }
 
 // What it is trained in shows on it, on its opponent's arena too.

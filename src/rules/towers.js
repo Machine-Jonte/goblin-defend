@@ -27,7 +27,7 @@ export const TOWERS = {
   archer: tower("Crossbow", "Damage", 0xc98a4b, "Heavy bolts go straight through armour.", {
     cost: [30, 75, 165, 975, 2550], dmg: [27, 92, 240, 890, 2500], cd: [1.5, 1.4, 1.3, 1.1, .9], range: [3.4, 3.6, 3.9, 4.2, 4.5]
   }),
-  poison: tower("Poison Tower", "Damage", 0x71da57, "Poisons one creature at a time: steady damage and a very heavy slow.", {
+  poison: tower("Poison Tower", "Damage", 0x71da57, "Poisons one creature at a time: steady damage, a very heavy slow, and trolls heal half as fast.", {
     cost: [45, 105, 270, 975, 2400], dmg: [3, 13, 36, 130, 350], cd: 1.5, range: [3, 3.2, 3.4, 3.6, 4],
     poisonDps: [6, 19, 50, 160, 440], poisonT: 3, poisonSlow: [.55, .58, .62, .66, .7]
   }, {role: "Attack", spreads: "poison"}),
