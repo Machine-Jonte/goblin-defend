@@ -1,15 +1,19 @@
-// The shaman: an old goblin that lives in the woods. A beast's skull on its brow, leaves for a
+// The shaman: an old goblin that lives in the woods, bent and blue, with signs painted on its skin. A beast's skull on its brow, leaves for a
 // hood and a mantle, pouches on its belt and a staff that has grown into a spiral. All of that
 // is what the healer wears; every other spell has a hood or a helmet and clothes of its own.
+import { Vector3 } from "../vendor/three/three.module.js";
 import { biped, METAL, GLOW } from "./kit.js";
-import { flip, hoops, plus } from "./cut.js";
-import { band, fitted, flesh, palm, strap, TOOTH } from "./figure.js";
+import { between, cross, dot, flip, hoops, minus, plus, unit } from "./cut.js";
+import { band, ease, fitted, flesh, palm, strap, tread, TAU, TOOTH } from "./figure.js";
 import { BODY, goblinoid, head, limbs } from "./goblin.js";
 import { ribs } from "./outfit.js";
 import { blade, turned, leaf, feather, rope, BARK, IVORY, ROPE } from "./parts.js";
 
 const RAD = Math.PI / 180, DARK = 0x4a2d1a, PALE = 0xfffbe8, STEEL = 0x8492a0, STEELTIP = 0xc9d6e0, REDTIP = 0xb83324, CORD = 0xf0bf3c;
 const STRAP = 0x7c4526, HAIR = 0x33401f;
+// Its skin, as goblin.js wants it, and the paint on it.
+const TONE = { skin: 0x4f7ca4, light: 0x7aa3c0, shade: 0x2e5075, ear: 0x7c5a86, mouth: 0x14243a }, INK = 0x9fe9f5, PAINT = { mat: GLOW, fine: .024 };
+const TIP = [-.02, -.455, .01], HEIGHT = 1.815;
 const GREEN = [[0x3f6d2a, 0x8fb24e], [0x56822f, 0xb5cc66], [0x34592a, 0x7da048]];
 const AUTUMN = [[0xb8481e, 0xf0a040], [0xd07a26, 0xf7cc62], [0x8f3218, 0xd8742e]], HIDE = [[0x4a5468, 0x8d9ab0], [0x3b4356, 0x76839b], [0x5c677c, 0xa3afc2]], DOWN = [[0x2f7180, 0x8fd0d4], [0xe6e4d6, 0xffffff], [0x3c8794, 0xa9e0e0]];
 // What each spell is dressed in: tunic, sleeves, trousers, wrists, the strips on the belt, and
@@ -23,22 +27,115 @@ const around = (list, build) => list.forEach((a, i) => build(Math.sin(a * RAD), 
 export function shaman() {
   const b = { ...BODY, fore: [.224, .532, .004], hand: [.296, .474, .112] }, k = goblinoid(b);
   const right = palm(b.fore, b.hand, 1, [.2, .3, 1]), left = palm(b.fore, b.hand, 1, [0, 1, 0]);
-  k.joint("skirt", "hips", [0, .42, 0]).joint("halo", "chest", [0, .98, -.12]);
-  limbs(k, right, { left, dressed: true });
-  head(k, { lit: 0xfff6c9, hair: HAIR, grim: true });
-  const grip = left(.092, 0, .034), up = p => plus(grip, turned(p, [3, 0, -4]));
-  staff(k, up), costumes(k, up), power(k), casting(k, up), health(k);
+  const grip = left(.092, 0, .034), up = p => plus(grip, turned(p, [3, 0, -4])), tip = up(TIP), arms = [];
+  k.joint("skirt", "hips", [0, .42, 0]).joint("halo", "chest", [0, .98, -.12]).joint("cape", "chest", [0, .77, -.04]).joint("crown", "head", [0, 1.10, -.02], false, [0, 1, 0]).joint("staff", "foreL", grip);
+  k.both((s, side) => k.joint("toe" + side, "foot" + side, flip([b.foot[0] + .012, .024, b.foot[2] + BALL], s), false, [0, 0, 1]));
+  const arm = (s, side) => arms.push(flesh(k, TONE.skin, [b.arm, b.fore, b.hand], [[-.42, .046], [-.17, .061], [.10, .062], [.5, .054], [.84, .044], [1.1, .043], [1.42, .053], [1.75, .047], [2.06, .036]], s, { n: 10, soft: 1 }).parts.at(-1));
+  limbs(k, right, { left, dressed: true, arm, toes: true, tone: TONE });
+  const chest = torso(k), { skull, nose, ears } = head(k, { lit: 0xfff6c9, hair: HAIR, grim: true, tone: TONE });
+  staff(k, up), costumes(k, up, chest), power(k), casting(k, up), health(k);
   for (const spell of [null, "haste", "heal", "ward"]) k.gear("spell", spell, () => sickle(k.on("foreR"), (d, w, n) => flip(right(d, w, n), -1)));
-  return k.creature("gd2-shaman", 1.815, biped({
-    speed: 1.8 / 1.1, step: .32, duty: .58, lift: .1, bob: .035, sway: .025, lean: 9, twist: 8, roll: 5, swing: 14, crouch: .02, idle: 2.2, look: 14,
-    arms: { L: { arm: [-8, 0, -2], fore: [4, 0, 0], swing: .7 }, R: { arm: [-16, 0, 4], fore: [-30, 0, 0] } },
-    extra(p, t, wave, still) {
-      p.skirt = [still ? 0 : 3 + wave(t * 2) * 4, wave(t) * (still ? 1 : 6), 0];
-      p.halo = [0, 0, wave(t) * 7, 0, wave(t, .3) * .03, 0];
-      for (const [s, side] of [[1, "L"], [-1, "R"]]) p["ear" + side] = [0, s * (still ? wave(t, .2) * 2 : 4 + wave(t * 2, .4) * 4), s * (-12 + (still ? wave(t, .5) * 2 : wave(t * 2, .2) * 5))];
-    }
-  }));
+  hunch(k), tattoos(k, { skull, nose, ears, arms, chest });
+  return k.creature("gd2-shaman", HEIGHT, gait(minus(tip, grip)));
 }
+
+// Its back is bent: above the belt the spine curls forward, with a hump behind the shoulders, and
+// the head hangs in front of it. All it wears was drawn on a straight back and bends along; the
+// head and the arms keep their shape and go where the neck and the shoulders go.
+const BEND = 27 * RAD, LOW = .50, HIGH = .80;
+function hunch(k) {
+  const turn = y => BEND * ease((y - LOW) / (HIGH - LOW)), spine = y => {
+    let up = Math.min(y, LOW), out = 0;
+    for (let i = 0, d = Math.max(0, y - LOW) / 24; i < 24; i++) { const a = turn(LOW + (i + .5) * d); up += Math.cos(a) * d, out += Math.sin(a) * d; }
+    return [up, out];
+  };
+  const bent = ([x, y, z]) => {
+    if (y <= LOW) return [x, y, z];
+    const [up, out] = spine(y), a = turn(y), hump = .040 * Math.exp(-(((y - .70) / .10) ** 2)) * ease(-z / .10) * Math.exp(-((x / .16) ** 2));
+    return [x, up - (z - hump) * Math.sin(a), out + (z - hump) * Math.cos(a)];
+  };
+  const go = at => minus(bent(at), at), neck = plus(go(k.b.head), [0, -.012, .020]), shoulder = go(k.b.arm);
+  const name = i => k.bones[i].name, rigid = n => /^(head|ear|crown|halo)/.test(n) ? neck : /^(arm|fore|staff)/.test(n) ? shoulder : null;
+  for (const part of k.parts) {
+    const own = rigid(name(part.chain[0])), sleeve = part.chain.some(i => /^arm/.test(name(i)));
+    part.drawn = part.p.map(p => p.clone());
+    for (const p of part.p) {
+      const at = p.toArray(), way = own || (sleeve ? between(go(at), shoulder, ease((Math.abs(at[0]) - .09) / .08)) : go(at));
+      p.set(...plus(at, way));
+    }
+  }
+  for (const j of k.bones) j.at = plus(j.at, rigid(j.name) || go(j.at));
+}
+
+// Pale signs on its skin: painted, so they bend with it. Each is a field, below zero where the
+// colour goes, over the part as it was drawn on a straight back.
+const line = (x, y, width) => Math.abs(y - x) - width, saw = (x, n) => Math.abs((x * n % 1 + 1) % 1 * 2 - 1);
+// Strokes through [x, y, half their width].
+const strokes = list => (x, y) => Math.min(...list.flatMap(q => q.slice(1).map((b, i) => {
+  const a = q[i], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+  return Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t) - a[2] - (b[2] - a[2]) * t;
+})));
+function tattoos(k, { skull, nose, ears, arms, chest }) {
+  // Claws under the eyes and a mark on the chin; bars over the nose and the ears.
+  const face = strokes([[[.054, .864, .004], [.070, .836, .011], [.074, .800, .003]], [[.096, .868, .004], [.112, .832, .013], [.110, .776, .003]], [[.136, .878, .004], [.150, .842, .011], [.142, .792, .003]], [[0, .770, .009], [0, .735, .004]], [[.034, .762, .007], [.026, .738, .002]]]);
+  k.ink(skull, ([x, y, z]) => z > .03 ? face(Math.abs(x), y) : .1, INK, PAINT);
+  k.ink(nose, ([x, , z]) => Math.min(line(.262, z + Math.abs(x) * .4, .009), line(.300, z + Math.abs(x) * .4, .008)), INK, PAINT);
+  for (const ear of ears) k.ink(ear, ([x, y]) => { const u = Math.abs(x) + (y - .95) * .35; return Math.min(line(.290, u, .012), line(.350, u, .009), line(.402, u, .006)); }, INK, { ...PAINT, fine: .03 });
+  // Round the arms: a zigzag, and a band with teeth.
+  const { arm, fore, hand } = k.b, upper = Math.hypot(...minus(fore, arm)), lower = Math.hypot(...minus(hand, fore));
+  const along = (p, a, b, long) => { const way = minus(b, a).map(v => v / long), q = minus(p, a), v = dot(q, way), off = plus(q, way, -v), side = unit(cross(way, [0, 0, 1])); return [v, Math.atan2(off[2], dot(off, side)) / TAU, Math.hypot(...off)]; };
+  for (const part of arms) k.ink(part, ([x, y, z]) => {
+    const p = [Math.abs(x), y, z], u = along(p, arm, fore, upper), f = along(p, fore, hand, lower), [v, turn] = u[0] < upper ? u : [upper + f[0], f[1]];
+    return Math.min(line(.076 + .034 * saw(turn, 3), v, .010) * .8, Math.max(.140 - v, v - .152 - .034 * saw(turn, 4)) * .8);
+  }, INK, PAINT);
+  // Ribs and a spear on the chest, a chevron on the back.
+  const ribs = strokes([[[0, .690, .004], [0, .600, .014], [0, .545, .004]], [[.120, .690, .004], [.080, .640, .013], [.034, .612, .004]], [[.132, .632, .004], [.086, .586, .013], [.034, .560, .004]]]);
+  k.ink(chest, ([x, y, z]) => z > 0 ? ribs(Math.abs(x), y) : line(.60, y + Math.abs(x) * .4, .012), INK, PAINT);
+}
+
+// The walk: bent over, in short flat steps that hardly leave the ground, swaying from side to side
+// over every four of them. The staff comes down at the second, stands while the body passes it and
+// is carried on over the other two.
+const BALL = .110, STRIDE = { speed: 1.8 / .64, step: .50, duty: .54, lift: .026 }, STAFF = { land: .25, stand: .27, from: .19, lift: .10, lean: [-15, 22] };
+const sole = tread({ ...STRIDE, high: BODY.foot[1], ball: BALL, heel: -.056, land: 9, leave: 34 });
+const gait = foot => rig => {
+  const { speed, step, duty } = STRIDE, round = (t, at, n = 1) => Math.cos((t - at) * n * TAU), rest = rig.at("staff").clone().add(new Vector3(...foot).multiplyScalar(rig.scale));
+  // Holds the staff at a tilt, its foot at `z` and `y` from where it stands at rest.
+  const lean = (p, pitch, y = 0, z = 0) => rig.plant(p, "", rest.clone().add(new Vector3(0, y, z).multiplyScalar(rig.scale)).sub(new Vector3(...turned(foot, [pitch, 0, 0])).multiplyScalar(rig.scale)), pitch, ["armL", "foreL", "staff"]);
+  const clips = biped({
+    speed, step, duty, lean: 5, idle: 2.6, look: 6, crouch: .035,
+    arms: { R: { arm: [-16, 0, 4], fore: [-30, 0, 0] } },
+    extra(p, t, wave, still) {
+      p.skirt = [0, wave(t), 0], p.halo = [0, 0, wave(t) * 7, 0, wave(t, .3) * .03, 0], p.crown = [wave(t, -.2) * 1.5, 0, wave(t, .1) * 2], p.cape = [wave(t, -.1), 0, 0];
+      for (const [s, side] of [[1, "L"], [-1, "R"]]) p["ear" + side] = [0, s * wave(t, .2) * 2, s * (-12 + wave(t, .5) * 2)];
+      lean(p, 0);
+    }
+  })(rig);
+  // t runs over four steps, u over two: 0 when the left foot lands, .5 when the right one does.
+  clips[0] = rig.loop("Walk", 2 * step * rig.scale / (duty * speed), t => {
+    const u = t * 2 % 1, drop = round(u, .10, 2), over = round(u, .30), sway = round(t, .32);
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [3, -8 * round(u, .02), 3 * over, .022 * over + .012 * sway, -.050 - .014 * drop, .006 * round(u, .35, 2)] };
+    p.chest = [6 + 2.5 * round(u, .16, 2), 9 * round(u, .05) + 5 * round(t, .30), -4 * over + 6 * sway, 0, 0, 0];
+    p.head = [-7 - 4 * round(u, .24, 2), -6 * round(u, .07) - 5 * round(t, .34), 2 * round(u, .36) - 8 * round(t, .40), 0, 0, .008 * round(u, .30, 2)];
+    for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+      const own = (u + (s > 0 ? 0 : .5)) % 1, f = sole(own), to = rig.at("foot" + side).clone();
+      to.x -= s * .012 * rig.scale, to.y += f.y * rig.scale, to.z += f.z * rig.scale;
+      rig.plant(p, side, to, f.pitch, ["leg", "shin", "foot"]);
+      p["toe" + side] = [-f.toe, 0, 0];
+      p["ear" + side] = [5 * round(u, .28, 2), s * 4 * round(u, .30, 2), s * (-13 + 6 * round(u, .30, 2)) - 5 * round(t, .46)];
+    }
+    p.armR = [-14 + 15 * round(u, .52), 0, -4 - 2 * drop + 4 * sway], p.foreR = [-32 - 8 * round(u, .62), 0, 0];
+    const at = (t - STAFF.land + 1) % 1, far = 2 * step / duty, back = STAFF.from - far * STAFF.stand, [first, last] = STAFF.lean;
+    if (at < STAFF.stand) lean(p, first + (last - first) * at / STAFF.stand, 0, STAFF.from - far * at);
+    else { const v = (at - STAFF.stand) / (1 - STAFF.stand), e = ease(v); lean(p, last + (first - last) * e, STAFF.lift * Math.sin(Math.PI * v), back + (STAFF.from - back) * e - far * (1 - STAFF.stand) * v * (1 - v) * (1 - 2 * v) * .25); }
+    p.skirt = [3 + 5 * round(u, .22, 2), 7 * round(u, .12), -3 * over - 5 * round(t, .42)];
+    p.halo = [0, 0, 7 * round(t, .5), 0, .03 * round(u, .4, 2), 0];
+    p.crown = [-3 + 6 * round(u, .34, 2), 0, -9 * round(t, .47)];
+    p.cape = [2.5 * round(u, .26, 2), 5 * round(u, .15), -4 * round(t, .42)];
+    return p;
+  }, 64);
+  return clips;
+};
 
 // Where the beast's skull sits on the brow, and what is fastened to it.
 const crest = (k, build) => fitted(k.on("head"), [0, 1.105, .070], 1.35, build, [30, 0, 0]);
@@ -57,18 +154,19 @@ function beast(k) {
   });
 }
 
-function clothes(k, { cloth, sleeve, legs, wrist, strips, leaves }) {
+// The bare part of its body, above the tunic.
+const torso = k => k.on("hips", "chest", .14).skin(TONE.skin, hoops([[0, .44, .010], [0, .52, .008], [0, .59, .002], [0, .67, -.006], [0, .725, -.002], [0, .765, .010]], [[.120, .110], [.126, .114], [.138, .110], [.136, .100], [.098, .082], [.064, .064]], 14, { first: [0, 1, 0], last: [0, 1, 0] }), { soft: 1 }).parts.at(-1);
+function clothes(k, body, { cloth, sleeve, legs, wrist, strips, leaves }) {
   const { leg, shin, foot, arm, fore, hand } = k.b;
-  k.on("hips", "chest", .14).skin(c => c[1] < .60 ? cloth : sleeve, hoops([[0, .36, .006], [0, .42, .010], [0, .50, .010], [0, .59, .002], [0, .67, -.006], [0, .725, -.002], [0, .765, .010]], [[.128, .120], [.142, .130], [.134, .124], [.146, .114], [.142, .102], [.100, .084], [.066, .066]], 14, { first: [0, 1, 0], last: [0, 1, 0] }), { soft: 1 });
-  const body = k.parts.at(-1);
+  k.on("hips", "chest", .14).skin((c, n, i) => i > 97 ? sleeve : cloth, hoops([[0, .36, .006], [0, .42, .010], [0, .47, .010], [0, .508, .008], [0, .524, .006]], [[.128, .120], [.142, .130], [.138, .128], [.144, .128], [.132, .114]], 14, { first: [0, 1, 0], last: [0, 1, 0] }), { soft: 1, crisp: true });
   strap(k.on("chest"), body, STRAP, [0, .60, 0], [.80, .60, 0], [-.60, .80, 0], .024);
   k.both((s, side) => {
-    // Baggy trousers, bound at the ankles; short sleeves and leather on the wrists.
+    // Baggy trousers, bound at the ankles; a cap of cloth on the shoulders and leather on the wrists.
     flesh(k.on("hips", "leg" + side, "shin" + side, .09), legs, [leg, shin, foot], [[-.15, .070], [.3, .100], [.8, .102], [1.2, .094], [1.55, .080], [1.70, .050]], s, { n: 10, soft: 1 });
     flesh(k.on("shin" + side), wrist, [leg, shin, foot], [[1.62, .050], [1.68, .062], [1.80, .054], [1.90, .058], [1.96, .046]], s, { n: 9 });
-    flesh(k.on("chest", "arm" + side, .09), sleeve, [arm, fore, hand], [[-.30, .060], [0, .080], [.45, .078], [.80, .088], [.86, .070]], s, { n: 10 });
-    flesh(k.on("fore" + side), wrist, [fore, hand], [[.22, .050], [.30, .066], [.60, .060], [.90, .064], [.96, .046]], s, { n: 10 });
-    for (const t of [.42, .78]) flesh(k, ROPE, [fore, hand], [[t - .05, .058], [t - .02, .070], [t + .02, .070], [t + .05, .058]], s, { n: 9 });
+    flesh(k.on("chest", "arm" + side, .09), sleeve, [arm, fore, hand], [[-.36, .056], [0, .078], [.22, .080], [.34, .088], [.38, .068]], s, { n: 10 });
+    flesh(k.on("fore" + side), wrist, [fore, hand], [[.70, .046], [.74, .060], [.94, .060], [.98, .044]], s, { n: 10 });
+    for (const t of [.84]) flesh(k, ROPE, [fore, hand], [[t - .05, .058], [t - .02, .070], [t + .02, .070], [t + .05, .058]], s, { n: 9 });
   });
   // Leaves and strips of leather hang from the belt.
   k.on("skirt");
@@ -82,10 +180,10 @@ function clothes(k, { cloth, sleeve, legs, wrist, strips, leaves }) {
   pouch([-.105, .390, .140], .054, 0x9a5a2a, 0xc98a4c), pouch([-.170, .392, .066], .046, 0x7a4524, 0xa86c3c), pouch([.118, .388, .136], .046, 0x7a4524, 0xa86c3c);
   // A mantle of leaves in two rows, open at the throat; the lower one is the spell's.
   k.on("chest");
-  around([-158, -122, -86, -52, 52, 86, 122, 158], (x, z, a, i) => leaf(k, [x * .085, .800, z * .075 - .01], [112, a, 0], .27, ...leaves[(i + 1) % 3]));
+  around([-160, -126, -94, -62, 62, 94, 126, 160], (x, z, a, i) => leaf(k, [x * .085, .800, z * .075 - .01], [112, a, 0], .27, ...leaves[(i + 1) % 3]));
   // Teeth on a cord.
   band(k, STRAP, [0, .728, .020], .108, .014, 16, 4, { tilt: -.020 });
-  around([-54, -32, -11, 11, 32, 54], (x, z, a, i) => k.spike(IVORY, [x * .122, .716 - z * .012, .020 + z * .122], [x * .150, .640 - z * .022 - i % 2 * .012, .024 + z * .150], .022, { tip: PALE, bend: [0, 0, .010] }));
+  around([-54, -32, -11, 11, 32, 54], (x, z, a, i) => k.spike(IVORY, [x * .122, .716 - z * .012, .020 + z * .122], [x * .150, .668 - z * .018 - i % 2 * .010, .024 + z * .150], .019, { tip: PALE, bend: [0, 0, .010] }));
 }
 function sickle(k, at) {
   k.limb(BARK, [at(.092, -.10, .034), at(.092, .10, .034)], [.018, .022], { n: 6 });
@@ -97,25 +195,25 @@ function sickle(k, at) {
 const CURL = (t, out = 1) => { const a = (-90 + t * 610) * RAD, r = (.180 - .140 * t) * out; return [.030 + Math.cos(a) * r, .820 + Math.sin(a) * r * .80, -Math.sin(a) * r * .60 - .10]; };
 function staff(k, up) {
   const wood = 0x7a4a2a;
-  k.on("foreL").limb(c => c[1] > .85 ? 0x8f5c36 : c[1] > .4 ? wood : 0x5b3620, [[-.02, -.455, .01], [.016, -.25, .01], [-.008, 0, 0], [.014, .22, -.010], [-.030, .42, 0], [-.050, .58, .020]].map(up), [.022, .032, .025, .033, .030, .030], { n: 8, soft: 1 });
+  k.on("staff").limb(c => c[1] > .85 ? 0x8f5c36 : c[1] > .4 ? wood : 0x5b3620, [TIP, [.016, -.25, .01], [-.008, 0, 0], [.014, .22, -.010], [-.030, .42, 0], [-.050, .58, .020]].map(up), [.022, .032, .025, .033, .030, .030], { n: 8, soft: 1 });
   const n = 17;
   k.limb(0x9a663c, [[-.050, .56, .018], ...Array.from({ length: n }, (_, i) => CURL(i / (n - 1)))].map(up), Array.from({ length: n + 1 }, (_, i) => .034 - .020 * i / n), { n: 7 });
   k.limb(0x57351f, Array.from({ length: 15 }, (_, i) => { const a = i * 1.15, y = -.38 + i * .070; return up([Math.cos(a) * .036 - (i > 10 ? (i - 10) * .010 : 0), y, Math.sin(a) * .036]); }), Array.from({ length: 15 }, (_, i) => i === 14 ? .006 : .015), { n: 5 });
   for (const [t, d] of [[.06, .10], [.20, .11], [.33, .10], [.45, .12]]) k.limb(wood, [CURL(t), CURL(t, 1 + d * 2.2), plus(CURL(t, 1 + d * 5), [.02, .03, 0])].map(up), [.020, .015, .003], { n: 5 });
 }
 function sprouts(k, up, leaves) {
-  k.on("foreL");
+  k.on("staff");
   for (const [t, a, size, i] of [[.03, 40, .16, 1], [.24, -80, .17, 0], [.40, 10, .20, 1], [.52, 60, .19, 0]]) leaf(k, up(CURL(t, 1.18)), [-34, 0, a], size, ...leaves[i]);
   leaf(k, up([.02, .47, .03]), [-20, 0, -70], .17, ...leaves[1]), leaf(k, up([-.05, .44, .03]), [-20, 0, 80], .15, ...leaves[0]);
 }
 
-function costumes(k, up) {
+function costumes(k, up, body) {
   // The spell burns in the curl of the staff.
-  const spell = (key, glow, build) => k.gear("spell", key, () => { k.on("foreL").ball(glow, up([.030, .820, -.090]), .052, { mat: GLOW }); build(glow); });
-  const fan = (list, build) => { k.on("head"); around(list, (x, y, a, i) => build([x * .125, 1.045 + y * .035, -.010 - i % 2 * .035], [-30 - i % 2 * 12, 0, -a], i)); };
-  const mantle = build => { k.on("chest"); around([-170, -140, -110, -80, -52, 52, 80, 110, 140, 170], (x, z, a, i) => build([x * .125, .765, z * .10 - .01], [112 + i % 2 * 8, a, 0], i)); };
+  const spell = (key, glow, build) => k.gear("spell", key, () => { k.on("staff").ball(glow, up([.030, .820, -.090]), .052, { mat: GLOW }); build(glow); });
+  const fan = (list, build) => { k.on("head", "crown", .30); around(list, (x, y, a, i) => build([x * .125, 1.045 + y * .035, -.010 - i % 2 * .035], [-30 - i % 2 * 12, 0, -a], i)); };
+  const mantle = build => { k.on("cape"); around([-170, -142, -114, -87, -60, 60, 87, 114, 142, 170], (x, z, a, i) => build([x * .125, .765, z * .10 - .01], [112 + i % 2 * 8, a, 0], i)); };
   const druid = () => {
-    clothes(k, DRUID), sprouts(k, up, GREEN);
+    clothes(k, body, DRUID), sprouts(k, up, GREEN);
     crest(k, () => beast(k));
     locks(k, (at, rot, size, i) => leaf(k, at, rot, size, ...GREEN[i % 3]));
     fan([-78, -52, -26, 0, 26, 52, 78], (at, rot, i) => leaf(k, at, rot, i % 2 ? .27 : .33, ...GREEN[i % 3]));
@@ -124,7 +222,7 @@ function costumes(k, up) {
   k.gear("spell", null, druid);
   // War Chant: a bonnet of hawk's feathers over a leather cap, red cloth, autumn leaves, a drum.
   spell("haste", 0xffa52e, () => {
-    clothes(k, DRUMMER), sprouts(k, up, AUTUMN);
+    clothes(k, body, DRUMMER), sprouts(k, up, AUTUMN);
     cap(k, 0x8a4526, 0xb5683a);
     band(k, CORD, [0, .952, .012], .206, .024, 20, 4, { deep: 1.03, tilt: .055 });
     k.gem(0xffa52e, [0, 1.020, .232], .036, .07);
@@ -139,7 +237,7 @@ function costumes(k, up) {
   });
   // Bone Shield: a horned helmet cut from a great skull, dark hide, plates and ribs of bone.
   spell("shield", 0x9fb8ff, glow => {
-    clothes(k, BONES);
+    clothes(k, body, BONES);
     cap(k, IVORY, PALE, { jitter: .02 });
     k.on("head").both(s => {
       k.ball(0x241814, [s * .082, 1.038, .186], [.040, .032, .030], { jitter: 0, detail: 1 });
@@ -171,7 +269,7 @@ function costumes(k, up) {
   });
   // Free Step: an owl for a hood, teal cloth, a mantle of its feathers and its wings on the staff.
   spell("ward", 0x9fe8ff, glow => {
-    clothes(k, OWL);
+    clothes(k, body, OWL);
     const owl = (at, rot, size, i) => feather(k, at, rot, size, i % 2 ? 0xf2ead2 : 0xd9e4e6, 0x6b5a42);
     cap(k, 0xd8ceb2, 0xf6f0dc);
     k.on("head").both(s => {
@@ -182,15 +280,15 @@ function costumes(k, up) {
     });
     k.spike(0xe8a73a, [0, 1.058, .205], [0, .985, .262], .030, { tip: 0x9c6a1c });
     locks(k, owl), mantle((at, rot, i) => owl(at, rot, .42, i));
-    k.on("foreL").both(s => [24, 52, 80].forEach((a, i) => owl(up([s * .02 - .04, .60 - i * .03, -.02]), [-30, 0, s * -a], [.26, .30, .26][i], i)));
+    k.on("staff").both(s => [24, 52, 80].forEach((a, i) => owl(up([s * .02 - .04, .60 - i * .03, -.02]), [-30, 0, s * -a], [.26, .30, .26][i], i)));
   });
 }
 // Spell power: river stones with a rune in the spell's colour, one more each level.
 function power(k) {
   const stone = (glow, [x, y, z], size) => { k.ball(0x6f6d60, [x, y, z], [size, size * 1.25, size * .8], { tip: 0xa3a08c, detail: size > .08 ? 1 : 0 }); k.gem(glow, [x, y, z + size * .55], size * .5, size * .95); };
   for (const [spell, glow] of [["haste", 0xffb52e], ["shield", 0x9fb8ff], ["heal", 0x8dff6a], ["ward", 0x9fe8ff]]) k.gear("spell", spell, () => {
-    k.gear("power", 1, () => stone(glow, [.125, .455, .185], .050));
-    k.gear("power", 2, () => k.both((s, side) => stone(glow, [s * .152, .640, .200], .058)));
+    k.gear("power", 1, () => { k.on("hips"); stone(glow, [.125, .455, .185], .050); });
+    k.gear("power", 2, () => k.on("chest").both(s => stone(glow, [s * .152, .640, .200], .058)));
     k.gear("power", 3, () => k.on("halo").both(s => stone(glow, [s * .30, 1.14, -.26], .080)));
     k.gear("power", 4, () => { stone(glow, [0, 1.36, -.32], .095); k.ring(BARK, [0, 1.10, -.28], .27, .022, { rot: [12, 0, 0], tip: 0x8d683d }); });
   });
@@ -199,7 +297,7 @@ function power(k) {
 function casting(k, up) {
   k.gear("casting", 1, () => { for (const [x, y, z] of [[-.10, .790, -.250], [0, .840, -.270], [.10, .790, -.250]]) k.on("chest").limb(IVORY, [[x - .055, y - .012, z], [x + .055, y + .012, z]], [.036, .036], { n: 8, tip: PALE }).limb(REDTIP, [[x - .012, y, z], [x + .012, y, z]], [.040, .040], { n: 8 }); });
   k.gear("casting", 2, () => {
-    rope(k.on("foreL"), up([0, .270, 0]), .040, .020, { n: 8, rot: [92, 0, -4] });
+    rope(k.on("staff"), up([0, .270, 0]), .040, .020, { n: 8, rot: [92, 0, -4] });
     for (const [x, c] of [[-.05, 0xd9482a], [0, 0xf0bf3c], [.05, 0x1f62c4]]) k.plate(c, [[-.02, 0], [.02, 0], [.035, -.12], [0, -.22], [-.035, -.12]], .012, { at: up([x, .265, .045 - Math.abs(x) * .3]), rot: [-6, x * 300, x * 160] });
   });
   k.gear("casting", 3, () => k.on("hips").box(DARK, [.232, .350, .020], [.060, .200, .165], { rot: [0, -8, 14], tip: BARK }).box(IVORY, [.232, .352, .026], [.040, .180, .165], { rot: [0, -8, 14] }).box(CORD, [.258, .350, .020], [.014, .060, .060], { rot: [0, -8, 14] }));

@@ -53,14 +53,19 @@ every frame.
   eyes, straps; outfit.js skulls, bones, rocks, armour, robes, capes and wings.
   A body of the four on the menu is 6,400-7,700 triangles, with everything
   trained 8,000-10,000 (the troll 8,600 and 11,600; the orc 9,500 and 13,500; the shaman, dressed anew for
-  each spell, 9,400-10,300 and up to 12,000); the others are 4,900-12,500. Rings along a path have to
+  each spell, 11,200-12,000 and up to 13,600, 1,800 of it for the paint on its skin); the others are 4,900-12,500. Rings along a path have to
   go forward all the time, or the part turns inside out.
 - The troll walks on all fours (troll.js). Its fists and feet are set on the ground
   by `rig.plant` after the hips and chest have moved, so the rump can swing without
   anything sliding; a change to `step` or `duty` needs no other number changed.
-- The orc has a walk of its own as well (orc.js, `sole` and `march`): heel first, the
-  weight falling on every step, off over the ball of the foot. `sole` gives the path of
+- The orc has a walk of its own as well (orc.js, `march`): heel first, the
+  weight falling on every step, off over the ball of the foot. `tread` (figure.js) gives the path of
   the ankle; what touches the ground goes back at the pace the orc goes forward.
+- The shaman (shaman.js) is drawn on a straight back; `hunch` then bends it, with all it
+  wears and its joints, so new clothes need no thought of the hump. Its tattoos are
+  painted by `Cut.ink`: a field in the shape of the sign cuts the facets along its edge and
+  colours what is inside. Its walk (`gait`) goes round once in four steps, and the staff stands
+  still on the ground for one of them. `STRIDE.step` and `STAFF` set how far they reach.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in

@@ -2,7 +2,7 @@
 // a shelf, a jaw that juts past it, hides and hammered iron, and an axe with bites out of its edge.
 import { biped, METAL } from "./kit.js";
 import { flip, hoop, minus, mould, plus, unit } from "./cut.js";
-import { band, boot, ear, earring, eye, figure, fingers, fitted, flesh, palm, strap, TAU, TOOTH } from "./figure.js";
+import { band, boot, ear, earring, eye, figure, fingers, fitted, flesh, palm, strap, tread, TAU, TOOTH } from "./figure.js";
 import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, MOSS, LICHEN, IVORY } from "./parts.js";
 
 const RAD = Math.PI / 180, SKIN = 0x7e9064, LIGHT = 0xa5ac84, SHADE = 0x62734e, LEATHER = 0x5d3a24, TAN = 0x8a5a38, UMBER = 0x33211a, HIDE = 0x5a4636, FUR = 0x6d543c, TIPS = 0xa08258;
@@ -54,25 +54,9 @@ export function orc() {
   return k.creature("gd2-orc", 1.3, march);
 }
 
-// The walk. Each foot comes down on its heel, stands, and rolls off over the ball; what touches
-// the ground goes back at just the pace the orc goes forward. The weight falls on every step.
-const BALL = .135, HEEL = -.080, STRIDE = { speed: 1.4, step: .54, duty: .58, lift: .060 };
-const ease = u => (u = Math.min(1, Math.max(0, u)), u * u * (3 - 2 * u));
-function sole(t) {
-  const { step, duty, lift } = STRIDE, high = JOINTS.foot[1];
-  // Where the ankle is while the foot stands, from 0 where it lands to 1 where it leaves.
-  const stand = u => {
-    const pitch = u < .2 ? -20 * (1 - ease(u / .2)) : 44 * ease((u - .55) / .45) * ease((u - .55) / .45), at = pitch > 0 ? BALL : HEEL, c = Math.cos(pitch * RAD), s = Math.sin(pitch * RAD);
-    return { y: high * c + at * s - high, z: (.5 - u) * step + at + high * s - at * c, pitch };
-  };
-  if (t < duty) { const p = stand(t / duty); return { ...p, toe: Math.max(0, p.pitch) }; }
-  const u = (t - duty) / (1 - duty), a = stand(1), b = stand(0), pace = -step / duty * (1 - duty), e = ease(u);
-  return {
-    y: a.y + (b.y - a.y) * e + Math.sin(Math.PI * u) * lift,
-    z: a.z * (1 - e) + b.z * e + pace * u * (1 - u) * (1 - 2 * u) * .8,
-    pitch: a.pitch * (1 - ease(u * 1.5)) + b.pitch * ease(u * 2 - 1), toe: a.pitch * (1 - ease(u * 2.5))
-  };
-}
+// The walk; the weight falls on every step.
+const BALL = .135, STRIDE = { speed: 1.4, step: .54, duty: .58, lift: .060 };
+const sole = tread({ ...STRIDE, high: JOINTS.foot[1], ball: BALL, heel: -.080, land: 20, leave: 44 });
 function march(rig) {
   const { speed, step, duty } = STRIDE, round = (t, at, n = 1) => Math.cos((t - at) * n * TAU);
   const clips = biped({
