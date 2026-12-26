@@ -9,7 +9,6 @@ import { obstacleCoverageDefault, safeObstacleCoverage, matchObstacles, checkpoi
 import { soloWave } from "../rules/waves.js";
 import { Field } from "../rules/field.js";
 import { Bot, BOT_LEVELS, botLevel } from "../rules/bot.js";
-import { tokenHash } from "./reconnect.js";
 import { VERSION } from "../version.js";
 export const SEAT_COLORS = [3900150, 15680580, 2278750, 16102145];
 export const MAX_SEATS = 4;
@@ -133,7 +132,6 @@ export const Match = class {
     this.incomingRates = new Map();
     this.version = VERSION;
     this.seatClaims = new Map();
-    this.identityRequests = new Map();
     this.transportReady = true;
     this.connectionReady = true;
     // Whether the host has answered since this line came up, and has ever given a seat.
@@ -191,7 +189,7 @@ export const Match = class {
     if (net.isHost) {
       for (const player of net.players) this.addSeat(player.id, player.username || "Player " + player.id);
       const own = net.players.find(player => player.id === net.me);
-      if (net.identity && own?.userId) this.seatClaims.set(this.mySeat, {hash: net.identity.hash, userId: own.userId});
+      if (net.identity && own?.userId) this.seatClaims.set(this.mySeat, {userId: own.userId});
       this.publish();
     }
   }
@@ -411,7 +409,7 @@ export const Match = class {
       this.botFields.delete(existing.seat);
       this.pilots.delete(existing.seat);
       this.syncOwnField();
-    } else if (this.phase === "lobby" && !existing) {
+    } else if (this.phase === "lobby" && !existing && !this.claimedSeat(player.userId)) {
       if (this.seats.length >= MAX_SEATS) {
         const bot = [...this.seats].reverse().find(seat => seat.bot);
         if (bot) this.seats = this.seats.filter(seat => seat !== bot);
@@ -439,35 +437,53 @@ export const Match = class {
       this.wire({t: "Z", error: null, seat: seat.seat, lastIntent: this.lastIntent.get(player.id) || 0}, player.id, "Z");
     }
   }
-  async receiveIdentity(message, sender) {
+  // A seat goes by its player's AppFold account, which the relay vouches for: the
+  // same account has it again from any tab or device, under any player number.
+  claimedSeat(userId) {
+    const claim = userId && [...this.seatClaims].find(([, claim]) => claim.userId === userId);
+    return claim ? this.seatOf(claim[0]) : null;
+  }
+  receiveIdentity(message, sender) {
     const player = this.net.players.find(player => player.id === sender);
-    if (!player?.userId || !/^[a-f0-9]{64}$/.test(message.token || "")) return;
-    const request = {};
-    this.identityRequests.set(sender, request);
-    const hash = await tokenHash(message.token);
-    if (this.identityRequests.get(sender) !== request || !this.net.isHost ||
-      this.closedReason !== null || !this.net.players.some(other => other.id === sender)) return;
-    const claim = [...this.seatClaims].find(([, value]) => value.hash === hash && value.userId === player.userId);
-    let seat = claim && this.seatOf(claim[0]);
+    if (!player?.userId || this.closedReason !== null) return;
+    let seat = this.claimedSeat(player.userId);
+    const returning = !!seat;
     let error = null;
+    if (!seat) {
+      seat = this.seats.find(other => other.pid === sender && !other.bot);
+      if (seat && this.seatClaims.has(seat.seat)) {
+        // The number passed to somebody else. The seat waits for its own player.
+        seat.pid = null;
+        seat.disconnected = true;
+        seat = null;
+        this.publish();
+      }
+      // A line that dropped in the lobby gave its seat up.
+      if (!seat && this.phase === "lobby") {
+        this.onJoin(player);
+        seat = this.seats.find(other => other.pid === sender && !other.bot);
+      }
+    }
     if (message.resume && (!seat || !["lobby", "count", "play"].includes(this.phase))) error = "Your previous game has ended or your seat is no longer available.";
     // Tabs from before the check send no version. Whoever is playing already stays.
-    if (!claim && !message.resume && (Number(message.version) || 0) < this.version) error = "Your game is an older version than the host's. Reload the page, then join again.";
-    if (!error && !seat) {
-      seat = this.seats.find(other => other.pid === sender && !other.bot);
-      if (seat && this.seatClaims.has(seat.seat)) error = "This seat belongs to another identity.";
-      else if (seat) this.seatClaims.set(seat.seat, {hash, userId: player.userId});
-    }
+    else if (!returning && (Number(message.version) || 0) < this.version) error = "Your game is an older version than the host's. Reload the page, then join again.";
     if (!error && seat) {
       const oldPid = seat.pid;
+      this.seatClaims.set(seat.seat, {userId: player.userId});
       seat.pid = sender;
       if (seat.bot) seat.ready = false;
       seat.bot = false;
       seat.disconnected = false;
+      seat.exited = false;
       seat.name = player.username || seat.name.replace(/ \(bot\)$/, "");
       this.botFields.delete(seat.seat);
       this.pilots.delete(seat.seat);
-      if (oldPid !== sender) this.lastIntent.delete(sender);
+      if (oldPid !== sender) {
+        this.lastIntent.delete(sender);
+        // A host whose own seat moved goes on hosting, and watches.
+        if (oldPid !== this.net.me && this.net.players.some(other => other.id === oldPid && other.userId === player.userId))
+          this.wire({t: "Z", error: "You went on playing in another tab or on another device. Press Reconnect to play here.", moved: true, seat: null, lastIntent: 0}, oldPid);
+      }
       this.syncOwnField();
       this.publishBaseline(sender);
       return;
@@ -541,8 +557,13 @@ export const Match = class {
     this.resetGeneration();
     this.ui.on("field", null);
     this.seats = this.seats.filter(seat => !seat.name.endsWith(" (bot)"));
+    for (const seat of this.seatClaims.keys()) if (!this.seatOf(seat)) this.seatClaims.delete(seat);
     for (const seat of this.seats) seat.out = seat.place = null;
-    for (const player of this.net.players) if (!this.seats.some(seat => seat.pid === player.id)) this.addSeat(player.id, player.username || "Player " + player.id);
+    for (const player of this.net.players) {
+      if (this.seats.some(seat => seat.pid === player.id) || this.claimedSeat(player.userId)) continue;
+      const seat = this.addSeat(player.id, player.username || "Player " + player.id);
+      if (seat && player.userId) this.seatClaims.set(seat.seat, {userId: player.userId});
+    }
     this.publish();
   }
   // Everyone is ready before the building time is over: the clock jumps to 0:00, and
@@ -722,7 +743,7 @@ export const Match = class {
     const seat = this.seats.find(seat => seat.pid === sender && !seat.bot);
     if (action.gen !== this.gen) error = "stale generation";
     else if (!Number.isSafeInteger(action.id) || action.id < 1) error = "invalid action id";
-    else if (!seat || seat.disconnected || action.seat !== seat.seat || this.net.secureSeats && !this.seatClaims.has(seat.seat)) error = "not your seat";
+    else if (!seat || seat.disconnected || action.seat !== seat.seat || this.net.secureSeats && this.claimedSeat(this.net.players.find(player => player.id === sender)?.userId) !== seat) error = "not your seat";
     else if (action.id <= (this.lastIntent.get(sender) || 0)) error = "duplicate or stale action";
     else {
       // Invalid actions consume their id too; they can never be replayed later.
@@ -1103,7 +1124,7 @@ export const Match = class {
     if (message.t === "Q") {
       if (host) {
         const seat = this.seats.find(other => other.pid === sender);
-        if (seat) { seat.exited = true; this.seatClaims.delete(seat.seat); this.publishCheckpoint(); }
+        if (seat) { seat.exited = true; this.publishCheckpoint(); }
       }
       return;
     }

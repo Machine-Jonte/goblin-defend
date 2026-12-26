@@ -19,8 +19,8 @@ function relay() {
     const copy = JSON.parse(JSON.stringify(data));
     queueMicrotask(() => line.up && line.emit("message", copy, from));
   };
-  relay.enter = username => {
-    const id = lines.size + 1, listeners = {};
+  relay.enter = (username, id = lines.size + 1) => {
+    const listeners = {};
     const line = {id, userId: "user-" + username, username, up: true, listed: true,
       emit: (event, ...args) => { for (const fn of listeners[event] || []) fn(...args); }};
     lines.set(id, line);
@@ -48,14 +48,15 @@ function relay() {
   return relay;
 }
 
-async function client(room, username) {
-  const line = room.enter(username), identity = await seatIdentity(), heard = [];
+async function client(room, username, {version, id, record} = {}) {
+  const line = room.enter(username, id), identity = seatIdentity(record), heard = [];
   const match = new Match(wrapRoom(line.room, identity), {on: (...args) => heard.push(args)}, 0, {checkpointCount: 0});
+  if (version !== undefined) match.version = version;
   if (!line.room.isHost) match.identify();
   return {line, match, heard, identity};
 }
 
-async function game() {
+async function game(hostVersion, guestVersion) {
   const room = relay(), all = [];
   const run = async seconds => {
     for (let i = 0; i < seconds * 20; i++) {
@@ -64,9 +65,9 @@ async function game() {
       await new Promise(resolve => setImmediate(resolve));
     }
   };
-  all.push(await client(room, "Grub"));
-  all.push(await client(room, "Snag"));
-  return {room, run, host: all[0], guest: all[1]};
+  all.push(await client(room, "Grub", {version: hostVersion}));
+  all.push(await client(room, "Snag", {version: guestVersion}));
+  return {room, run, all, host: all[0], guest: all[1]};
 }
 
 async function builds({run, host, guest}, c, r, why) {
@@ -153,11 +154,8 @@ async function started(lose) {
 
   // A tab left open since an older release is told to reload; one from before the
   // check sends no version. The same version and a newer one get in.
-  for (const [version, told] of [[undefined, true], [100, true], [200, false], [300, false]]) {
-    play = await game();
-    play.host.match.version = 200;
-    play.guest.match.version = version;
-    play.guest.match.identify();
+  for (const [version, told] of [[null, true], [100, true], [200, false], [300, false]]) {
+    play = await game(200, version);
     await play.run(1);
     const answers = play.guest.heard.filter(([event]) => event === "identity").map(([, message]) => message.error);
     assert.equal(answers.some(error => /older version than the host's\. Reload the page/.test(error)), told, "Version " + version);
@@ -175,6 +173,118 @@ async function started(lose) {
   play.room.back(play.guest.line);
   await play.run(1);
   await builds(play, 4, 7, "An older player whose line dropped mid-match");
-  console.log("PASS: a player on an older version is told to reload; a joining player builds, and again after lost lines, a lost hello, a lost answer, an older tab and a host change; an endless wait says what to do.");
+
+  // Whoever left a match has their seat again however they come back. The relay may
+  // give them their old number or a new one, and may not have noticed they left.
+  const left = (play, gone) => { gone.line.up = gone.line.listed = false; play.host.match.onLeave({id: gone.line.id}); };
+  const rejoin = async (play, username, options) => {
+    play.all.splice(play.all.indexOf(play.guest), 1);
+    const back = await client(play.room, username, options);
+    play.all.push(back);
+    await play.run(1);
+    return back;
+  };
+  const errors = player => player.heard.filter(([event, message]) => event === "identity" && message.error).map(([, message]) => message.error);
+  for (const id of [2, undefined]) for (const reconnect of [true, false]) for (const noticed of [true, false]) {
+    const why = `Back ${reconnect ? "with Reconnect" : "from the game list"}, ${id ? "old" : "new"} number, ${noticed ? "" : "not "}seen leaving`;
+    play = await started();
+    await builds(play, 4, 7, why);
+    if (noticed) left(play, play.guest);
+    else play.guest.line.up = false;
+    play.guest = await rejoin(play, "Snag", {id, record: reconnect ? play.guest.identity : null});
+    assert.deepEqual(errors(play.guest), [], why);
+    assert.equal(play.guest.match.mySeat, 2, why);
+    assert(play.guest.match.field.towers.has(81), why + ": the tower still stands");
+    await builds(play, 2, 7, why);
+  }
+
+  // The reload that a new version asks for, with an older host still playing on.
+  for (const [hostVersion, version] of [[200, 200], [200, 300]]) {
+    play = await game(hostVersion, 200);
+    await play.run(3);
+    play.host.match.start();
+    await play.run(1);
+    left(play, play.guest);
+    play.guest = await rejoin(play, "Snag", {id: 2, version});
+    assert.deepEqual(errors(play.guest), []);
+    await builds(play, 4, 7, "Back after a version reload");
+  }
+
+  // Turned away for an old version, then back from the reload the message asks for.
+  play = await game(200, 100);
+  await play.run(1);
+  assert.match(errors(play.guest)[0], /older version/);
+  left(play, play.guest);
+  play.guest = await rejoin(play, "Snag", {id: 2, version: 200});
+  assert.deepEqual(errors(play.guest), []);
+  play.host.match.start();
+  await play.run(1);
+  await builds(play, 4, 7, "Turned away, reloaded and joined");
+
+  // A second tab or device: the newest one plays, the older one is told, and in the
+  // lobby the account does not get two seats.
+  for (const lobby of [true, false]) {
+    play = lobby ? await game() : await started();
+    await play.run(1);
+    const first = play.guest;
+    play.guest = await rejoin(play, "Snag");
+    assert.equal(play.host.match.seats.length, 2);
+    assert.match(errors(first).join(), /another tab or on another device/);
+    left(play, first);
+    if (lobby) play.host.match.start();
+    await play.run(1);
+    await builds(play, 4, 7, "A second device" + (lobby ? " in the lobby" : ""));
+  }
+
+  // A page reloaded in the lobby.
+  play = await game();
+  await play.run(1);
+  left(play, play.guest);
+  play.guest = await rejoin(play, "Snag", {id: 2, record: play.guest.identity});
+  assert.deepEqual(errors(play.guest), []);
+  play.host.match.start();
+  await play.run(1);
+  await builds(play, 4, 7, "Reconnect in the lobby");
+
+  // Exit Game hands the seat to a bot; coming back takes it from the bot.
+  play = await started();
+  play.guest.match.wire({t: "Q"}, "host");
+  await play.run(.2);
+  left(play, play.guest);
+  assert(play.host.match.seatOf(2).bot);
+  play.guest = await rejoin(play, "Snag");
+  assert(!play.host.match.seatOf(2).bot);
+  assert.equal(play.guest.match.mySeat, 2);
+  await builds(play, 4, 7, "Back after Exit Game");
+
+  // Somebody else, even with the old number and a copied token, only watches or gets
+  // a no. The seat still waits for its own player.
+  for (const id of [2, undefined]) for (const copied of [true, false]) {
+    play = await started();
+    const own = play.guest;
+    left(play, own);
+    const other = play.guest = await rejoin(play, "Moss", {id, record: copied ? own.identity : null});
+    assert.equal(other.match.mySeat, null);
+    assert.equal(errors(other).length > 0, copied);
+    assert.equal(play.host.match.receiveIntent({id: 99, gen: play.host.match.gen, seat: 2, kind: "build", c: 4, r: 7, type: "watch"}, other.line.id), "not your seat");
+    left(play, other);
+    play.guest = await rejoin(play, "Snag");
+    assert.equal(play.guest.match.mySeat, 2);
+    await builds(play, 4, 7, "The owner after a stranger");
+  }
+
+  // Someone who came to watch gets a seat in the next match, and can play in it.
+  play = await started();
+  play.guest = await client(play.room, "Moss");
+  play.all.push(play.guest);
+  await play.run(1);
+  assert.equal(play.guest.match.mySeat, null);
+  play.host.match.backToLobby();
+  play.host.match.start();
+  await play.run(1);
+  assert.equal(play.guest.match.mySeat, 3);
+  await builds(play, 4, 7, "A watcher in the next match");
+
+  console.log("PASS: a player on an older version is told to reload; a joining player builds, and again after lost lines, a lost hello, a lost answer, an older tab and a host change; the same account has its seat again after a reload, from the list, on another device and after Exit Game, and nobody else does; an endless wait says what to do.");
   process.exit(0);
 })().catch(error => { console.error(error); process.exit(1); });

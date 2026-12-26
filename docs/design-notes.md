@@ -829,11 +829,14 @@ build/upgrade/sell/send intents and render read-only authoritative mirrors and
 interpolated rival snapshots. Complete sequenced checkpoints support existing
 host handoff/loss; compact display snapshots never replace migration state.
 
-Same-device reconnect stores a room ID and private random token, never local
-gameplay. The host binds its SHA-256 hash to the SDK-trusted account ID and
-original seat. Migration carries hashes/account bindings, not private tokens.
+A seat goes by its player's AppFold account ID, which the SDK vouches for, and
+by nothing else: the same account gets it back after a reload, from the game
+list, in another tab or on another device. One account has one seat, and the
+newest tab plays. The browser stores the room ID for the Reconnect button, never
+gameplay; the random token beside it is only for hosts on v1.59 and older.
 Returning players receive current host-owned state and stop bot control.
-Intentional exit revokes the claim and removes the menu entry. Completed and
+Intentional exit removes the menu entry and lets a bot play on; joining from the
+list takes the seat back from it. Completed and
 explicitly closed games clear it too; exhausted transport retries retain it
 and show Connection lost rather than incorrectly declaring the game ended.
 Thumbnail PNGs are session-cached to avoid repeated reload GPU readbacks.
