@@ -9,7 +9,7 @@
 // upgraded again; this one skips what it cannot use and keeps choosing.
 import { START, UNITS, TOWERS, WAVE_LIMIT, sellValue, buildAllowance, sendAllowance } from "./config.js";
 import { cellIndex } from "./path.js";
-import { WAVE_WAIT, waveWait } from "./orders.js";
+import { WAIT_STEP, WAVE_WAIT, marchTime, waveWait } from "./orders.js";
 import { goblinWait, throwPlaces } from "./throws.js";
 import { RESEARCH, RESEARCH_KEYS, towerUnlocked } from "./research.js";
 import { TRAINING_KEYS, packSize, trainingCost } from "./training.js";
@@ -25,7 +25,7 @@ export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
 // further tower of a kind is worth to it. jobs: how often it gives its orcs something to do.
 // traps: how many of each trap it lays, from round trapsFrom on. sly: whether it moves them
 // about, and sends a goblin ahead into a rival's snare. throws: how often a troll of its
-// throws goblins. nets: how many nets it lays once trolls come.
+// throws goblins. nets: how many nets it lays once trolls throw here.
 const LEVELS = {
   easy: {think: 2, sends: 0.6, trains: 0.05, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85, jobs: .3, traps: 0, sly: false, throws: .15, nets: 0,
     roster: ["archer", "mage", "siege", "poison"]},
@@ -104,7 +104,7 @@ export const Bot = class {
     this.drilled = 0;
     // The round it last saw to its traps, and those it last met each kind at a rival's.
     this.trapRound = 0;
-    this.met = {snare: -1, mud: -1, net: -1};
+    this.met = {snare: -1, mud: -1, net: -1, throw: -1};
     // What has been sent at it, by gold; the last rounds count most.
     this.faced = {goblin: 0, orc: 0, troll: 0, shaman: 0};
   }
@@ -191,7 +191,8 @@ export const Bot = class {
     if (this.rand() < L.throws * (this.lately("net") ? .5 : 1)) this.aimThrow(rivals);
   }
   // Has a troll throw goblins over one rival's towers, from one of the better places: which
-  // is up to chance, or a net would soon be there. The goblins set out late enough for it.
+  // is up to chance, or a net would soon be there. The goblins go last and set out late
+  // enough for it, as a wait holds back all that comes behind it.
   aimThrow(rivals) {
     const f = this.f, alive = rivals.filter(field => !field.dead), first = unit => f.outbox.findIndex(([key]) => key === unit);
     if (!alive.length || first("troll") < 0 || first("goblin") < 0) return;
@@ -199,17 +200,22 @@ export const Bot = class {
     const place = this.pickThrow(throwPlaces(alive[Math.floor(this.rand() * alive.length)]).filter(place => goblinWait(place) <= Math.min(free, 12)));
     if (!place) return;
     f.arrangeWave({at: first("troll"), unit: "troll", to: 0, job: "throw", spot: place.at});
-    f.arrangeWave({at: first("goblin"), unit: "goblin", wait: goblinWait(place)});
+    const goblins = f.outbox.findLastIndex(([key]) => key === "goblin");
+    const ahead = f.outbox.reduce((sum, entry, i) => sum + (i && i !== goblins ? marchTime(entry) : 0), 0);
+    const wait = Math.max(0, Math.ceil((goblinWait(place) - ahead) / WAIT_STEP) * WAIT_STEP);
+    f.arrangeWave({at: goblins, unit: "goblin", to: f.outbox.length - 1, wait});
   }
   pickThrow(places) {
     const most = Math.max(...places.map(({gain}) => gain)), good = places.filter(({gain}) => gain >= most * .6);
     return good[Math.floor(this.rand() * good.length)];
   }
-  // Rivals' traps are secret until they have acted; it remembers those that did.
+  // Rivals' traps are secret until they have acted; it remembers those that did, and when a
+  // troll last stood here to throw.
   watch(rivals = []) {
     for (const field of rivals) for (const tower of field.towers.values()) if (tower.seen) this.met[tower.type] = this.f.round;
+    if (this.f.creeps.some(creep => creep.place)) this.met.throw = this.f.round;
   }
-  lately(trap) { return this.met[trap] >= this.f.round - 1; }
+  lately(what, rounds = 1) { return this.met[what] >= this.f.round - rounds; }
   // Gives its orcs their jobs: one looks after the shaman, or else a troll, and one brings
   // a plank when a rival had mud.
   command() {
@@ -342,8 +348,8 @@ export const Bot = class {
       const [{cell}] = places.splice(Math.floor(this.rand() * places.length), 1);
       if (!f.build(...cell, type)) break;
     }
-    // Nets where it would have its own trolls throw from, or the goblins land.
-    if (!this.faced.troll) return;
+    // Once trolls have thrown here: nets where it would have its own throw from, or the goblins land.
+    if (!this.lately("throw", 3)) return;
     const spots = throwPlaces(f).flatMap(({at, to, gain}) => [{at, gain}, {at: to, gain}]).filter(({at}) => !f.whyNot(...at, "net"));
     while (spots.length && laid("net").length < L.nets) if (!f.build(...this.pickThrow(spots).at, "net")) break;
   }

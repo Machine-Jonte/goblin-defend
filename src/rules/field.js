@@ -25,7 +25,7 @@ const EVENT_FIELDS = {
   snare: ["c", "r"],
   plank: ["c", "r"],
   net: ["c", "r", "x", "y"],
-  throw: ["x", "y"]
+  throw: ["x", "y", "to"]
 };
 // Combat effects are only worth sending while they can still be shown.
 export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "blast", "cast", "snare", "plank", "net", "throw"].includes(kind) ? .4 : 2;

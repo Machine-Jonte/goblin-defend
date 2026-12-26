@@ -58,6 +58,9 @@ export function arrange(queue, { at, to = at, job, wait, spot }) {
   return joinGroups(queue, to);
 }
 
+// About how many seconds a group needs to come out, its wait included.
+export const marchTime = ([unit, count, { wait = 0 } = {}]) => wait + count * UNITS[unit].n * WAVE_GAP * (UNITS[unit].close ?? 1) / UNITS[unit].speed;
+
 // Everything in the queue in the order it comes out: [{spec, gap, wait}], where `gap` is how
 // many seconds it needs to get out of the way and `wait` what comes before it on top.
 // `specsOf(unit)` are the creatures of one unit bought. Each guard joins the first unit of

@@ -311,6 +311,7 @@ const heard = (field, counts = {}) => {
   });
   assert.equal(counts.throw, UNITS.goblin.n);
   assert.equal(field.eventLog.filter(([, , kind]) => kind === "throw").length, UNITS.goblin.n);
+  assert(field.eventLog.filter(([, , kind]) => kind === "throw").every(([, , , {to}]) => to.length === 2), "They see where to, as the troll turns that way");
   assert(flew && stood > .5 && stood < THROW_WAIT, String(stood));
   // The goblins save the way they are thrown over.
   const time = queue => { const other = winding(); other.receiveWave(queue, 2); let t = 0; for (; other.queue.length || only(other, "goblin").length; t += TICK) other.step(); return t; };
