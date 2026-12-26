@@ -175,33 +175,52 @@ Lilita One, bundled unmodified; body text stays in the system font.
 
 ## Rounds and gold
 
-A match runs in rounds (`src/rules/config.js`). Round 1 is the 60-second
-building time; every later round lasts 30 seconds (`ROUND_SECONDS`). Each
-round pays every player the same two sums, both growing round by round:
+A match runs in rounds (`src/rules/rounds.js`). Each has two parts:
+
+1. The sending phase: 30 seconds (`ROUND_SECONDS`) to queue units. It ends early
+   when everyone has pressed Ready. Before the first wave it is the 60-second
+   building time, which Ready cuts short too.
+2. The wave: every queue walks out, and the next sending phase starts once every
+   board of a player still in the game is clear, each creature killed or through
+   the exit. There is no time limit.
+
+A player whose own board is clear can queue for the next wave and press Ready while
+others still fight. If everyone is ready by the time the last board is clear, the
+next wave leaves at once. Nobody can queue with creatures on their own board.
+Ready can be taken back, and the queue can still change after it. Bots queue as soon
+as their board is clear and are then ready; a wave is only called early if a
+player who is there wants it. A player who lost their connection counts as ready, but
+their board has to be clear like any other.
+
+Each round pays every player the same two sums, both growing round by round:
 
 - Build gold pays for towers and barricades. What is left carries over, and
   selling a tower pays back into it.
-- Send gold pays for units. What is left when the round ends is lost.
+- Send gold pays for units. What is left when the wave sets out is lost.
 
 There is no other gold: sending does not raise income, and a killed creature
 pays nothing.
 
 Units bought during a round wait in the sender's queue (`Field.outbox`), can
-be taken back until the round ends, and then walk out together to every living
+be taken back until the wave sets out, and then walk out together to every living
 rival, in the order they were bought. A creature gets `WAVE_GAP` tiles ahead
 before the next one comes out; a big wave closes up to fit `WAVE_SPREAD`.
 "Same again" queues the last wave as far as the gold goes. A wave holds
 at most `WAVE_LIMIT` creatures and is through the gate within `WAVE_SPREAD`
-seconds, so waves do not run into each other at the gate.
+seconds.
 
-Only the waves follow the timer. Building, upgrading and selling are open at
-all times, also while creatures walk; a build that would cut a creature off
-from its checkpoints or the exit is refused.
+Creatures grow 15% a round (`unitGrowth`), counted in rounds and not by the clock,
+so a slow fight does not make the next wave stronger.
 
-The host's fields end their own rounds from the match clock, and the match
-hands the waves over once all fields have reached the same moment. Queue,
-round and both purses travel in the snapshots, so a guest sees them at once
-and a new host carries on with them.
+Building, upgrading, selling, research and training are open at all times, also
+while creatures walk; a build that would cut a creature off from its checkpoints or
+the exit is refused.
+
+The host steps the rounds (`Match.stepRounds`) once all fields have reached the same
+moment, and then hands the waves over. Queue, round, both purses and the creatures
+left travel in the snapshots, the end of the sending phase and who is ready in the
+lobby message and the checkpoint, so a guest sees them at once and a new host
+carries on with them.
 
 Both sums, and all other numbers, were set by playing whole matches without a
 screen; see "How it is balanced".
@@ -342,7 +361,13 @@ Every pairing plays the same maps from both sides. Add part names and a number o
 to run less (`npm run balance mazes 24`). `tests/ends.cjs` plays a few such matches in
 the normal test run.
 
-The last full run, 24 games a pairing, 7128 matches:
+Since waves wait for every board to be clear, matches take longer than in the run below.
+A short run (4 games a pairing, 1188 matches, nobody pressing Ready) had a median of
+22.5 minutes, half between 18 and 29, the longest 72. Prices and strengths were left as
+they are.
+
+The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
+matches:
 
 - Every match ended. The longest took 30 minutes; half took 9.5 to 13.5, the
   median 11. Between even, careful players it is 13 to 14.

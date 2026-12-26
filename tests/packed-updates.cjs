@@ -21,7 +21,7 @@ const packedRoom = (ids = [1, 2], bots = 0) => {
 const crowd = (host, seat, rounds = 4) => {
   const field = host.authoritativeFields.get(seat), other = host.seats.find(player => player.seat !== seat).seat;
   field.lives = 5000;
-  for (let i = 0; i < rounds; i++) for (const unit of Object.keys(UNITS)) field.receive(unit, other, Math.max(1, field.T));
+  for (let i = 0; i < rounds; i++) for (const unit of Object.keys(UNITS)) field.receive(unit, other, 1 + Math.floor(field.T / 30));
 };
 const furnish = field => {
   field.gold = 1e6;
@@ -118,7 +118,7 @@ function play() {
 
   // Every own action shows before the host has heard of it.
   const own = host.authoritativeFields.get(2);
-  own.gold = 5000; own.sendGold = 100; run(room, .2);
+  own.gold = 5000; own.sendGold = 100; own.queue = []; own.creeps = []; run(room, .2);
   const gold = guest.field.gold;
   const free = [];
   for (let r = 1; r < 14; r++) for (let c = 0; c < 11; c++) if (!own.whyNot(c, r, "archer")) free.push([c, r]);

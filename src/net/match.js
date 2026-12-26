@@ -4,6 +4,7 @@ import { snapshotDelta, applyDelta } from "./delta.js";
 import { packArena, unpackArena, packText, unpackText } from "./compact.js";
 import { SETUP_SECONDS, UNITS, TOWERS } from "../rules/config.js";
 import { packSize } from "../rules/training.js";
+import { Rounds } from "../rules/rounds.js";
 import { obstacleCoverageDefault, safeObstacleCoverage, matchObstacles, checkpointsDefault, safeCheckpointCount, matchCheckpoints, buildSpec, simulationCopy } from "../rules/catalog.js";
 import { soloWave } from "../rules/waves.js";
 import { Field } from "../rules/field.js";
@@ -71,6 +72,7 @@ export const Match = class {
     this.botFields = new Map();
     this.pilots = new Map();
     this.launches = [];
+    this.rounds = new Rounds();
     this.autopilot = false;
     this.obstacles = [];
     this.obstacleCoverage = safeObstacleCoverage(coverage);
@@ -202,6 +204,7 @@ export const Match = class {
   // The rounds a solo player has come through: all but the one running.
   get roundsSurvived() { return this.soloRound - 1; }
   resetGeneration() {
+    this.rounds = new Rounds();
     this.soloRound = 1;
     this.pendingIntents.clear();
     this.predictions.clear();
@@ -347,7 +350,7 @@ export const Match = class {
       setupDeadline: this.setupDeadline, obstacleCoverage: this.obstacleCoverage,
       obstacleSeed: this.obstacleSeed, obstacles: this.obstacles,
       checkpointCount: this.checkpointCount, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval,
-      seats: simulationCopy(this.seats), winner: this.winner,
+      seats: simulationCopy(this.seats), winner: this.winner, until: this.rounds.until,
       T: this.phase === "lobby" ? 0 : this.hostT()
     }, "all", "L");
     this.ui.on("state", this);
@@ -384,6 +387,7 @@ export const Match = class {
   onJoin(player) {
     const existing = this.seats.find(seat => seat.pid === player.id);
     if (!this.net.secureSeats && existing && existing.disconnected) {
+      if (existing.bot) existing.ready = false;
       existing.bot = false;
       existing.disconnected = false;
       existing.name = player.username || existing.name.replace(/ \(bot\)$/, "");
@@ -423,6 +427,7 @@ export const Match = class {
     if (!error && seat) {
       const oldPid = seat.pid;
       seat.pid = sender;
+      if (seat.bot) seat.ready = false;
       seat.bot = false;
       seat.disconnected = false;
       seat.name = player.username || seat.name.replace(/ \(bot\)$/, "");
@@ -485,6 +490,7 @@ export const Match = class {
     this.clock.off = -SETUP_SECONDS - this.now();
     for (const seat of this.seats) {
       seat.out = seat.place = null;
+      seat.ready = false;
       seat.sentByType = {};
       this.authoritativeFields.set(seat.seat, this.makeField(seat.seat));
       if (seat.bot) this.adoptBot(seat);
@@ -504,6 +510,13 @@ export const Match = class {
     for (const player of this.net.players) if (!this.seats.some(seat => seat.pid === player.id)) this.addSeat(player.id, player.username || "Player " + player.id);
     this.publish();
   }
+  // Everyone is ready before the building time is over: the clock jumps to 0:00, and
+  // research still takes as long as it would have.
+  skipSetup() {
+    const skipped = -this.hostT();
+    this.setupDeadline -= skipped * 1000;
+    for (const field of this.authoritativeFields.values()) if (field.researching) field.researching[1] += skipped;
+  }
   validCell(c, r) { return Number.isInteger(c) && Number.isInteger(r) && c >= 0 && c < 11 && r >= 0 && r < 15; }
   actionError(seat, action, field = this.authoritativeFields.get(seat)) {
     if (this.closedReason !== null) return "game ended";
@@ -520,6 +533,7 @@ export const Match = class {
     if (action.op === "repeat") return field.lastWave.length ? field.lastWave.every(([key]) => field.whyNotSend(key)) ? field.whyNotSend(field.lastWave[0][0]) : null : "no wave sent yet";
     if (action.op === "train") return field.whyNotTrain(action.k);
     if (action.op === "research") return field.whyNotResearch(action.k);
+    if (action.op === "ready") return typeof action.value !== "boolean" ? "invalid ready" : action.rd !== field.round ? "the wave has set out" : field.left ? "clear your board first" : null;
     if (action.op === "pilot") return typeof action.value === "boolean" || typeof action.value === "number" && Number.isFinite(action.value) && action.value >= 0 && action.value <= 1 ? null : "invalid autopilot";
     if (!["build", "upgrade", "sell"].includes(action.op)) return "unknown action";
     if (!this.validCell(action.c, action.r)) return "off the field";
@@ -544,11 +558,44 @@ export const Match = class {
     else if (action.op === "build") field.build(action.c, action.r, action.k);
     else if (action.op === "upgrade") field.upgrade(action.c, action.r);
     else if (action.op === "sell") field.sell(action.c, action.r);
+    else if (action.op === "ready") this.seatOf(seat).ready = action.value;
     else if (action.op === "pilot") {
-      if (!action.value) this.pilots.delete(seat);
+      if (!action.value) this.pilots.delete(seat), this.seatOf(seat).ready = false;
       else this.pilots.set(seat, new Bot(field, {level: "normal", seed: 3 + seat * 13}));
     }
     return null;
+  }
+  // The boards that count for the round: everyone still in the game.
+  get living() { return this.seats.filter(seat => seat.out === null && this.authoritativeFields.get(seat.seat)?.dead === false); }
+  // Bots and players who lost their connection hold nobody up, but only a player who
+  // is there can call the wave early.
+  everyoneReady(living) {
+    return living.every(seat => seat.ready || seat.disconnected) &&
+      living.some(seat => seat.ready && !seat.bot && !seat.disconnected && !this.pilots.has(seat.seat));
+  }
+  stepRounds(T) {
+    const living = this.living, until = this.rounds.until;
+    let changed = false;
+    for (const seat of living) {
+      const bot = this.controller(seat);
+      if (bot && !!seat.ready !== bot.ready) seat.ready = bot.ready, changed = true;
+    }
+    if (this.rounds.step(T, living.map(seat => this.authoritativeFields.get(seat.seat)), this.everyoneReady(living))) {
+      for (const seat of living) seat.ready = false;
+      this.deliverWaves();
+      this.broadcastFields(false);
+    }
+    if (changed || this.rounds.until !== until) this.publish();
+  }
+  controller(seat) { return seat.disconnected && !seat.exited ? null : this.botFields.get(seat.seat)?.bot || this.pilots.get(seat.seat); }
+  // Where the round stands, for the screen: when the wave sets out (null while one is
+  // fought), who is ready, and the boards that are not clear yet.
+  get stage() {
+    const left = seat => (this.net.isHost ? this.authoritativeFields.get(seat)?.left : this.snaps.get(seat)?.cur.cl) || 0;
+    const living = this.seats.filter(seat => seat.out === null), here = living.filter(seat => !seat.disconnected);
+    return {until: this.rounds.until, ready: !!this.seatOf(this.mySeat)?.ready, playing: this.alive(this.mySeat),
+      players: here.length, readyPlayers: here.filter(seat => seat.ready).length,
+      fighting: living.map(seat => ({name: seat.name, left: left(seat.seat)})).filter(board => board.left)};
   }
   // Waves whose round has ended walk to everyone else still in the game. All
   // arenas have reached the same moment when this runs.
@@ -626,6 +673,7 @@ export const Match = class {
   send(k) { return this.submit("send", {k}); }
   unsend(k, i) { return this.submit("unsend", {k, i}); }
   repeatWave() { return this.submit("repeat", {}); }
+  setReady(value) { return this.submit("ready", {value, rd: this.field?.round}); }
   receiveIntent(action, sender) {
     const cached = this.intentReplies.get(sender)?.get(action.id);
     if (action.retry && cached && cached.epoch === this.epoch && action.gen === this.gen && action.seat === cached.seat) {
@@ -775,7 +823,7 @@ export const Match = class {
     if (!this.net.isHost || this.closedReason !== null || !this.authoritativeFields.size) return;
     const checkpoint = {
       t: "K", gen: this.gen, epoch: this.epoch, seq: ++this.sequence, T: this.hostT(),
-      phase: this.phase, winner: this.winner, seats: simulationCopy(this.seats),
+      phase: this.phase, winner: this.winner, seats: simulationCopy(this.seats), until: this.rounds.until,
       setupDeadline: this.setupDeadline, obstacleSeed: this.obstacleSeed,
       obstacleCoverage: this.obstacleCoverage, obstacles: this.obstacles,
       checkpointCount: this.checkpointCount, checkpoints: this.checkpoints, rockRemoval: this.rockRemoval,
@@ -879,6 +927,7 @@ export const Match = class {
       this.phase = checkpoint.phase;
       this.seats = simulationCopy(checkpoint.seats);
       this.winner = checkpoint.winner;
+      this.rounds.until = checkpoint.until ?? null;
       this.setupDeadline = checkpoint.setupDeadline;
       this.obstacles = checkpoint.obstacles || [];
       this.obstacleSeed = checkpoint.obstacleSeed;
@@ -1088,6 +1137,7 @@ export const Match = class {
       this.phase = message.phase;
       this.seats = simulationCopy(message.seats);
       this.winner = message.winner;
+      this.rounds.until = message.until ?? null;
       if (!["count", "play"].includes(this.phase) || this.mySeat !== null && !this.alive(this.mySeat)) {
         this.pendingIntents.clear();
         this.predictions.clear();
@@ -1272,6 +1322,7 @@ export const Match = class {
       return;
     }
     if (this.handingOff) return;
+    if (this.phase === "count" && this.hostT() < 0 && this.everyoneReady(this.living)) this.skipSetup();
     const now = this.now(), T = this.T = this.hostT();
     if (this.phase === "count" && T >= 0) {
       this.clock.off = T - now;
@@ -1297,7 +1348,7 @@ export const Match = class {
       else field.study(T);
       if (field.dead) { this.checkOut(seat, {d: 1}); continue; }
       const player = this.seatOf(seat);
-      const bot = player.disconnected && !player.exited ? null : this.botFields.get(seat)?.bot || this.pilots.get(seat);
+      const bot = this.controller(player);
       if (bot) {
         const send = key => this.applyAction(seat, {op: "send", k: key}) === null;
         const rivals = [...this.authoritativeFields.values()].filter(other => other !== field && !other.dead);
@@ -1305,7 +1356,7 @@ export const Match = class {
         else if (this.phase === "play") bot.think(send, rivals);
       }
     }
-    this.deliverWaves();
+    if (this.phase !== "end") this.stepRounds(T);
     this.recordOwn();
     if (now - this.lastSnap >= (this.snapshotInterval || SNAP_INTERVAL) || this.phase === "end") {
       this.lastSnap = now;

@@ -38,7 +38,7 @@ function scenario(unit, type, level, budget, time, seed = 19, support = []) {
     hurt(creep,amount,shot);
     damage += hp-creep.hp;
   };
-  field.receive(unit,2,time);
+  field.receive(unit,2,1+Math.floor(time/30));
   for (let tick = 0; tick < 5400 && (field.queue.length || field.creeps.length); tick++) field.step();
   assert.equal(field.queue.length + field.creeps.length,0,"Combat finishes");
   const hp = Math.round(units[unit].hp*(1+time/160))*units[unit].n;
@@ -98,8 +98,8 @@ function economyChecks() {
   const copy = new Field(1, {researched: RESEARCH_KEYS});
   copy.restore(auraField.snapshot(true,true));
   assert.deepEqual(copy.snapshot(true,true).full,auraField.snapshot(true,true).full);
-  auraField.receive("golem",2,320);
-  copy.receive("golem",2,320);
+  auraField.receive("golem",2,11);
+  copy.receive("golem",2,11);
   for(let i=0;i<300;i++) {auraField.step();copy.step();}
   assert.deepEqual(copy.snapshot(true,true).full,auraField.snapshot(true,true).full,
     "Two simulations agree on upgraded towers, auras, damage and routing");
@@ -138,7 +138,7 @@ function progressionChecks() {
       damage+=hp-creep.hp;
     };
     field.T=(round-1)*30; field.round=round;
-    field.receiveWave([["orc",4],["goblin",4]],2);
+    field.receiveWave([["orc",4],["goblin",4]],2,round);
     for (let i=0;i<6000 && (field.creeps.length || field.queue.length);i++) field.step();
     assert.equal(field.creeps.length+field.queue.length,0);
     return {round,level:level+1,spent,kills:field.kills,leaks:field.leaked,damage:Math.round(damage)};

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 // Rounds: what they pay, how waves are queued and set out, and building while
 // creatures walk.
 const {Field} = require("../src/rules/field.js");
-const {roundThatPays, UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, TICK, buildAllowance, sendAllowance} = require("../src/rules/config.js");
+const {roundThatPays, UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance} = require("../src/rules/config.js");
 
 {
   const waves = [];
@@ -14,7 +14,7 @@ const {roundThatPays, UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, T
     const round = roundThatPays(cost);
     assert(sendAllowance(round) >= cost && (round === 1 || sendAllowance(round - 1) < cost));
   }
-  // The building time's queue sets out as the clock starts.
+  // The queue sets out when the round ends, and not by the field's own clock.
   field.sendGold += UNITS.goblin.cost;
   assert(field.queueUnit("goblin") && field.queueUnit("goblin"));
   assert(field.unqueueUnit("goblin"));
@@ -22,19 +22,20 @@ const {roundThatPays, UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, T
   assert.equal(field.sendGold, sendAllowance(1), "Taking a unit back returns its gold");
   const saved = field.gold;
   field.advance(1);
+  assert.equal(field.round, 1);
+  field.endRound();
   assert.deepEqual(waves.map(([, units]) => units), [[["goblin", 1]]]);
   assert.equal(field.round, 2);
   assert.equal(field.gold, saved + buildAllowance(2), "Build gold carries over");
   assert.equal(field.sendGold, sendAllowance(2), "Send gold does not");
   // An empty queue sends nothing and keeps the last wave for repeating.
-  field.advance(ROUND_SECONDS + 1);
+  field.endRound();
   assert.equal(field.round, 3);
   assert.equal(waves.length, 1);
   assert(field.repeatWave());
   assert.deepEqual(field.outbox, [["goblin", 1]]);
-  field.advance(ROUND_SECONDS * 2 + 1);
+  field.endRound();
   assert.equal(waves.length, 2);
-  assert(Math.abs(waves[1][0] - ROUND_SECONDS * 2) <= TICK * 2, "On time");
   // A wave has a limit.
   field.sendGold = 1e6;
   for (let i = 0; i < 100; i++) field.queueUnit("troll");
@@ -57,7 +58,7 @@ const {roundThatPays, UNITS, ROUND_SECONDS, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, T
   sender.unqueueUnit("shaman");
   assert.deepEqual(sender.outbox, [["goblin", 2], ["troll", 1], ["orc", 2]], "Neighbours of a kind join up");
   sender.queueUnit("goblin");
-  sender.advance(1), field.advance(1);
+  sender.endRound(), field.advance(1);
   field.receiveWave(waves[0], 1);
   const order = [["goblin", 2], ["troll", 1], ["orc", 2], ["goblin", 1]].flatMap(([key, count]) => Array(count * UNITS[key].n).fill(key));
   assert.deepEqual(field.queue.map(({spec}) => spec.unit), order);

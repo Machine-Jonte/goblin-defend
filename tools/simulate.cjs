@@ -3,7 +3,7 @@ const os = require("node:os");
 const { Worker, isMainThread, parentPort } = require("node:worker_threads");
 const { Field } = require("../src/rules/field.js");
 const { matchObstacles, matchCheckpoints } = require("../src/rules/catalog.js");
-const { ROUND_SECONDS } = require("../src/rules/config.js");
+const { Rounds } = require("../src/rules/rounds.js");
 const { soloWave } = require("../src/rules/waves.js");
 const { Bot } = require("../src/rules/bot.js");
 require("./tune.cjs");
@@ -11,7 +11,7 @@ const { Strategist } = require("./strategies.cjs");
 const { strength } = require("./defence.cjs");
 
 const STEP = .25;
-const LIMIT = 45 * 60;
+const LIMIT = 90 * 60;
 const map = seed => {
   const obstacles = matchObstacles(seed, .1);
   return { obstacles, checkpoints: matchCheckpoints(seed, obstacles) };
@@ -30,20 +30,20 @@ function play({ seed, plans, rounds }) {
   const send = fields.map(field => key => !solo && field.queueUnit(key));
   for (let t = -60; t < 0; t += STEP) fields.forEach((field, i) => (field.study(t), players[i].prepare(send[i], t, rivals[i])));
   const lives = [], leak = fields.map(() => null);
+  const loop = new Rounds();
   let T = 0, round = 1;
-  while (T < (rounds * ROUND_SECONDS || LIMIT) && !fields.some(field => field.dead)) {
+  while (T < LIMIT && !(fields[0].round > rounds) && !fields.some(field => field.dead)) {
     T += STEP;
     for (const field of fields) field.advance(T);
-    if (solo) {
-      const now = Math.floor(T / ROUND_SECONDS) + 1;
-      // The wave of the setup's round is there at once, as in a match.
-      while (round <= now) { const wave = soloWave(round++); fields[0].receiveWave(wave.units, 0, T, wave.trained); }
-    } else for (const [i, units, trained] of launches.splice(0)) fields[1 - i].receiveWave(units, i + 1, T, trained);
     fields.forEach((field, i) => {
       if (field.leaked && leak[i] === null) leak[i] = field.round;
       players[i].think(send[i], rivals[i]);
     });
-    if (T % ROUND_SECONDS === 0) lives.push(fields.map(field => field.lives));
+    if (!loop.step(T, fields.filter(field => !field.dead))) continue;
+    // Nobody fights in the first round.
+    if (fields[0].round > 2) lives.push(fields.map(field => field.lives));
+    if (solo) { const wave = soloWave(round++); fields[0].receiveWave(wave.units, 0, undefined, wave.trained); }
+    else for (const [i, units, trained] of launches.splice(0)) fields[1 - i].receiveWave(units, i + 1, undefined, trained);
   }
   const dead = fields.map(field => field.dead);
   return {

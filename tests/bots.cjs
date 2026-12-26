@@ -2,12 +2,13 @@ const assert = require("node:assert/strict");
 const {Field, obstacles} = require("./combat-balance.cjs");
 const {Bot, BOT_LEVELS} = require("../src/rules/bot.js");
 const {UNITS} = require("../src/rules/config.js");
+const {Rounds} = require("../src/rules/rounds.js");
 const {createPeers} = require("./host-authority.cjs");
 
 // Headless bot matches on rocky maps, the way the host runs them: a minute
 // of setup with the clock held at 0, then think() beside each field's step.
 // The old bot stopped at the first rock in its plan and never built again.
-function match(levels, seed, end = 1800) {
+function match(levels, seed, end = 60) {
   const rocks = obstacles(1000 + seed);
   const fields = levels.map((_, i) => new Field(i + 1, {obstacles: rocks}));
   const bots = fields.map((field, i) => new Bot(field, {level: levels[i], seed: 11 + i * 7 + seed * 31}));
@@ -18,16 +19,17 @@ function match(levels, seed, end = 1800) {
   let cpu = 0;
   for (let t = -60; t < 0; t += .25) fields.forEach(field => field.study(t)), bots.forEach((bot, i) => bot.prepare(queue(i), t, rivals(i)));
   const setupTowers = fields.map(field => field.towers.size);
+  const rounds = new Rounds();
   let T = 0;
-  for (; T < end && fields.filter(field => !field.dead).length > 1; T += .25) fields.forEach((field, i) => {
+  for (; fields.every(field => field.round <= end) && fields.filter(field => !field.dead).length > 1; T += .25) fields.forEach((field, i) => {
     if (field.dead) return;
     field.advance(T);
     if (field.dead) return;
     const started = performance.now();
     bots[i].think(queue(i), rivals(i));
     cpu += performance.now() - started;
-    for (const [from, units, trained] of launches.splice(0)) fields.forEach((other, j) => j !== from && !other.dead && other.receiveWave(units, from + 1, T, trained));
-  });
+  }), rounds.step(T, fields.filter(field => !field.dead)) && launches.splice(0).forEach(([from, units, trained]) =>
+    fields.forEach((other, j) => j !== from && !other.dead && other.receiveWave(units, from + 1, undefined, trained)));
   return {fields, bots, sent, setupTowers, T, cpu};
 }
 
@@ -47,10 +49,10 @@ for (const seed of [1, 2, 3]) {
 }
 {
   // An even game opens with few losses, trains on the way, and ends.
-  const {fields, cpu, T} = match(["normal", "normal"], 1, 180);
-  assert(fields.every(field => field.lives >= 16), "Hardly a leak in the first three minutes of an even game");
+  const {fields, cpu, T} = match(["normal", "normal"], 1, 8);
+  assert(fields.every(field => field.lives >= 16), "Hardly a leak in the first seven waves of an even game");
   assert(fields.every(field => field.trained.spell && Object.keys(field.trained).length > 2), "Both train their units");
-  assert.equal(match(["normal", "normal"], 1).fields.filter(field => field.dead).length, 1, "Upgraded waves outgrow the towers within half an hour");
+  assert.equal(match(["normal", "normal"], 1).fields.filter(field => field.dead).length, 1, "Upgraded waves outgrow the towers within sixty rounds");
   assert(cpu < T * 4, `Bots stay cheap on the host: ${cpu.toFixed(0)} ms over ${T} s of two bots`);
 }
 
