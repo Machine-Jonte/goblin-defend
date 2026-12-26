@@ -5,7 +5,8 @@ import { Camp } from "./camp.js";
 const MODEST = 1000 / 30;
 let camp, state = null, running = false, last = 0, budget = 0, still = false, slow = 0, seen = 0, drawn = 0;
 const next = self.requestAnimationFrame ? f => self.requestAnimationFrame(f) : f => setTimeout(() => f(performance.now()), 16);
-const costs = [];
+const costs = [], PATIENCE = 30;
+let bad = 0, told = false;
 export async function campMessage(data) {
   try {
     if (data.canvas) {
@@ -39,14 +40,24 @@ function tick(now) {
   // A little slack, or a 60 Hz screen would settle at 20 frames instead of 30.
   if (gap < budget - 4) return;
   last = now;
-  draw(Math.min(.1, gap / 1000));
+  // A frame is stamped with when it was due, which can be before run() looked at
+  // the clock: the scene's time must never go back, let alone below zero.
+  draw(Math.max(0, Math.min(.1, gap / 1000)));
   // A phone that cannot keep up gets fewer pixels, not fewer goblins.
   if (++seen > 20 && gap > 50) slow++;
   if (seen > 110) { if (slow > 45 && state.ratio > .75) { state.ratio = Math.max(.75, state.ratio * .75); camp.set({ width: state.width, height: state.height, ratio: state.ratio }); } seen = slow = 0; }
 }
 function draw(dt) {
   const from = performance.now();
-  camp.frame(dt);
+  // One bad frame is left out and the last picture stays up. Only when they keep
+  // coming, or no other will follow, does the page hear that the scene is lost.
+  try { camp.frame(dt); bad = 0; }
+  catch (error) {
+    if (still || ++bad >= PATIENCE) throw error;
+    if (!told) self.postMessage({ camp: "skipped", error: error.stack || String(error) });
+    told = true;
+    return;
+  }
   costs.push(performance.now() - from); if (costs.length > 120) costs.shift();
   if (++drawn === 1 || drawn % 30 === 0) { const i = camp.renderer.info.render, sorted = [...costs].sort((a, b) => a - b); self.postMessage({ camp: "drawn", drawn, ms: sorted[sorted.length >> 1], worst: sorted[Math.floor(sorted.length * .95)], calls: i.calls, triangles: i.triangles, ratio: state.ratio }); }
 }

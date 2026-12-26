@@ -82,7 +82,7 @@ export class CampMap {
   }
   // Where a piece is on the route, `lane` being its share of the way ahead of the first.
   walk(time, lane) {
-    const last = this.line.length - 1, d = (time * .55 / last + lane) % 1 * last, i = Math.min(last - 1, Math.floor(d)), f = d - i;
+    const last = this.line.length - 1, d = ((time * .55 / last + lane) % 1 + 1) % 1 * last, i = Math.min(last - 1, Math.floor(d)), f = d - i;
     const [a, b, c] = [this.line[i], this.line[i + 1], this.line[Math.min(last, i + 2)]], way = (p, q) => Math.atan2(q[0] - p[0], q[1] - p[1]);
     const from = way(a, b), to = b === c ? from : way(b, c), k = Math.max(0, f - .6) / .4, bend = Math.atan2(Math.sin(to - from), Math.cos(to - from));
     return { x: a[0] + (b[0] - a[0]) * f, z: a[1] + (b[1] - a[1]) * f, turn: from + bend * k, size: this.fresh * Math.min(1, d * 1.5, (last - d) * 1.5) };

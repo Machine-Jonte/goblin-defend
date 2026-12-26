@@ -143,7 +143,10 @@ export const Menu = class {
     });
     this.el.append(this.scenery);
     this.scene = new MenuScene(this.scenery.querySelector(".scene-3d"), {
-      drawn: () => this.sceneReady(),
+      drawn: () => {
+        this.el.classList.remove("painted");
+        this.sceneReady();
+      },
       failed: () => this.paint()
     });
     this.boxWatch = globalThis.ResizeObserver && new ResizeObserver(() => this.frameScene());
@@ -152,7 +155,8 @@ export const Menu = class {
       this.frameScene(true);
     });
   }
-  // Without WebGL in a worker the menus keep the two paintings they had.
+  // Without WebGL in a worker, or until a lost scene is back, the menus keep the
+  // two paintings they had.
   paint() {
     this.el.classList.add("painted");
     this.sceneReady();
