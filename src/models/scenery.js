@@ -1,6 +1,6 @@
 // The forest round the board, from the same kit as the creatures: pines, oaks,
 // ferns and mossy stone in one muted green, and only what belongs to the two
-// gates standing in it: a stake wall and fire bowls north, the fort's yard south.
+// gates standing in it: a stake wall and fire bowls north, a log path and fences south.
 import { BufferAttribute, BufferGeometry, Color, Euler, Group, Matrix4, Mesh, Quaternion, Vector3 } from "../vendor/three/three.module.js";
 import { Kit, unitMaterial, METAL, GLOW } from "./kit.js";
 import { round } from "./towers-stone.js";
@@ -143,7 +143,7 @@ function fence(k) {
   for (const x of [-1.12, 0, 1.12]) k.box(ROPE, [x, .42, 0], [.1, .14, .44], { chamfer: .03, tip: 0xe0c791 });
   for (const s of [1, -1]) for (let i = 0; i < 5; i++) { const x = -1.2 + i * .6 + (k.random() - .5) * .3; k.ball(MOSS, [x, .02, s * .26], [.2 + k.random() * .08, .1, .14], { rough: .35, tip: MOSSTIP, detail: 0 }); }
 }
-// Logs laid down the path to the fort, and fire in the cracks round the skull gate.
+// Logs laid down behind the blue portal, and fire in the cracks round the skull gate.
 function path(k) {
   for (let r = 0; r < 7; r++) k.box(r % 2 ? WOOD : 0x7d5733, [(k.random() - .5) * .16, -.03, r * .43], [2.25 + k.random() * .2, .12, .33], { chamfer: .06, rot: [0, (k.random() - .5) * 5, 0], tip: r % 3 ? WOODTIP : 0xb58a55, jitter: .12 });
   k.both(s => { for (let i = 0; i < 7; i++) { k.ball(i % 3 ? 0x6f6c62 : MOSS, [s * 1.36, .02, i * .43], [.14, .13, .2], { rough: .3, tip: i % 3 ? 0xa39e8e : MOSSTIP, detail: 0 }); } });
@@ -208,7 +208,7 @@ function kerb() {
   for (const s of [-1, 1]) {
     for (let i = 0; i < 17; i++) block(s * 5.72, -7.2 + i * .9, 90, .9);
     for (const z of [-7.72, 7.72]) for (let i = 0; i < 4; i++) block(s * (1.95 + (z < 0 ? .15 : .55) + i * (z < 0 ? .92 : .84)), z, 0, z < 0 ? .92 : .84);
-    // Corner posts: fire bowls towards the goblins, stones of light towards the fort.
+    // Corner posts: fire bowls towards the goblins, stones of light towards the blue portal.
     k.loft(0x3f3a35, [[-.4, .5], [-.1, .44], [.55, .36], [.7, .42], [.78, .4]], { at: [s * 5.75, 0, -7.75], n: 7, tip: 0x857c6e, jitter: .12 });
     k.loft(IRON, [[.74, .2], [.9, .33], [.97, .33], [.97, .25]], { at: [s * 5.75, 0, -7.75], n: 8, mat: METAL, tip: 0x98a0ad });
     for (let i = 0; i < 6; i++) k.ball(i % 2 ? 0xff6a1c : 0xffb23c, [s * 5.75 + Math.sin(i * 2.4) * .14, 1, -7.75 + Math.cos(i * 2.4) * .14], .085, { detail: 0, mat: GLOW, jitter: 0 });

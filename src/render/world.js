@@ -413,25 +413,28 @@ export const World = class {
     this.exitPortal = this.makePortal("exit", 0x1f7dff, 0x06205e, 0x9fe8ff);
     this.exitPortal.position.set(colX(GOAL.c), -0.15, rowZ(GOAL.r) + 0.85);
     this.scene.add(this.exitPortal);
-    this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z - 0.315), new Plane(new Vector3(0, 0, -1), this.exitPortal.position.z + 0.315)];
+    this.creaturePortalPlanes = [new Plane(new Vector3(0, 0, 1), -n.position.z - 0.315), new Plane(new Vector3(0, 0, -1), 0.315)];
+    this.exitPortal.updateMatrixWorld();
+    this.creaturePortalPlanes[1].applyMatrix4(this.exitPortal.children[0].matrixWorld);
     this.creaturePortalMaterials = new WeakMap();
     this.scene.add(surroundings(this));
   }
   makePortal(kind, color, deep, hot) {
-    const portal = new Group();
+    const portal = new Group(), stand = new Group();
     portal.name = kind + "-portal";
+    portal.add(stand);
+    // The camera is high above the board: upright, the exit's magic would be a thin
+    // line. It leans towards the goblins instead, who walk in under it.
+    if (kind === "exit") stand.position.z = 1.2, stand.rotation.x = -32 * Math.PI / 180;
     // gate-entrance and gate-exit (models/portals.js) are built round this opening.
     const gate = loaded.get("gd2portals").root.getObjectByName("gate-" + kind).clone();
     gate.name = kind + "-stone-arch";
+    // The exit's shade would lie over cells people build on.
     gate.traverse(mesh => {
       mesh.receiveShadow = true;
-      mesh.castShadow = mesh.name !== "gate-exit-crest";
+      mesh.castShadow = kind !== "exit";
     });
-    // The crest and windows of the exit shine in the colour of the keep's owner.
-    if (kind === "exit") gate.traverse(mesh => {
-      if (mesh.isMesh && mesh.material.emissive?.getHex()) this.exitGlowMaterial = mesh.material;
-    });
-    portal.add(gate);
+    stand.add(gate);
     const boundary = [[-0.84, 0.03], [0.84, 0.03]];
     for (let j = 0; j <= 24; j++) {
       const angle = j / 24 * Math.PI;
@@ -493,7 +496,7 @@ export const World = class {
           vec3 light=mix(portalDeep,portalColor,body*(0.35+0.65*smoothstep(0.85,0.15,r)));
           light+=portalHot*(crest*0.55+heart*1.1);
           light+=mix(portalColor,portalHot,0.35)*rim*rim*0.9;
-          // Tongues of flame climb out of the skull's gate; stars drift in the keep's.
+          // Tongues of flame climb out of the skull's gate; stars drift in the exit's.
           float lick=sin(p.x*9.0+sin(gatePosition.y*4.0-portalTime*3.0)*1.4)*0.5+0.5;
           float flame=smoothstep(0.75,0.0,gatePosition.y/(0.35+1.1*lick*(0.75+0.25*sin(portalTime*4.3+p.x*6.0))));
           light+=mix(portalColor,portalHot,flame)*flame*0.8*portalFire;
@@ -512,7 +515,7 @@ export const World = class {
     const veil = new Mesh(opening, energy);
     veil.position.z = 0.315;
     veil.name = kind + "-portal-veil";
-    portal.add(veil);
+    stand.add(veil);
     portal.userData.passageTime = energy.uniforms.passageTime;
     const glow = new Mesh(new PlaneGeometry(4.2, 4.2).rotateX(-Math.PI / 2), new ShaderMaterial({
       uniforms: {
@@ -533,13 +536,10 @@ export const World = class {
         a+=(1.0-smoothstep(0.0,0.1,abs(r-age*0.9)))*max(0.0,1.0-age)*.5*fade;
         gl_FragColor=vec4(color,a);}`
     }));
-    glow.position.set(0, .24, .6);
+    glow.position.set(0, .24, kind === "exit" ? 1.2 : .6);
     glow.name = kind + "-ground-light";
     portal.add(glow);
     return portal;
-  }
-  setKeepColor(e) {
-    this.exitGlowMaterial?.emissive.set(e).multiplyScalar(0.9);
   }
   lightPortalMaterials(root) {
     root.traverse(mesh => {

@@ -42,7 +42,7 @@ every frame.
 - `kit.fine = true` gives a model smooth shading and finer shapes: segments by
   size, curved lofts and tubes (`edgy` keeps the corners), `paint` per point.
   Its points are shared between triangles, so a finer model costs the GPU about
-  what a faceted one does. The castle uses it.
+  what a faceted one does. The gates use it.
 - The creatures are bold shapes, shaded smooth, in plain colours without
   textures. `Cut` (src/models/cut.js) is a Kit for this: `skin()` draws a
   surface through rings of corners and gives every point its bones, so a body
@@ -72,25 +72,26 @@ sides. The earlier third-party models and their credits are gone.
 ## Portals
 
 src/models/portals.js builds gate-entrance (a horned beast's skull in basalt,
-with fire in the cracks) and gate-exit (the castle, as goblins build one: an arch
-of bent boughs between two towers of stakes with fire bowls, a yard, and a log
-hall under thatch, all in the units' wood, hide, rope, bone and moss). makePortal in world.js clones one onto each portal and lays the magic
-and its light on the ground. Both are built round the same opening:
+with fire in the cracks) and gate-exit (an arch of bent boughs on two mossy
+trunks, tied with rope). makePortal in world.js clones one onto each portal and
+lays the magic and its light on the ground. Both are built round the same opening:
 0.84 to each side, straight to 1.62, then a half circle. Keep it clear, as
-creatures walk through it and are cut off at the magic. The banner, shields, flag
-and the strips on the thatch take the colour of the watched player (setKeepColor). The magic
-is computed in its shader from low frequencies only: finer threads turned
-to grain at the size a gate has on a phone. The upper castle is a mesh of its
-own that casts no shadow: it stands south of the board, so its shade would lie
-over cells people build on. The keep behind the gate is tilted well back, since
-the camera looks down and an upright castle would be nothing but roofs; it must
-not reach over the last row of the board. `keep()` in camp-props.js is the same
-castle seen from afar on the menu's ridge: change them together.
+creatures walk through it and are cut off at the magic. The magic is computed in
+its shader from low frequencies only: finer threads turned to grain at the size a
+gate has on a phone.
+
+The exit is nothing but its portal. The camera looks almost straight down, so an
+upright arch would show its top and hide the magic: the arch and the magic lean
+north over the goblins, and creaturePortalPlanes leans with them. How far it leans
+is bounded by the kerb at the top (it must not cover the last row of the board)
+and by the game's panel at the bottom. It casts no shadow: that would lie
+over cells people build on. The fort on the menu's ridge is `keep()` in
+camp-props.js.
 
 ## Forest and light
 
 The board is a clearing in one goblin forest: pines close in behind the skull's
-gate, oaks stand round the fort, both line the sides, over ferns, bushes and mossy
+gate, oaks stand round the blue portal, both line the sides, over ferns, bushes and mossy
 stone. One muted green, darker the deeper in, so the pale board stays the brightest
 thing on screen; the ground beside the kerb is kept quiet. Only what belongs to a
 gate stands there once: stake walls and fire bowls north, log path, fences and
