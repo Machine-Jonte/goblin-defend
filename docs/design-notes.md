@@ -52,8 +52,11 @@ every frame.
   unless the part is `crisp`. figure.js has what they share: hands, feet, ears,
   eyes, straps; outfit.js skulls, bones, rocks, armour, robes, capes and wings.
   A body of the four on the menu is 6,400-7,700 triangles, with everything
-  trained 8,000-10,000; the others are 4,900-12,500. Rings along a path have to
+  trained 8,000-10,000 (the troll 8,400 and 11,300); the others are 4,900-12,500. Rings along a path have to
   go forward all the time, or the part turns inside out.
+- The troll walks on all fours (troll.js). Its fists and feet are set on the ground
+  by `rig.plant` after the hips and chest have moved, so the rump can swing without
+  anything sliding; a change to `step` or `duty` needs no other number changed.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in
