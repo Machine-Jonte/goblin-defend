@@ -1,147 +1,288 @@
-// The orc: a barrel on legs with a jaw that juts past its brow, and a flint axe.
-import { biped } from "./kit.js";
-import { flip, levels, plus, unit } from "./cut.js";
-import { band, boot, brow, ear, earring, eye, figure, fold, fingers, flesh, mirrored, palm, strap, TOOTH } from "./figure.js";
-import { add, turned, shingles, staves, leaf, trophy, PLANKS, BARK, HEARTWOOD, ROPE, MOSS, LICHEN, IVORY, FERN } from "./parts.js";
+// The orc: a yoke of shoulders on short bowed legs, its head hung in front of them. A brow like
+// a shelf, a jaw that juts past it, hides and hammered iron, and an axe with bites out of its edge.
+import { biped, METAL } from "./kit.js";
+import { flip, hoop, minus, mould, plus, unit } from "./cut.js";
+import { band, boot, ear, earring, eye, figure, fingers, fitted, flesh, palm, strap, TAU, TOOTH } from "./figure.js";
+import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, MOSS, LICHEN, IVORY } from "./parts.js";
 
-const RAD = Math.PI / 180, SKIN = 0x7a9c3c, LIGHT = 0xb0cb62, SHADE = 0x4f6b26, LEATHER = 0x6b4128, TAN = 0x9a6540, UMBER = 0x3b2417, IRON = 0x6f675c, HORN = 0xb39a6c, PALE = 0xf6ecd0, MANE = 0x7c2f1c;
-const JOINTS = { hips: [0, .36, 0], chest: [0, .5, 0], head: [0, .84, .1], arm: [.295, .775, .01], fore: [.405, .575, .01], hand: [.420, .430, .090], leg: [.125, .36, 0], shin: [.150, .21, .03], foot: [.155, .085, -.01] };
-const TORSO = mirrored([
-  [.330, [[0, .150], [.09, .140], [.165, .080], [.185, 0], [.165, -.09], [.09, -.15], [0, -.160]]],
-  [.420, [[0, .212], [.12, .192], [.210, .110], [.232, 0], [.205, -.11], [.115, -.175], [0, -.188]]],
-  [.510, [[0, .238], [.13, .212], [.226, .120], [.250, 0], [.220, -.12], [.125, -.190], [0, -.202]]],
-  [.590, [[0, .212], [.13, .198], [.226, .118], [.256, 0], [.228, -.125], [.135, -.200], [0, -.208]]],
-  [.640, [[0, .196], [.13, .212], [.234, .128], [.265, 0], [.240, -.13], [.140, -.208], [0, -.206]]],
-  [.710, [[0, .196], [.13, .222], [.240, .134], [.275, -.01], [.250, -.13], [.145, -.206], [0, -.200]]],
-  [.790, [[0, .168], [.11, .180], [.215, .110], [.258, -.01], [.222, -.12], [.130, -.186], [0, -.184]]],
-  [.860, [[0, .130], [.07, .126], [.130, .080], [.160, .0], [.140, -.08], [.080, -.130], [0, -.140]]],
-  [.920, [[0, .120], [.05, .110], [.090, .070], [.110, .01], [.090, -.05], [.050, -.090], [0, -.100]]]
-], 24);
-const SKULL = mirrored([
-  [.800, [[0, .250], [.055, .235], [.105, .175], [.125, .090], [.112, .01], [.060, -.040], [0, -.055]]],
-  [.842, [[0, .362], [.085, .340], [.148, .245], [.166, .120], [.155, .00], [.095, -.070], [0, -.090]]],
-  [.895, [[0, .378], [.095, .352], [.168, .250], [.186, .120], [.175, -.01], [.112, -.085], [0, -.108]]],
-  [.935, [[0, .338], [.088, .316], [.168, .232], [.196, .110], [.188, -.02], [.120, -.096], [0, -.120]]],
-  [.985, [[0, .312], [.055, .284], [.146, .222], [.202, .105], [.196, -.02], [.122, -.104], [0, -.126]]],
-  [1.035, [[0, .336], [.080, .322], [.164, .238], [.202, .105], [.192, -.02], [.120, -.102], [0, -.122]]],
-  [1.100, [[0, .290], [.070, .276], [.138, .200], [.168, .095], [.158, -.01], [.100, -.080], [0, -.096]]],
-  [1.155, [[0, .200], [.045, .190], [.085, .150], [.100, .085], [.090, .02], [.055, -.020], [0, -.030]]]
-], 26);
+const RAD = Math.PI / 180, SKIN = 0x7e9064, LIGHT = 0xa5ac84, SHADE = 0x62734e, LEATHER = 0x5d3a24, TAN = 0x8a5a38, UMBER = 0x33211a, HIDE = 0x5a4636, FUR = 0x6d543c, TIPS = 0xa08258;
+const IRON = 0x5f6266, WORN = 0x8e9194, RUST = 0x7b4e33, EDGE = 0xc9ccca, HAIR = 0x241d1c, PALE = 0xf6ecd0, HORN = 0xb39a6c, PAINT = 0xa83222;
+const JOINTS = { hips: [0, .45, -.03], chest: [0, .57, -.05], head: [0, .95, .09], arm: [.345, .835, 0], fore: [.465, .575, -.015], hand: [.462, .355, .085], leg: [.135, .45, -.03], shin: [.195, .265, .030], foot: [.195, .085, -.045] };
+const both = make => [1, -1].map(make);
+
+const TORSO = mould([[.36, -.02], [.40, -.02], [.44, -.025], [.48, -.03], [.52, -.035], [.56, -.04], [.60, -.045], [.64, -.05], [.68, -.05], [.72, -.045], [.76, -.035], [.80, -.02], [.84, 0], [.88, .025], [.915, .055], [.945, .09]].map(([y, z]) => [0, y, z]), 26, [
+  [[0, .455, -.02], [.205, .115, .160]],
+  [[0, .565, .000], [.222, .130, .188]],
+  [[0, .740, -.045], [.262, .170, .200]],
+  [[0, .870, -.090], [.250, .125, .150]],
+  [[0, .860, .020], [0, .960, .110], .135, .115],
+  ...both(s => [[s * .06, .895, -.030], [s * .27, .850, -.010], .125, .115]),
+  ...both(s => [[s * .115, .755, .085], [.130, .080, .080]])
+], { melt: .06 });
+const ARM = mould([[.20, .845, -.01], [.26, .855, -.005], [.315, .850, 0], [.360, .825, 0], [.395, .785, 0], [.422, .740, 0], [.440, .695, -.005], [.454, .650, -.01], [.462, .605, -.013], [.466, .565, -.012], [.468, .525, .002], [.468, .485, .020], [.467, .445, .040], [.465, .405, .060], [.463, .370, .078]], 16, [
+  [[.345, .845, 0], [.148, .130, .150]],
+  [[.375, .790, 0], [.462, .590, -.012], .100, .082],
+  [[.425, .690, .050], [.072, .095, .062]],
+  [[.435, .700, -.055], [.072, .105, .062]],
+  [[.468, .540, 0], [.463, .370, .078], .092, .066],
+  [[.478, .505, .012], [.094, .085, .094]]
+], { melt: .035 });
+const SKULL = mould([[.885, .22], [.905, .215], [.925, .21], [.945, .205], [.965, .20], [.985, .19], [1.005, .185], [1.025, .175], [1.045, .165], [1.065, .155], [1.090, .145], [1.115, .135], [1.140, .125]].map(([y, z]) => [0, y, z]), 28, [
+  [[0, 1.055, .125], [.142, .118, .150]],
+  [[0, .990, .070], [.135, .120, .110]],
+  [[0, .930, .215], [.158, .062, .150]],
+  ...both(s => [[s * .115, .935, .150], [s * .070, .915, .315], .062, .056]),
+  [[0, .985, .285], [.092, .055, .072]],
+  ...both(s => [[s * .108, 1.005, .225], [.054, .046, .062]]),
+  [[-.095, 1.072, .245], [.095, 1.072, .245], .040],
+], { melt: .035 });
 
 export function orc() {
-  const k = figure(JOINTS), { arm, fore, hand, leg, shin, foot } = JOINTS, open = palm(fore, hand, 1.5);
-  k.on("hips", "chest", .16).skin((c, n) => n[2] > .72 && c[1] > .40 && c[1] < .63 ? LIGHT : SKIN, levels(TORSO, [0, .6, 1.2, 1.8, 2.4, 3, 3.7, 4.3, 5, 5.6, 6.2, 7, 7.5, 8]));
-  const body = k.parts[k.parts.length - 1];
+  const k = figure(JOINTS), { fore, hand, leg, shin, foot } = JOINTS, open = palm(fore, hand, 1.62);
+  k.bones.find(b => b.name === "head").way = unit([0, .6, .8]);
+  // What hangs loose swings after the rest.
+  k.joint("flap", "hips", [0, .450, .150]).joint("tail", "hips", [0, .450, -.190]).joint("knot", "head", [0, 1.150, .060]);
+  k.both((s, side) => k.joint("toe" + side, "foot" + side, flip([foot[0] + .016, .030, foot[2] + BALL], s), false, [0, 0, 1]));
+  const body = k.on("hips", "chest", .16).skin((c, n) => n[2] > .55 && c[1] > .46 && c[1] < .70 ? LIGHT : n[1] > .25 && c[2] < -.02 && Math.sin(Math.abs(c[0]) * 24 + 1) * Math.cos(c[1] * 31) > .25 ? SHADE : SKIN, TORSO).parts.at(-1);
   k.both((s, side) => {
-    // Under logs, limbs need fewer corners.
-    for (const [worn, o] of [[[0, 3], { n: 12, soft: 1 }], [4, { n: 9 }]]) k.gear("armor", worn, () => {
-      flesh(k.on("chest", "arm" + side, "fore" + side, .1), SKIN, [arm, fore, hand], [[-.40, .085], [-.14, .122], [.14, .130], [.48, .112], [.84, .088], [1.05, .084], [1.36, .098], [1.74, .084], [2.0, .062]], s, o);
-      flesh(k.on("hips", "leg" + side, "shin" + side, .1), 0x5a4030, [leg, shin, foot], [[-.25, .105], [.10, .118], [.55, .108], [1, .094], [1.35, .100], [1.6, .090]], s, o);
-    });
-    flesh(k.on("fore" + side), (c, m) => m[1] > .4 ? TAN : LEATHER, [fore, hand], [[.30, .100], [.36, .112], [.84, .102], [.86, .080]], s, { n: 14 });
-    fingers(k, s, open, SKIN, s > 0);
-    flesh(k.on("shin" + side), (c, m) => m[1] > .4 ? TAN : LEATHER, [shin, foot], [[.12, .080], [.10, .110], [.40, .112], [1, .076]], s, { n: 14 });
-    boot(k.on("foot" + side), s, foot, LEATHER, UMBER, [1.62, 1.02, 1.22]);
+    k.on("chest", "arm" + side, "fore" + side, .1).skin(SKIN, ARM.map(r => r.map(p => flip(p, s))));
+    fingers(k.on("fore" + side), s, open, SKIN, s > 0, UMBER);
+    flesh(k.on("hips", "leg" + side, "shin" + side, .1), HIDE, [leg, shin, foot], [[-.25, .110], [.05, .128], [.45, .124], [.85, .102], [1.1, .096], [1.4, .092], [1.75, .078]], s, { n: 12, soft: 1 });
+    shoe(k, s, side);
   });
-  belt(k, body), axe(k, open), head(k), armour(k), shield(k), health(k);
-  return k.creature("gd2-orc", 1.3, biped({
-    speed: 1.4, step: .36, duty: .62, lift: .09, bob: .03, sway: .035, lean: 7, twist: 8, roll: 5, swing: 20, death: "front", idle: 2.2,
-    arms: { R: { arm: [4, 0, 10], fore: [-26, 0, 0] } }
-  }));
+  belts(k, body), axe(k, open), head(k), armour(k, body), shield(k), health(k, body);
+  return k.creature("gd2-orc", 1.3, march);
 }
-function belt(k, body) {
-  strap(k.on("hips", "chest", .16), body, LEATHER, [0, .625, 0], unit([-.62, .78, 0]), unit([.78, .62, 0]), .030, 30, .010);
-  band(k.on("hips"), UMBER, [0, .420, .010], .222, .034, 22, 6, { deep: .90 });
-  // Hide hanging from the belt, ragged, with a skull for a buckle.
-  for (const [x, z, a, l] of [[0, .205, 0, .230], [.125, .165, 30, .190], [-.125, .165, -30, .200], [.06, -.200, 164, .185], [-.07, -.195, 198, .210]])
-    k.plate(a % 60 ? 0x8a5634 : 0xa66b40, [[-.078, 0], [.078, 0], [.080, -l * .62], [.046, -l], [.012, -l * .76], [-.022, -l * 1.08], [-.066, -l * .74]], .026, { at: [x, .405, z], rot: [-9, a, 0] });
-  k.skin(IVORY, [[.236, .048, .040], [.262, .030, .026]].map(([z, a, b]) => [[-a, .43], [-a * .5, .43 + b], [a * .5, .43 + b], [a, .43], [a * .45, .43 - b * 1.2], [-a * .45, .43 - b * 1.2]].map(([x, y]) => [x, y, z])));
-  // One hide over the shoulder of the axe, until there is something better.
-  k.gear("armor", [0, 0], () => k.on("armR").loft((c, n) => n[1] > .6 ? TAN : LEATHER, [[-.055, .160, .175], [-.020, .168, .182], [.025, .154, .166], [.066, .116, .126], [.090, .050, .055]], { n: 16, at: [-.315, .820, .01], rot: [0, 0, 24] }));
+
+// The walk. Each foot comes down on its heel, stands, and rolls off over the ball; what touches
+// the ground goes back at just the pace the orc goes forward. The weight falls on every step.
+const BALL = .135, HEEL = -.080, STRIDE = { speed: 1.4, step: .54, duty: .58, lift: .060 };
+const ease = u => (u = Math.min(1, Math.max(0, u)), u * u * (3 - 2 * u));
+function sole(t) {
+  const { step, duty, lift } = STRIDE, high = JOINTS.foot[1];
+  // Where the ankle is while the foot stands, from 0 where it lands to 1 where it leaves.
+  const stand = u => {
+    const pitch = u < .2 ? -20 * (1 - ease(u / .2)) : 44 * ease((u - .55) / .45) * ease((u - .55) / .45), at = pitch > 0 ? BALL : HEEL, c = Math.cos(pitch * RAD), s = Math.sin(pitch * RAD);
+    return { y: high * c + at * s - high, z: (.5 - u) * step + at + high * s - at * c, pitch };
+  };
+  if (t < duty) { const p = stand(t / duty); return { ...p, toe: Math.max(0, p.pitch) }; }
+  const u = (t - duty) / (1 - duty), a = stand(1), b = stand(0), pace = -step / duty * (1 - duty), e = ease(u);
+  return {
+    y: a.y + (b.y - a.y) * e + Math.sin(Math.PI * u) * lift,
+    z: a.z * (1 - e) + b.z * e + pace * u * (1 - u) * (1 - 2 * u) * .8,
+    pitch: a.pitch * (1 - ease(u * 1.5)) + b.pitch * ease(u * 2 - 1), toe: a.pitch * (1 - ease(u * 2.5))
+  };
+}
+function march(rig) {
+  const { speed, step, duty } = STRIDE, round = (t, at, n = 1) => Math.cos((t - at) * n * TAU);
+  const clips = biped({
+    speed, step, duty, crouch: .02, lean: 6, look: 0, idle: 2.6, death: "front", arms: HOLD,
+    extra: (p, t, wave) => { p.flap = [2 * wave(t, -.2), 0, 0]; p.tail = [-2 * wave(t, -.2), 0, 0]; p.knot = [3 * wave(t, -.3), 0, 0]; }
+  })(rig);
+  // t: 0 when the left foot lands, .5 when the right one does.
+  clips[0] = rig.loop("Walk", step * rig.scale / (duty * speed), t => {
+    // Down fast after a foot has landed, up slowly over the standing leg.
+    const drop = .5 + .5 * Math.cos((t - .10) * 2 * TAU + .45 * Math.sin((t - .10) * 2 * TAU)), over = round(t, .30), turn = round(t, .02);
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [2, -10 * turn, 4.5 * over, .040 * over, -.012 - .048 * drop, .012 * round(t, .35, 2)] };
+    p.chest = [9 + 4 * round(t, .14, 2), 25 * round(t, .05), -12.5 * round(t, .33), 0, 0, 0];
+    p.head = [-9 - 3 * round(t, .20, 2), -13 * round(t, .07), 6.5 * round(t, .35), 0, 0, 0];
+    for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+      const own = (t + (s > 0 ? 0 : .5)) % 1, f = sole(own);
+      const out = own < duty ? -.018 : -.018 + .034 * Math.sin((own - duty) / (1 - duty) * Math.PI);
+      const to = rig.at("foot" + side).clone();
+      to.x += s * out * rig.scale, to.y += f.y * rig.scale, to.z += f.z * rig.scale;
+      rig.plant(p, side, to, f.pitch, ["leg", "shin", "foot"]);
+      p["toe" + side] = [-f.toe, 0, 0];
+      // The arms hang and swing against the legs, the elbow a little after the shoulder; a step shakes them.
+      const h = HOLD[side], shake = round(t, .16, 2);
+      p["arm" + side] = [h.arm[0] + h.swing * round(own, .06), h.arm[1] * s, (h.arm[2] + 2.5 * shake) * s];
+      p["fore" + side] = [h.fore[0] - h.swing * .5 * (1 - round(own, .14)) - 2.5 * shake, h.fore[1] * s, h.fore[2] * s];
+    }
+    p.flap = [Math.min(p.legL[0], p.legR[0], 0) * .55 + 5 * round(t, .2, 2), 0, -5 * round(t, .4)];
+    p.tail = [Math.max(p.legL[0], p.legR[0], 0) * .45 - 4 * round(t, .2, 2), 0, -6 * round(t, .4)];
+    p.knot = [-7 + 9 * round(t, .24, 2), 0, 12 * round(t, .45)];
+    return p;
+  }, 32);
+  return clips;
+}
+const HOLD = { L: { arm: [4, 0, -2], fore: [-20, 0, 0], swing: 25 }, R: { arm: [8, 0, 2], fore: [-40, 0, 0], swing: 13 } };
+
+// Hammered iron, or anything thin that lies over something else: `at(u, v)` gives a point of it and
+// the way out of it there, for u and v from 0 to 1.
+function plate(k, color, at, [nu, nv], thick, o = {}) {
+  const row = (u, d) => Array.from({ length: nv + 1 }, (_, j) => { const [p, out] = at(u, j / nv); return plus(p, out, d); });
+  return k.skin(color, Array.from({ length: nu + 1 }, (_, i) => [...row(i / nu, thick), ...row(i / nu, 0).reverse()]), { mat: METAL, edge: 50, jitter: .08, ...o });
+}
+// Dark, bare where it rubs, and rust in some places.
+const iron = (seed = 0) => (c, n, i) => { const w = Math.sin(c[0] * 31 + seed) * Math.cos(c[1] * 37 + c[2] * 23 + seed); return w > .55 ? RUST : w < -.6 ? WORN : IRON; };
+const rivet = (k, p, r = .013) => k.ball(WORN, p, r, { mat: METAL, detail: 0 });
+// Over a ball: from angle a0 to a1, 0 is up and 90 to its left; `wide` degrees to the front and back.
+const dome = (at, r, [a0, a1], wide, s) => (u, v) => { const a = (a0 + (a1 - a0) * u) * RAD, f = (v - .5) * 2 * wide * RAD, out = [Math.sin(a) * Math.cos(f), Math.cos(a) * Math.cos(f), Math.sin(f)]; return [plus(at, out, r), out].map(p => flip(p, s)); };
+// Round the body: `a` degrees from the front to its left, and up and down.
+const round = (k, body, [a0, a1], [y0, y1], lift) => (u, v) => {
+  const a = a0 + (a1 - a0) * v, [low, high] = [y0, y1].map(y => typeof y === "function" ? y(a) : y), y = low + (high - low) * u, out = [Math.sin(a * RAD), 0, Math.cos(a * RAD)];
+  return [plus(k.meet(body, plus([0, y, -.03], out, 2), out.map(v => -v)), out, lift), out];
+};
+
+function shoe(k, s, side) {
+  const { shin, foot } = JOINTS;
+  // The toes point outwards, turned about the ankle.
+  const splay = 11 * s, at = flip(foot, s), [x, , z] = turned([at[0], 0, at[2]], [0, splay, 0]);
+  fitted(k, [at[0] - x, 0, at[2] - z], 1, () => {
+    boot(k.on("foot" + side, "toe" + side, .06), s, foot, LEATHER, UMBER, [1.62, 1.02, 1.24]);
+    plate(k.on("toe" + side), iron(2), (u, v) => { const a = (v - .5) * 150 * RAD, w = [.074, .080, .058][Math.round(u * 2)], h = [.080, .070, .046][Math.round(u * 2)], z = foot[2] + [.150, .185, .212][Math.round(u * 2)]; return [[foot[0] + .008 + Math.sin(a) * w, .012 + Math.cos(a) * h, z], [Math.sin(a), Math.cos(a), .3]].map(p => flip(p, s)); }, [2, 5], .010);
+  }, [0, splay, 0]);
+  // Hide round the shin, tied, with the fur out at the top.
+  const way = [shin, foot];
+  k.on("shin" + side);
+  flesh(k, (c, m) => m[1] > .4 ? TAN : LEATHER, way, [[.18, .085], [.22, .108], [.60, .104], [1.02, .078]], s, { n: 12 });
+  ruff(k, flip(plus(shin, minus(foot, shin), .20), s), [.112, .112], 10, .075);
+  k.gear("armor", [0, 3], () => { for (const t of [.45, .70]) flesh(k, ROPE, way, [[t - .04, .094], [t - .03, .112], [t + .03, .111], [t + .04, .092]], s, { n: 10 }); });
+}
+// Tufts of fur hanging all round something.
+function ruff(k, at, [rx, rz], n, long, colors = [FUR, TIPS], up = 0) {
+  const ring = (d, out, rag) => Array.from({ length: n * 2 }, (_, i) => { const a = i / n / 2 * TAU, tip = i % 2 ? 0 : rag * (.8 + .3 * Math.sin(i * 2.3)); return plus(at, [Math.sin(a) * (rx + out), d - tip, Math.cos(a) * (rz + out)]); });
+  k.skin((c, m, i) => i < n * 2 ? TIPS : i < n * 6 ? colors[0] : UMBER, [ring(-long * .45, .012, long * .55), ring(-long * .30, .022, long * .15), ring(up, .006, 0), ring(up - .01, -.02, 0)], { edge: 80 });
+}
+function belts(k, body) {
+  k.gear("armor", [0, 1], () => {
+    strap(k.on("hips", "chest", .16), body, LEATHER, [0, .700, -.02], unit([.70, .72, 0]), unit([-.72, .70, 0]), .034, 30, .008);
+    const p = k.meet(body, [.0, .700, 2], [0, 0, -1]);
+    k.ring(IRON, plus(p, [0, 0, .022]), .036, .010, { mat: METAL, n: 12, rot: [-8, 0, 0] });
+  });
+  // A broad belt with an iron boss.
+  const waist = (y, lift) => Array.from({ length: 24 }, (_, i) => round(k, body, [0, 360], [y, y], lift)(0, i / 24)[0]);
+  k.on("hips").skin(LEATHER, [waist(.430, -.01), waist(.432, .022), waist(.490, .022), waist(.492, -.01)], { edge: 50 });
+  k.skin(UMBER, [waist(.476, 0), waist(.478, .029), waist(.494, .029), waist(.496, 0)], { edge: 50 });
+  const boss = round(k, body, [0, 0], [.460, .460], .018)(0, 0)[0];
+  k.loft(iron(4), [[0, .060], [.014, .056], [.024, .030], [.034, .012]], { n: 9, at: boss, rot: [90, 0, 0], mat: METAL });
+  // Hide and fur under it, ragged; the front and the back of it swing.
+  const rag = (color, at, rot, w, l, seed) => k.plate(color, [[-w, 0], [w, 0], [w * 1.05, -l * .62], [w * .62, -l * (.95 + .08 * Math.sin(seed))], [w * .20, -l * .78], [-w * .22, -l * 1.08], [-w * .55, -l * .82], [-w * .95, -l * (.92 + .08 * Math.cos(seed))]], .022, { at, rot });
+  k.on("flap"), rag(FUR, [0, .455, .150], [-6, 0, 0], .105, .250, 1), rag(PAINT, [0, .458, .172], [-6, 0, 0], .070, .215, 2);
+  k.on("tail"), rag(HIDE, [0, .455, -.182], [6, 180, 0], .125, .255, 3), rag(FUR, [.01, .458, -.198], [6, 180, 0], .085, .170, 4);
+  k.on("hips").both(s => { for (const [a, l, w] of [[52, .150, .070], [92, .165, .080], [132, .160, .070]]) { const [p] = round(k, body, [a, a], [.450, .450], .004)(0, 0); rag(a === 92 ? HIDE : FUR, flip(p, s), [-13, a * s, 0], w, l, a); } });
 }
 function axe(k, open) {
-  const right = v => flip(v, -1), at = (x, y, z = 0) => right(plus(plus(plus(open(.092, 0, .034), open.across, y), open.reach, -x), open.out, z)), way = right(open.across), side = right(open.reach);
-  k.on("foreR").limb(0x5b3520, [-.26, -.10, .16, .52].map((y, i) => at(i % 2 * .008, y)), [.034, .027, .029, .032], { n: 6, ref: side });
-  k.limb(UMBER, [at(0, -.30), at(0, -.24)], [.030, .042], { n: 6, ref: side });
-  // A great flint, knapped to a crescent, with a stub behind.
-  const edge = [[.17, -.045], [.19, .02], [.10, .055], [-.04, .065], [-.15, .125], [-.225, .235], [-.300, .140], [-.330, 0], [-.300, -.150], [-.220, -.240], [-.15, -.120], [-.04, -.06], [.10, -.050]], inner = ([x, y]) => [x < 0 ? x * .74 - .008 : x * .82, y * .66];
-  k.skin((c, n, i) => i % 13 > 3 && i % 13 < 9 ? 0xd6d2c2 : 0x8b8a83, [
-    edge.map(([x, y]) => at(...inner([x, y]), -.036).map((v, i) => v + way[i] * .40)), edge.map(([x, y]) => at(x, y).map((v, i) => v + way[i] * .40)), edge.map(([x, y]) => at(...inner([x, y]), .036).map((v, i) => v + way[i] * .40))]);
-  for (const y of [.335, .465]) k.skin(ROPE, [-.022, .022].map(d => [[-.05, -.05], [.05, -.05], [.05, .05], [-.05, .05]].map(([x, z]) => at(x, y + d, z))));
+  const right = v => flip(v, -1), roll = 24 * RAD, down = plus(open.reach.map(v => v * Math.cos(roll)), open.out, -Math.sin(roll)), flat = plus(open.out.map(v => v * Math.cos(roll)), open.reach, Math.sin(roll));
+  const at = (x, y, z = 0) => right(plus(plus(plus(open(.092, 0, .034), open.across, y), down, -x), flat, z)), side = right(down);
+  k.on("foreR").limb(0x4a2e1c, [-.30, -.22, -.08, .10, .30, .52].map((y, i) => at(i % 2 * .008, y)), [.024, .030, .027, .028, .030, .034], { n: 7, ref: side });
+  k.limb(IRON, [-.33, -.31, -.25, -.24].map(y => at(0, y)), [.020, .038, .038, .026], { n: 7, ref: side, mat: METAL });
+  for (const y of [-.07, .15, .20]) k.limb(UMBER, [at(0, y - .022), at(0, y - .014), at(0, y + .014), at(0, y + .022)], [.024, .036, .036, .024], { n: 7, ref: side });
+  // A slab of iron, ground bright along the edge and bitten into where it has hit.
+  const rim = [[.085, .300], [.120, .400], [.085, .490], [-.050, .485], [-.140, .540], [-.225, .640], [-.305, .590], [-.345, .505], [-.318, .478], [-.362, .440], [-.368, .350], [-.350, .262], [-.316, .246], [-.332, .190], [-.262, .085], [-.165, .200], [-.050, .310]], mid = [-.17, .385], n = rim.length;
+  const face = ([x, y]) => x > -.04 ? [x * .8, mid[1] + (y - mid[1]) * .85] : [mid[0] + (x - mid[0]) * .74, mid[1] + (y - mid[1]) * .80];
+  k.skin((c, m, i) => { const row = Math.floor(i / n), j = i % n; return row % 3 && j > 4 && j < 14 ? EDGE : row % 3 ? WORN : iron(3)(c, m, i); }, [
+    [at(...mid, -.030)], rim.map(p => at(...face(p), -.028)), rim.map(p => at(...p)), rim.map(p => at(...face(p), .028)), [at(...mid, .030)]], { mat: METAL, edge: 24, crisp: true });
+  for (const y of [.335, .455]) k.skin(IRON, [-.020, .020].map(d => [[-.050, -.046], [.048, -.046], [.048, .046], [-.050, .046]].map(([x, z]) => at(x, y + d, z))), { mat: METAL });
 }
 function head(k) {
-  const skull = k.on("head").skin((c, n) => c[1] < .93 && n[2] > .30 ? LIGHT : SKIN, [[[0, .775, .12]], ...SKULL, [[0, 1.175, .09]]], { soft: 1 }).parts.at(-1);
-  const face = (x, y, lift) => plus(k.meet(skull, [x, y, .7], [0, 0, -1]), [0, 0, lift]);
-  // A squashed nose, and a mouth that turns down at the corners.
-  k.limb((c, n) => n[1] > .3 ? LIGHT : SKIN, [[0, 1.028, .295], [0, 1.000, .345], [0, .968, .378], [0, .944, .372], [0, .936, .330]], [[.026, .028], [.034, .034], [.050, .034], [.048, .026], .028], { n: 11, soft: 1 });
-  const lip = u => .914 - .020 * u * u, steps = [-1, -.6, -.2, .2, .6, 1];
-  k.add(0x3a1a16, [...steps.map(u => face(u * .112, lip(u) + .010, .006)), ...steps.map(u => face(u * .112, lip(u) - .010, .006))], steps.slice(1).map((_, i) => [i, i + 1, i + 7, i + 6]), { open: true, back: true, jitter: 0 });
+  const skull = k.on("chest", "head", .1).skin((c, n) => c[1] < .955 && n[2] > .1 ? LIGHT : n[1] > .5 && Math.sin(c[0] * 40) * Math.sin(c[2] * 46) > .3 ? SHADE : SKIN, SKULL).parts.at(-1);
+  const face = (x, y, lift = 0) => plus(k.meet(skull, [x, y, .9], [0, 0, -1]), [0, 0, lift]);
+  k.on("head");
+  // The lower lip stands out past the upper one, and turns down at the corners.
+  const lip = u => face(u * .112, .957 - .026 * u * u, .002), steps = [-1, -.72, -.36, 0, .36, .72, 1];
+  k.limb(0x2b1512, steps.map(u => plus(lip(u), [0, .012, .004])), steps.map(u => Math.abs(u) === 1 ? .004 : .013), { n: 6, ref: [0, 1, 0], jitter: 0 });
+  k.limb(LIGHT, steps.map(u => plus(lip(u), [0, -.012, .010])), steps.map(u => [.008, .019, .023, .024][Math.round((1 - Math.abs(u)) * 3)]), { n: 8, ref: [0, 1, 0] });
+  // A flat nose, broken once, with wide nostrils.
+  k.limb(SKIN, [face(0, 1.070, -.02), face(.006, 1.045, .012), face(.004, 1.018, .032), face(0, .996, .040), face(0, .982, .012)], [[.022, .020], [.026, .026], [.034, .030], [.036, .026], .020], { n: 10, soft: 1 });
   k.both(s => {
-    k.limb(TOOTH, [[s * .083, .855, .302], [s * .088, .868, .312], [s * .108, .905, .352], [s * .136, .950, .350], [s * .150, .998, .322]], [.018, .031, .030, .020, 0], { n: 7, soft: 1 });
-    eye(k, s, [.100, .990, .262], [.50, .04, 1], 1.22, 0xffd84a);
-    brow(k, s, SHADE, [[.008, .325, 1.022, .012, .018], [.040, .326, 1.028, .018, .024], [.088, .300, 1.046, .021, .026], [.140, .250, 1.066, .018, .022], [.190, .165, 1.086, .008, .008]]);
-    fold(k, s, SHADE, [[.052, .962, .305], [.088, .950, .298], [.130, .960, .272], [.166, .984, .226]], .011);
-    ear(k, s, [[[.180, .955, .075], [0, 1, -.25], .034, .015], [[.232, .972, .055], [-.12, 1, -.5], .058, .019], [[.292, .996, .026], [-.2, 1, -.7], .050, .017], [[.345, 1.022, -.006], [-.25, 1, -.8], .028, .011]], [.402, 1.052, -.050], SKIN, 0xb0743f);
+    k.ball(SKIN, plus(face(0, .996, .028), [s * .036, -.004, -.006]), [.026, .021, .026], { detail: 1 });
+    k.ball(0x2b1512, plus(face(0, .996, .044), [s * .030, -.012, .002]), [.011, .008, .008], { detail: 0 });
+    // Tusks from the lower jaw; the right one has lost its point.
+    const [a, b] = [flip(face(s * .092, .940, .006), s), flip(face(s * .100, .965, .016), s)], tusk = [a, b, plus(b, [.018, .042, .010]), plus(b, [.022, .090, -.006])], put = p => flip(p, s);
+    s > 0 ? k.limb(TOOTH, tusk.map(put), [.026, .031, .024, 0], { n: 8, soft: 1 }) : k.limb(TOOTH, tusk.slice(0, 3).map(put), [.026, .031, .024], { n: 8, soft: 1 });
+    if (s > 0) k.limb(IRON, [plus(b, [.007, .014, .004]), plus(b, [.010, .022, .006]), plus(b, [.014, .036, .009])].map(put), [.036, .037, .034], { n: 8, mat: METAL });
+    k.limb(TOOTH, [face(s * .040, .950, .010), face(s * .040, .962, .014), plus(face(s * .042, .962, .014), [0, .026, 0])], [.013, .013, 0], { n: 5 });
+    // Small eyes, deep under a brow that meets over the nose.
+    eye(k, s, flip(face(s * .070, 1.032, .004), s), [.36, -.02, 1], .74, 0xffb428);
+    k.limb((c, n) => n[1] > .5 ? SKIN : SHADE, [[.004, 1.052, .008], [.040, 1.054, .016], [.082, 1.072, .012], [.112, 1.082, .000], [.124, 1.070, -.022]].map(([x, y, d]) => face(s * x, y, d)), [[.016, .018], [.022, .026], [.023, .027], [.019, .022], .008], { n: 9, soft: 1, ref: [0, 1, 0] });
+    // A torn ear.
+    ear(k, s, [[[.128, 1.010, .130], [0, 1, -.25], .032, .015], [[.175, 1.024, .108], [-.12, 1, -.5], .048, .018], [[.215, 1.040, .086], [-.2, 1, -.7], s > 0 ? .040 : .022, .015], [[.250, 1.058, .060], [-.25, 1, -.8], .024, .010]], [.292, 1.082, .026], SKIN, 0x86684a);
   });
-  earring(k, 1, [.300, .925, .030], .032);
-  // A mane of stiff locks from the brow to the neck.
-  k.gear("armor", [0, 2], () => [[.215, 1.09, .15, .10], [.14, 1.14, .23, .03], [.05, 1.15, .26, -.05], [-.04, 1.11, .24, -.12], [-.09, 1.02, .20, -.16]].forEach(([z, y, l, back], i) => {
-    const x = i % 2 ? .012 : -.012;
-    k.limb(c => c[1] > y + l * .45 ? 0xb8552c : MANE, [[0, y - .06, z], [x, y + l * .42, z + back * .3 + .02], [x * 2, y + l * .95, z + back]], [[.042, .070], [.034, .056], 0], { n: 7, soft: 2 });
-  }));
+  earring(k, 1, [.205, .985, .090], .026);
+  // A scar down over the right eye.
+  k.limb(0xa5a27c, [[-.082, 1.108], [-.078, 1.090], [-.090, 1.004], [-.098, .985]].map(([x, y]) => face(x, y, .001)), [.003, .008, .008, .002], { n: 5 });
+  // Its hair, black and greasy, pulled up through a bone and hanging down behind.
+  k.gear("armor", [0, 2], () => {
+    k.on("head").limb(HAIR, [[0, 1.130, .085], [0, 1.165, .070], [0, 1.190, .055]], [.075, .042, .034], { n: 9, soft: 1 });
+    k.limb(IVORY, [[0, 1.178, .064], [0, 1.184, .060], [0, 1.208, .046], [0, 1.214, .042]], [.030, .046, .044, .030], { n: 9 });
+    k.on("knot");
+    for (const [x, y, z, r] of [[0, .085, -.115, .040], [.040, .060, -.120, .030], [-.042, .066, -.112, .030], [.014, .035, -.130, .032]])
+      k.limb(HAIR, [[x * .2, 1.200, .050], [x * .7, 1.200 + y * .9, .050 + z * .35], [x * 1.3, 1.195 + y * .55, .050 + z * 1.05], [x * 1.7, 1.120 + y * .2, .040 + z * 1.45]], [r * .8, r, r * .85, 0], { n: 7, soft: 1 });
+  });
 }
 // Curved, ringed near the root and pale at the point.
-const horn = (k, path, radii, n = 6) => k.limb((c, m, i) => i >= n * (path.length - 2) ? PALE : i % (2 * n) < n ? 0x8a6a44 : HORN, path, radii, { n });
-// Armour goes on piece by piece: planks on the shoulders, a barrel, a wooden helmet with
-// horns, split logs on the limbs, then tusks and fern.
-function armour(k) {
-  const { fore, hand, shin, foot } = JOINTS;
+const horn = (k, path, radii, n = 7) => k.limb((c, m, i) => i >= n * (path.length - 2) ? PALE : i % (2 * n) < n ? 0x8a6a44 : HORN, path, radii, { n });
+// A guard over a shoulder: plates that lap over each other, riveted at the ends.
+function pauldron(k, s, plates, wide = 52) {
+  plates.forEach(([a0, a1, r], i) => {
+    const at = dome(JOINTS.arm, r, [a0, a1], wide, s);
+    plate(k, iron(i * 2 + s), at, [3, 6], .016);
+    for (const v of [.12, .88]) { const [p, out] = at(.80, v); rivet(k, plus(p, out, .018), .014); }
+  });
+}
+// Armour goes on piece by piece, all of it hammered out of scrap: both shoulders, a breastplate, a
+// helmet with horns, bracers and greaves, and spikes on whatever is left.
+function armour(k, body) {
+  const { arm, fore, hand, shin, foot } = JOINTS;
+  // One shoulder and one wrist, until there is something better.
+  k.gear("armor", [0, 0], () => pauldron(k.on("armL"), 1, [[62, 104, .160], [28, 72, .170], [-14, 38, .180]], 50));
   k.gear("armor", 1, () => k.both((s, side) => {
-    shingles(k.on("arm" + side), [s * .305, .745, .01], .152, [.140, .045, .32], [s * -14, s * 30, s * 72, s * 112]);
-    for (const z of [-.09, .11]) k.limb(ROPE, [-20, 30, 72, 116].map(a => [s * (.305 + Math.sin(a * RAD) * .180), .745 + Math.cos(a * RAD) * .180, z]), .016, { n: 4 });
+    k.on("arm" + side), pauldron(k, s, [[78, 118, .164], [42, 86, .178], [4, 50, .192], [-26, 14, .204]], 58);
   }));
+  k.gear("armor", [0, 3], () => {
+    flesh(k.on("foreR"), iron(1), [fore, hand], [[.30, .090], [.30, .114], [.34, .116], [.80, .096], [.84, .094], [.84, .070]], -1, { n: 14, mat: METAL, edge: 50 });
+    for (const t of [.30, .52, .74]) flesh(k.on("foreL"), t === .52 ? TAN : LEATHER, [fore, hand], [[t, .080], [t + .02, .110 - t * .02], [t + .18, .106 - t * .02], [t + .20, .070]], 1, { n: 14, edge: 50 });
+  });
   k.gear("armor", 2, () => {
-    staves(k.on("chest"), [0, .620, .008], [.284, .236], [.180, .32, .046], [0, 36, 72, 108, 144, 180, 216, 252, 288, 324], -3);
-    for (const [x, z, r] of [[-.2, .15, .08], [.08, -.24, .1]]) k.ball(MOSS, [x, .775, z], [r, .04, r], { tip: LICHEN, detail: 0 });
-    for (const y of [.53, .715]) band(k, ROPE, [0, y, .008], .322, .026, 16, 4, { deep: .85, uneven: .10 });
-    trophy(k, [0, .635, .300], .085);
+    k.on("hips", "chest", .16);
+    // Two plates in front, one behind, on straps over the sides.
+    const top = a => .845 - .06 * Math.abs(Math.sin(a * RAD)) - .02 * Math.cos(a * RAD), low = .560;
+    for (const [a0, a1, seed] of [[-58, 5, 1], [-5, 58, 2]]) plate(k, iron(seed), round(k, body, [a0, a1], [low + (seed - 1) * .012, top], .008 + seed * .006), [4, 6], .018);
+    plate(k, iron(5), round(k, body, [118, 242], [.575, .880], .010), [4, 9], .018);
+    for (const y of [.620, .740]) k.both(s => plate(k, LEATHER, round(k, body, [s * 50, s * 126], [y - .024, y + .024], .012), [1, 5], .014, { mat: undefined }));
+    for (const y of [.600, .700, .800]) for (const a of [-50, 0, 50]) rivet(k, round(k, body, [a, a], [y, y], .036)(0, 0)[0], .014);
   });
   k.gear("armor", 3, () => {
-    k.on("head").loft(0x64432a, [[1.01, .220, .220, 0, .105], [1.12, .212, .212, 0, .1], [1.20, .13, .14, 0, .09], [1.225, .03, .03, 0, .08]], { tip: 0x8d683d, n: 10 });
-    staves(k, [0, 1.080, .105], [.216, .222], [.150, .14, .035], [0, 45, 90, 135, 180, 225, 270, 315], -14);
-    band(k, ROPE, [0, 1.046, .105], .246, .026, 14, 4, { uneven: .12 });
-    k.box(PLANKS[2][0], [0, 1.000, .372], [.050, .15, .034], { tip: PLANKS[2][1] });
-    k.both(s => horn(k, [[s * .18, 1.07, .1], [s * .33, 1.07, .08], [s * .43, 1.16, .1], [s * .455, 1.37, .16]], [.072, .064, .044, 0], 7));
+    // A pot of a helmet, a bar over the nose, horns.
+    const pot = (r, y) => hoop([0, y, .130], [0, 1, 0], r, r * 1.10, 14);
+    k.on("head").skin(iron(6), [pot(.150, 1.085), pot(.172, 1.080), pot(.168, 1.130), pot(.135, 1.185), pot(.075, 1.220), [[0, 1.232, .125]]], { mat: METAL, edge: 50 });
+    k.skin(WORN, [pot(.160, 1.078), pot(.186, 1.076), pot(.184, 1.106), pot(.160, 1.110)], { mat: METAL, edge: 50 });
+    k.box(IRON, [0, 1.055, .332], [.036, .125, .024], { rot: [-6, 0, 0], mat: METAL });
+    for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * TAU; rivet(k, [Math.sin(a) * .186, 1.091, .130 + Math.cos(a) * .204], .012); }
+    k.both(s => horn(k, [[s * .145, 1.125, .125], [s * .235, 1.135, .115], [s * .315, 1.190, .125], [s * .345, 1.290, .165], [s * .325, 1.370, .205]], [.056, .052, .042, .027, 0]));
   });
   k.gear("armor", 4, () => {
-    const log = (c, n, i) => i % 3 ? BARK : 0x8d683d;
     k.both((s, side) => {
-      flesh(k.on("fore" + side), log, [fore, hand], [[.20, .095], [.22, .128], [.93, .112], [.95, .080]], s, { n: 8 });
-      flesh(k, ROPE, [fore, hand], [[.48, .118], [.50, .140], [.66, .136], [.68, .114]], s, { n: 8 });
-      flesh(k.on("shin" + side), log, [shin, foot], [[-.04, .090], [-.02, .122], [.84, .128], [.86, .090]], s, { n: 8 });
-      flesh(k, ROPE, [shin, foot], [[.36, .124], [.38, .142], [.56, .144], [.58, .126]], s, { n: 8 });
+      flesh(k.on("fore" + side), iron(s), [fore, hand], [[.12, .096], [.12, .130], [.18, .132], [.80, .108], [.88, .118], [.88, .076]], s, { n: 14, mat: METAL, edge: 50 });
+      for (const t of [.28, .66]) flesh(k, WORN, [fore, hand], [[t, .110], [t + .01, .134 - t * .03], [t + .08, .133 - t * .03], [t + .09, .108]], s, { n: 12, mat: METAL, edge: 50 });
+      flesh(k.on("shin" + side), iron(s + 3), [shin, foot], [[.30, .096], [.30, .120], [.86, .108], [.92, .114], [.92, .080]], s, { n: 12, mat: METAL, edge: 50 });
+      k.ball(iron(3), plus(flip(shin, s), [0, .010, .072]), [.070, .070, .045], { mat: METAL, detail: 1 });
+      for (const [a, w] of [[38, .30], [78, .34]]) plate(k.on("hips"), iron(a), (u, v) => { const [p, out] = round(k, body, [s * a - w * 50, s * a + w * 50], [.450, .450], .022)(0, v); return [plus(p, [out[0] * .050, -.150, out[2] * .050], 1 - u), out]; }, [2, 3], .014);
     });
-    for (const x of [-.14, 0, .14]) k.on("hips").box(PLANKS[x ? 0 : 2][0], [x, .315, .262 - Math.abs(x) * .3], [.12, .2, .035], { rot: [-10, x * 170, x * 30], tip: PLANKS[x ? 0 : 2][1] });
   });
   k.gear("armor", 5, () => {
     k.both((s, side) => {
       k.on("arm" + side);
-      for (const [z, h] of [[-.11, .16], [.01, .23], [.13, .16]]) horn(k, [[s * .36, .87, z], [s * .48, .95, z], [s * .53, .95 + h, z + .02]], [.052, .043, 0]);
+      for (const [a, f, l] of [[-8, 0, .17], [26, -26, .16], [26, 26, .16], [62, 0, .15]]) { const [p, out] = dome(arm, a < 0 ? .215 : a < 50 ? .200 : .188, [a, a], f || 1, s)(0, 1); k.spike(EDGE, p, plus(p, out, l), .036, { n: 6, mat: METAL }); }
+      k.on("fore" + side);
+      for (const a of [20, 100]) { const p = plus(plus(fore, minus(hand, fore), .42), [Math.cos(a * RAD), 0, Math.sin(a * RAD)], .11), q = plus(p, [Math.cos(a * RAD), .25, Math.sin(a * RAD)], .11); k.spike(EDGE, flip(p, s), flip(q, s), .030, { n: 5, mat: METAL }); }
     });
-    for (const a of [-50, -25, 0, 25, 50]) { const x = Math.sin(a * RAD), z = Math.cos(a * RAD); k.on("chest").spike(IVORY, [x * .25, .82, z * .19], [x * .34, .7, z * .31], .04, { n: 5 }); }
-    for (const [z, y, lean, size] of [[.2, 1.13, 25, .2], [.12, 1.17, 0, .28], [.03, 1.16, -28, .3], [-.05, 1.1, -58, .28]]) for (const s of [-1, 1]) leaf(k.on("head"), [s * .015, y, z], [lean, 0, s * -26], size * 1.15, 0x4f7f2c, 0xa3c455, FERN);
+    // A crest of dyed hair along the helmet.
+    for (const [z, y, back, l] of [[.225, 1.190, .02, .115], [.170, 1.220, -.02, .150], [.110, 1.225, -.06, .165], [.050, 1.200, -.10, .160], [.005, 1.150, -.13, .140]])
+      k.on("head").limb((c, m, i) => i < 7 ? HAIR : PAINT, [[0, y - .03, z], [0, y + l * .5, z + back * .35], [0, y + l, z + back]], [[.026, .046], [.024, .044], 0], { n: 7, soft: 1, ref: [1, 0, 0] });
   });
 }
 // Against splash, a shield on the back that grows: hide, planks, and a slice of a great tree
 // with its rings. Seen best from above.
 function shield(k) {
-  const lying = { at: [0, .70, -.265], rot: [-72, 0, 0] }, spot = p => add(lying.at, turned(p, lying.rot));
+  const lying = { at: [0, .775, -.310], rot: [-66, 0, 0] }, spot = p => add(lying.at, turned(p, lying.rot));
   const disc = (rings, r, n = 12) => rings.forEach(([color, size, tip], i) => k.on("chest").loft(color, [[-.02 + i * .010, r * size], [.03 + i * .010, r * size * .97]], { n, ...lying, jitter: .06, tip }));
   k.gear("splash", [1, 1], () => disc([[UMBER, 1.06, BARK], [LEATHER, .92, 0xa87443], [0x9a6b3c, .42]], .25, 10));
   k.gear("splash", [2, 2], () => {
     disc([[BARK, 1], [ROPE, .96]], .32);
     for (const [x, h, i] of [[-.2, .36, 0], [-.07, .52, 1], [.07, .53, 2], [.2, .38, 0]]) k.box(PLANKS[i][0], spot([x, .045, 0]), [.125, .034, h], { rot: lying.rot, tip: PLANKS[i][1] });
-    k.loft(IRON, [[.05, .085], [.085, .070], [.105, .03]], { n: 8, ...lying, tip: 0x9a9184 });
+    k.loft(IRON, [[.05, .085], [.085, .070], [.105, .03]], { n: 8, ...lying, tip: 0x9a9184, mat: METAL });
   });
   k.gear("splash", 3, () => {
     disc([[BARK, 1, 0x7a5a3a], [HEARTWOOD, .88], [0x9c7440, .66], [HEARTWOOD, .56], [0x9c7440, .32], [HEARTWOOD, .2]], .38);
@@ -150,12 +291,13 @@ function shield(k) {
   });
 }
 // Health: a fur collar, war paint, trophies.
-function health(k) {
-  k.gear("health", 3, () => { for (let a = 0; a < 11; a++) { const x = Math.sin(a * TURN), z = Math.cos(a * TURN); k.on("chest").spike(a % 2 ? 0x7a5a3c : 0x90704c, [x * .14, .875, z * .11 + .01], [x * .31, .755, z * .25 + .01], .080, { n: 5, bend: [x * .03, .035, z * .03], tip: 0xc9a77a }); } });
+function health(k, body) {
+  const { arm, fore } = JOINTS;
+  k.gear("health", 3, () => { k.on("chest"); for (const [y, r, long, n] of [[.900, 0, .13, 11], [.945, -.03, .10, 9]]) for (let i = 0; i < n; i++) { const a = (i + .5) / n * TAU, out = [Math.sin(a), 0, Math.cos(a)], p = plus([0, y, .03], out, .130 + r); k.limb(i % 2 ? FUR : 0x84684a, [plus(p, out, -.03), plus(p, [out[0] * .075, .010, out[2] * .055]), plus(p, [out[0] * (.10 + long * .5), -long * .75, out[2] * (.07 + long * .5)])], [.045, .052, 0], { n: 6, soft: 1, tip: undefined }); } });
   k.gear("health", 6, () => k.both((s, side) => {
-    for (const y of [.958, .918]) k.on("head").box(0xc24a2c, [s * .172, y, .238], [.085, .022, .024], { rot: [0, s * 52, s * -14], jitter: 0 });
-    flesh(k.on("arm" + side), 0xc24a2c, [JOINTS.arm, JOINTS.fore], [[.50, .108], [.51, .122], [.66, .112], [.67, .096]], s, { n: 9 });
+    flesh(k.on("arm" + side), PAINT, [arm, fore], [[.50, .092], [.51, .132], [.66, .128], [.67, .090]], s, { n: 14 });
+    // A hand's breadth of red across the chest.
+    for (const [y, a0, a1] of [[.745, 14, 50], [.705, 12, 46], [.665, 10, 40]]) plate(k.on("chest"), PAINT, round(k, body, [s * a0, s * a1], [y - .010, y + .010], -.002), [1, 4], .006, { mat: undefined });
   }));
-  k.gear("health", 9, () => k.on("hips").both(s => trophy(k, [s * .215, .33, .175], .078, s * 40)));
+  k.gear("health", 9, () => k.on("hips").both(s => trophy(k, flip(round(k, body, [58, 58], [.400, .400], .075)(0, 0)[0], s), .078, s * 50)));
 }
-const TURN = Math.PI * 2 / 11;
