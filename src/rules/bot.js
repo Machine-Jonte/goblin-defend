@@ -18,7 +18,7 @@ import { comboOf } from "./towers.js";
 
 export const BOT_LEVELS = ["easy", "normal", "hard"];
 export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
-// sends: how much of a round's send gold it gets round to using. scouts: whether it answers rivals' towers. answers: how
+// sends: how much of a round's send gold it gets round to using. answers: how
 // far it suits its towers to the units sent at it, 0-1. slip: the
 // chance a decision is a random affordable one rather than the best. studies and
 // trains: the most of all its build gold so far that goes into research and into the
@@ -30,11 +30,11 @@ export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
 // picks where its shamans cast, and spells how many they learn for it. breakers: how many
 // Spell Breakers it lays where spells were cast here.
 const LEVELS = {
-  easy: {think: 2, sends: 0.6, trains: 0.05, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85, jobs: .3, traps: 0, sly: false, throws: .15, nets: 0, marks: .2, spells: 1, breakers: 0,
+  easy: {think: 2, sends: 0.6, trains: 0.05, answers: 0, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85, jobs: .3, traps: 0, sly: false, throws: .15, nets: 0, marks: .2, spells: 1, breakers: 0,
     roster: ["archer", "mage", "siege", "poison"]},
-  normal: {think: 1, sends: 0.9, trains: 0.2, answers: 0.5, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85, jobs: .7, traps: 1, trapsFrom: 4, sly: false, throws: .4, nets: 1, marks: .6, spells: 2, breakers: 1,
+  normal: {think: 1, sends: 0.9, trains: 0.2, answers: 0.5, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85, jobs: .7, traps: 1, trapsFrom: 4, sly: false, throws: .4, nets: 1, marks: .6, spells: 2, breakers: 1,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum"]},
-  hard: {think: 0.6, sends: 1, trains: 0.25, answers: 1, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85, jobs: 1, traps: 2, trapsFrom: 3, sly: true, throws: .7, nets: 2, marks: .9, spells: 3, breakers: 2,
+  hard: {think: 0.6, sends: 1, trains: 0.25, answers: 1, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85, jobs: 1, traps: 2, trapsFrom: 3, sly: true, throws: .7, nets: 2, marks: .9, spells: 3, breakers: 2,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
 // What to research, in order; a bot settles on one of these for the match and
@@ -59,20 +59,6 @@ const ANSWERS = {
   single: {goblin: .7, orc: 1.5, troll: 1.1, shaman: 1}
 };
 const hitsArea = (type, level) => level.splash || level.pierce || type === "quake";
-// What rivals put their gold into: shares of splash, single-target and slowing towers.
-function scout(rivals) {
-  const spent = {splash: 0, single: 0, slows: 0};
-  let all = 0;
-  for (const field of rivals) for (const tower of field.towers.values()) {
-    const level = TOWERS[tower.type].lv[tower.lvl];
-    if (!level.dmg) continue;
-    all += tower.spent;
-    spent[hitsArea(tower.type, level) ? "splash" : "single"] += tower.spent;
-    if (level.slow || level.poisonSlow) spent.slows += tower.spent;
-  }
-  for (const kind in spent) spent[kind] /= all || 1;
-  return spent;
-}
 
 // The maze: walls across the board with the gap at alternating ends, so the
 // creatures zig-zag the full width between rows. Rocks in a wall already wall
@@ -155,21 +141,16 @@ export const Bot = class {
   // Whether its wave for this round is queued.
   get ready() { return this.sentRound === this.f.round; }
   // Once a round, as soon as it is paid: queue a wave out of the send gold, with a
-  // shaman in the middle when there is one. `rivals` are the arenas the wave goes to;
-  // only a bot that scouts looks at them.
+  // shaman in the middle when there is one. `rivals` are the arenas the wave goes to.
+  // It keeps to its liking whatever towers stand there. Shifting to what seemed to suit
+  // them had Hard win half its games against Normal; keeping to it, more than four in five.
   fillWave(send, rivals = []) {
     const f = this.f, L = this.skill;
     if (f.dead || this.ready) return;
     this.sentRound = f.round;
     // It thinks of a new wave every round instead of changing the last one.
     f.clearWave();
-    const style = this.liking, seen = L.scouts ? scout(rivals) : null;
-    const weights = seen ? {
-      goblin: style.weights.goblin * Math.max(.2, 1.4 + 2 * (seen.single - seen.splash) - 2 * seen.slows),
-      orc: style.weights.orc * Math.max(.2, 1 + 2 * (seen.splash - seen.single)),
-      troll: style.weights.troll
-    } : style.weights;
-    this.lessons = {weights, spell: seen && seen.slows > .2 ? "ward" : style.spell};
+    const {weights} = this.liking;
     const wave = [];
     // What a weaker bot leaves out it does not catch up on with what was kept.
     let gold = L.sends < 1 ? Math.min(f.sendGold, sendAllowance(f.round) * L.sends) : f.sendGold;
@@ -199,7 +180,7 @@ export const Bot = class {
   }
   // Picks where its shamans cast on one rival's board, clear of the Spell Breakers it met.
   markSpells(rivals) {
-    const f = this.f, L = this.skill, alive = rivals.filter(field => !field.dead), known = spellsOf(f.trained), first = this.lessons.spell;
+    const f = this.f, L = this.skill, alive = rivals.filter(field => !field.dead), known = spellsOf(f.trained), first = this.liking.spell;
     if (!alive.length || this.rand() >= L.marks) return void f.markSpells([]);
     known.sort((a, b) => (b === first) - (a === first));
     f.markSpells(goodMarks(alive[Math.floor(this.rand() * alive.length)], known, {rand: () => this.rand(), avoid: L.sly ? this.breakers : []}));
@@ -265,7 +246,7 @@ export const Bot = class {
   // cheapest for its favourites, every seventh time for the shamans. Returns true while
   // saving up for a lesson.
   drill() {
-    const f = this.f, {weights, spell} = this.lessons || this.liking;
+    const f = this.f, {weights, spell} = this.liking;
     if (!f.building("training") || f.T - this.leakAt < 45) return false;
     for (;;) {
       const taught = Object.values(f.trained).reduce((sum, level) => sum + (+level || 0), 0);

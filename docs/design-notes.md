@@ -546,6 +546,12 @@ With jobs, traps and hidden plans the first round pays 400 build gold (was 240) 
 median 14.8 minutes (15.1 before), first leak in rounds 17 to 20 as before, Easy 8%, Normal 46%,
 Hard 74%; every match ended.
 
+With spell circles and the Spell Breaker, Hard against Hard (80 games each): circles win 51
+against none, two Spell Breakers 42 against none. Hard had stopped beating Normal clearly
+(41 of 80, 47 before the circles), because it shifted its waves to what seemed to suit the
+rival's towers. Now that it keeps to its favourite units it wins 75 of 80. Sending
+only trolls or only orcs wins just as often (115 and 114 of 120), only goblins far less (50).
+
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:
 
