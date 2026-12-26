@@ -62,7 +62,7 @@ function grounds(seat, options) {
   const field = grounds(1);
   field.sendGold = 1000;
   assert.equal(field.whyNotSend("shaman"), "teach the Shaman a spell first");
-  assert.equal(field.whyNotSend("golem"), "unknown unit", "The old roster is out of the menu");
+  assert.equal(field.whyNotSend("golem"), "unknown unit", "Creatures the game no longer has cannot be sent");
   assert(field.train("spell.ward"));
   assert.equal(field.sendGold, 1000 - SPELL_COST);
   assert.equal(field.train("spell.ward"), false, "It knows that one");

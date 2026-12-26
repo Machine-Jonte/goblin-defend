@@ -1,6 +1,5 @@
 // Builds the models, all of them made in code, and hands out clones and animation
 // clips by name. Also reads the app's other assets.
-import { Color } from "../vendor/three/three.module.js";
 import { clone } from "../vendor/three/addons/utils/SkeletonUtils.js";
 import { CREATURES } from "./creatures.js";
 import { TOWERS } from "./towers.js";
@@ -72,16 +71,4 @@ export function dress(object, name, levels) {
   const shape = loaded.get(name).dress?.(levels);
   if (shape) object.traverse(mesh => { if (mesh.isSkinnedMesh) mesh.geometry = shape; });
   return object;
-}
-function tint(r, e, t = .6) {
-  if (e == null) return;
-  let n = new Color(e);
-  r.traverse(i => {
-    if (!i.isMesh) return;
-    let s = a => {
-      let o = a.clone();
-      return o.color = o.color.clone().lerp(n, t).multiply(new Color(1, 1, 1).lerp(n, t * .5)), o.emissiveMap && (o.emissive = n.clone()), o;
-    };
-    i.material = Array.isArray(i.material) ? i.material.map(s) : s(i.material);
-  });
 }

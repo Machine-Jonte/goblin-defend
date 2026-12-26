@@ -34,7 +34,7 @@ const {buildAllowance} = require("../src/rules/config.js");
   const original = host.authoritativeFields.get(2);
   original.build(4, 7, "watch");
   original.gold = 456;
-  original.receive("ghoul", 1, 0);
+  original.receive("shaman", 1, 0);
   original.step();
   room.remove(2);
   assert(host.seatOf(2).disconnected);

@@ -581,27 +581,3 @@ export function biped(o) {
     return [rig.loop("Walk", T, t => pose(t, 1, false)), rig.loop("Idle", idle, t => pose(t, 0, true), 12), (DEATHS[death] || death)(rig, pose(0, 0, true), o)];
   };
 }
-// The legless: drifts on the spot in Idle, leans into it in Walk, and in Death
-// sinks into its own cloth.
-export function floater({ seconds = 1.6, idle = 2.6, lean = 14, extra, arms = {}, look = 8, high = .05 }) {
-  return rig => {
-    const wave = (t, k = 0) => Math.sin((t + k) * Math.PI * 2);
-    const pose = (t, still) => {
-      const p = { root: [0, 0, 0, 0, high + wave(t) * .03, 0], hips: [still ? 0 : lean * .4, 0, wave(t, .25) * 2], chest: [still ? 2 : lean, wave(t, .1) * 4, 0], head: [(still ? 0 : -lean) - look + wave(t, .3) * 3, wave(t, .55) * 6, 0] };
-      for (const [s, side] of [[1, "L"], [-1, "R"]]) {
-        const h = { arm: [0, 0, 0], fore: [-20, 0, 0], ...(arms[side] || arms.both || {}) };
-        p["arm" + side] = [h.arm[0] + wave(t, .2 * s) * 7, h.arm[1] * s, (h.arm[2] + wave(t, .1) * 3) * s];
-        p["fore" + side] = [h.fore[0] + wave(t, .35 + .1 * s) * 6, h.fore[1] * s, h.fore[2] * s];
-      }
-      extra?.(p, t, wave, still);
-      return p;
-    };
-    const p = pose(0, true);
-    return [rig.loop("Walk", seconds, t => pose(t, false)), rig.loop("Idle", idle, t => pose(t, true), 12), fall(rig, [
-      [0, p],
-      [.16, addPose(p, { root: [-12, 0, 0], chest: [-14, 0, 0], head: [-22, 0, 0], armL: [-60, 0, 50], armR: [-60, 0, -50], hop: .2 }), "out"],
-      [.4, addPose(p, { root: [-10, 24, 0], hips: [0, 0, 0, 0, 0, 0, 1.1, .85], chest: [6, 0, 0], head: [14, 0, 0], armL: [-50, 0, 70], armR: [-50, 0, -70], hop: .1 })],
-      [.85, addPose(p, { root: [8, 60, 0], hips: [0, 0, 0, 0, 0, 0, 1.4, .16], chest: [28, 0, 0], head: [20, 12, 8], armL: [-24, 0, 60], armR: [-14, 0, -60] }), "in"]
-    ], { settle: .35, bounce: 0 })];
-  };
-}

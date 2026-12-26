@@ -11,7 +11,7 @@ function stage(seed = 1) {
 }
 function place(field, spots, extra = {}) {
   return spots.map(([x, y], index) => {
-    field.spawn({...UNITS.ghoul, unit: "ghoul", hp: 1e6, armor: 0, speed: 0});
+    field.spawn({...UNITS.shaman, unit: "shaman", hp: 1e6, armor: 0, speed: 0});
     return Object.assign(field.creeps.at(-1), {x, y, left: 10 + index, ...extra});
   });
 }

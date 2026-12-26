@@ -67,9 +67,9 @@ async function run() {
   function events() {
     for (const [seat, field] of host.authoritativeFields) {
       field.emit("fire",{c:4,r:7,type:"watch",aim:0});
-      field.emit("kill",{id:++id,x:5,y:7,unit:"ghoul"});
-      field.emit("leak",{id:++id,x:5,y:15,unit:"ghoul",lives:1});
-      field.emit("incoming",{from:seat % 3 + 1,kind:"ghoul"});
+      field.emit("kill",{id:++id,x:5,y:7,unit:"goblin"});
+      field.emit("leak",{id:++id,x:5,y:15,unit:"goblin",lives:1});
+      field.emit("incoming",{from:seat % 3 + 1,kind:"goblin"});
       field.emit("round",{n:2});
     }
     host.broadcastFields(true);
@@ -109,7 +109,7 @@ async function run() {
   guest.game.hudHandlers().watch(2);
   guest.played.length = 0;
   const field = host.authoritativeFields.get(2);
-  field.emit("incoming",{kind:"ghoul",from:1});
+  field.emit("incoming",{kind:"goblin",from:1});
   field.T += 5;
   guest.game.match.ownEventSequence = 0; // Reconnect baseline with retained event history.
   host.broadcastFields(true);
@@ -117,7 +117,7 @@ async function run() {
   room.settle();
   guest.game.visualFrame();
   assert.equal(guest.played.length,0,"Reconnect does not sound stale own-arena events");
-  field.emit("incoming",{kind:"ghoul",from:1});
+  field.emit("incoming",{kind:"goblin",from:1});
   host.broadcastFields(true);
   room.drain();
   room.settle();
@@ -135,14 +135,14 @@ async function run() {
     if (!["drum","totem","mine","barricade","hub","training"].includes(type)) assert(CLIPS[cueFor("fire",{type})],`${tower.name} is heard`);
   }
   for (const unit of Object.keys(UNITS)) {
-    if (unit !== "sovereign") assert(CLIPS[cueFor("kill",{unit})],`${unit} is heard`);
+    assert(CLIPS[cueFor("kill",{unit})],`${unit} is heard`);
     assert(CLIPS[cueFor("incoming",{kind:unit})],`${unit} is announced`);
   }
   assert.deepEqual(Object.keys(MIX).sort(),Object.keys(CLIPS).sort(),"Every cue has takes and a level");
 
   const {sound, voices, clock} = mixer();
   sound.setArena(1);
-  sound.playArena("incoming",{kind:"ghoul"},1);
+  sound.playArena("incoming",{kind:"goblin"},1);
   sound.playArena("round",{n:2},1);
   sound.send();
   const active = [...sound.voices].filter(voice => voice.arena);
@@ -153,9 +153,9 @@ async function run() {
     "Switch stops every previous-arena tail at once");
   assert.equal(voices.at(-1).stoppedAt,undefined,"Switch leaves the local UI voice alone");
   assert.equal(sound.voices.size,1);
-  sound.playArena("incoming",{kind:"ghoul"},1);
+  sound.playArena("incoming",{kind:"goblin"},1);
   assert.equal(voices.length,count,"Other-seat dispatch is excluded");
-  sound.playArena("incoming",{kind:"ghoul"},2);
+  sound.playArena("incoming",{kind:"goblin"},2);
   assert.equal(voices.length,count + 1,"New arena is audible without old-arena throttle");
   sound.setArena(null,true);
   assert(![...sound.voices].some(voice => voice.arena),"Leaving/reconnecting cancels arena audio");
@@ -163,7 +163,7 @@ async function run() {
   // A big fight: hundreds of events, a bounded number of voices, no take twice
   // running, and the leak still comes through.
   sound.setArena(1);
-  const towers = Object.keys(TOWERS), units = Object.keys(UNITS).filter(unit => unit !== "sovereign");
+  const towers = Object.keys(TOWERS), units = Object.keys(UNITS);
   for (let i = 0; i < 600; i++) {
     clock.currentTime += .01;
     sound.playArena("fire",{type:towers[i % towers.length]},1);
@@ -173,7 +173,7 @@ async function run() {
     assert(heard.length <= MAX_ARENA_VOICES,"Voices stay capped in a big fight");
     for (const voice of heard) assert(heard.filter(other => other.name === voice.name).length <= MIX[voice.name].voices);
   }
-  sound.playArena("leak",{unit:"ghoul"},1);
+  sound.playArena("leak",{unit:"goblin"},1);
   assert([...sound.voices].some(voice => voice.name === "leak"),"A leak is heard over any fight");
   const takes = [];
   for (let i = 0; i < 20; i++) {

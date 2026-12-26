@@ -33,7 +33,7 @@ const stored = spectator.snaps.get(3);
 host.publish();
 room.drain();
 assert.equal(spectator.snaps.get(3), stored, "Routine L retains spectator snapshot history");
-assert.equal(spectator.send("ghoul"), "not now");
+assert.equal(spectator.send("goblin"), "not now");
 const authoritative = host.authoritativeFields.get(3);
 authoritative.receive("goblin", 1, 0);
 authoritative.step();

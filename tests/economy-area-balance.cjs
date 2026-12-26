@@ -53,7 +53,7 @@ function damage(type, tier, count, seconds = 60) {
   field.build(4,7,type);
   for (let i=0;i<tier;i++) assert(field.upgrade(4,7));
   for (let i=0;i<count;i++) {
-    field.spawn({...UNITS.brute, unit:"brute", hp:1e9, armor:[20,60,120,220,320][tier], speed:0});
+    field.spawn({...UNITS.shaman, unit:"shaman", hp:1e9, armor:[20,60,120,220,320][tier], speed:0});
     Object.assign(field.creeps.at(-1), {x:5.5+i*.03,y:7.5,left:10});
   }
   for (let i=0;i<seconds/TICK;i++) field.step();

@@ -17,8 +17,8 @@ const EVENT_FIELDS = {
   chain: ["from", "to", "n"],
   combo: ["key", "x", "y"],
   cast: ["spell", "x", "y"],
-  kill: ["id", "unit", "model", "x", "y"],
-  leak: ["id", "unit", "model", "x", "y", "lives"],
+  kill: ["id", "unit", "x", "y"],
+  leak: ["id", "unit", "x", "y", "lives"],
   incoming: ["kind", "from", "n"]
 };
 // Combat effects are only worth sending while they can still be shown.
@@ -26,6 +26,8 @@ export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "cast"].i
 // What towers and shamans have done to a creature, as bits in its snapshot row
 // (which holds one byte of them).
 export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256};
+// The groups of a wave [unit, count] from a snapshot, without units the game no longer has.
+const knownUnits = (wave = []) => simulationCopy(wave.filter(([unit]) => UNITS[unit]));
 const COMBO_NOTICE = .6;
 // What is left of a troll's healing while it is poisoned.
 export const POISONED_REGROWTH = .5;
@@ -390,7 +392,7 @@ export const Field = class {
   // The creatures one unit is made of when it sets out at the end of `round`.
   unitSpecs(key, from, round, trained) {
     const unit = UNITS[key];
-    return Array.from({length: packSize(key, trained)}, () => ({unit: key, model: unit.model, tint: unit.tint, scale: unit.scale, look: lookOf(key, trained), ...unitStats(key, trained, round), from}));
+    return Array.from({length: packSize(key, trained)}, () => ({unit: key, scale: unit.scale, look: lookOf(key, trained), ...unitStats(key, trained, round), from}));
   }
   receive(key, from, round = this.round - 1, trained = {}) {
     if (this.readOnly || !UNITS[key] || this.dead) return;
@@ -402,6 +404,7 @@ export const Field = class {
   // is through the gate in time. Several players' waves come in between each other.
   receiveWave(units, from, round = this.round - 1, trained = {}) {
     if (this.readOnly || this.dead) return;
+    units = knownUnits(units);
     const specs = units.flatMap(([key, count]) => Array.from({length: count}, () => this.unitSpecs(key, from, round, trained)).flat());
     if (!specs.length) return;
     const gaps = specs.map(spec => WAVE_GAP * (UNITS[spec.unit].close ?? 1) / spec.speed);
@@ -504,9 +507,8 @@ export const Field = class {
         t.dying += e, t.dying > 1.4 && (t.gone = true);
         continue;
       }
-      const unstoppable = UNITS[t.unit]?.unstoppable;
-      if (!unstoppable && this.T < (t.stunUntil || 0)) continue;
-      let i = this.paceOf(t) * (unstoppable ? 1 : (1 - this.slowOf(t)) * (this.has(t, "haste") ? 1 + t.haste : 1)) * e;
+      if (this.T < (t.stunUntil || 0)) continue;
+      let i = this.paceOf(t) * (1 - this.slowOf(t)) * (this.has(t, "haste") ? 1 + t.haste : 1) * e;
       for (; i > 0;) {
         let s = t.tr >= 15 ? EXIT_POINT.x : t.tc + 0.5,
           a = t.tr >= 15 ? EXIT_POINT.y : t.tr + 0.5,
@@ -715,7 +717,7 @@ export const Field = class {
     this.emit("combo", {key, ...place(creep)});
   }
   hurt(e, t, n) {
-    if (e.dying || e.gone || UNITS[e.unit]?.unstoppable) return;
+    if (e.dying || e.gone) return;
     const combo = comboOf[n.type], matched = combo && this.has(e, combo.on) ? combo : null;
     if (matched?.damage) t *= matched.damage, this.notice(matched.key, e);
     if (n.bonus && e.hp <= e.maxHp * (matched?.threshold || n.threshold)) {
@@ -817,8 +819,6 @@ export const Field = class {
         id: i,
         unit: s,
         wave: a,
-        model: o,
-        tint: c,
         scale: l,
         hp: h,
         maxHp: u,
@@ -836,8 +836,6 @@ export const Field = class {
         id: i,
         unit: s,
         wave: a,
-        model: o,
-        tint: c,
         scale: l,
         hp: h,
         maxHp: u,
@@ -873,7 +871,7 @@ export const Field = class {
     this.removedRocks = new Set(e.rm || t.removedRocks || []);
     this.rockRemovals = e.rc ?? t.rockRemovals ?? this.removedRocks.size;
     for (const cell of this.removedRocks) this.obstacles[cell] = 0;
-    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = simulationCopy(e.q), this.lastWave = simulationCopy(e.lw), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
+    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = knownUnits(e.q), this.lastWave = knownUnits(e.lw), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
     this.blocked.set(this.obstacles);
     for (let n of t.towers) {
       let i = cellIndex(n.c, n.r);
@@ -914,8 +912,8 @@ export const Field = class {
     this.sendGold = s.sg;
     this.round = s.rd;
     this.mirrorLeft = s.cl;
-    this.outbox = simulationCopy(s.q || []);
-    this.lastWave = simulationCopy(s.lw || []);
+    this.outbox = knownUnits(s.q);
+    this.lastWave = knownUnits(s.lw);
     this.researched = new Set(s.rs);
     this.researching = simulationCopy(s.rn || null);
     this.trained = {...s.tr};
@@ -1008,7 +1006,7 @@ Field.prototype.layoutKey = function () {
 Field.prototype.shotRows = function () { return this.shots.map(shotRow); };
 Field.prototype.creepRows = function () {
   return this.creeps.filter(creep => !creep.gone).map(creep => [creep.x, creep.y,
-    creep.unit || (creep.model === "skeleton" ? "wk" : "w" + creep.model[0]), creep.hp / creep.maxHp * 100, creep.dying ? 1 : 0, creep.id, creep.tc, creep.tr, creep.hp, creep.maxHp, this.statusBits(creep), creep.look || 0]);
+    creep.unit, creep.hp / creep.maxHp * 100, creep.dying ? 1 : 0, creep.id, creep.tc, creep.tr, creep.hp, creep.maxHp, this.statusBits(creep), creep.look || 0]);
 };
 const baseFieldSnapshot = Field.prototype.snapshot;
 Field.prototype.snapshot = function (towers, full = false) {

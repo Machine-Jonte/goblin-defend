@@ -4,7 +4,7 @@ const {Field} = require("../src/rules/field.js");
 const game = Object.create(Game.prototype);
 const towers = [[4, 2, "watch", 0]];
 const snapshot = {
-  cur: {T:1, tv:1, c:[[5.5,2,"ghoul",75,0,1001]], tw:towers, rm:[], br:[], sh:[{id:2001,x:5,y:2,kind:"arrow"}]},
+  cur: {T:1, tv:1, c:[[5.5,2,"goblin",75,0,1001]], tw:towers, rm:[], br:[], sh:[{id:2001,x:5,y:2,kind:"arrow"}]},
   towers, at:1, prevAt:0, prev:null
 };
 const replica = new Field(1);

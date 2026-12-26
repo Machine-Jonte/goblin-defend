@@ -27,7 +27,6 @@ import { wrapRoom, soloRoom } from "./src/net/rooms.js";
 import { savedGame, rememberGame, forgetGame, seatIdentity } from "./src/net/reconnect.js";
 import { Sound } from "./src/sound.js";
 import { Menu } from "./src/ui/menu.js";
-import { homepageDemo } from "./src/ui/demo.js";
 const canvas = document.getElementById("c");
 const threadedDrawing = typeof Worker !== "undefined" && !!canvas.transferControlToOffscreen;
 export const world = new World(threadedDrawing ? document.createElement("canvas") : canvas, threadedDrawing);
@@ -104,17 +103,12 @@ async function boot() {
     }
   }), document.getElementById("loading").remove(), addEventListener("resize", () => {
     world.resize(), game.relayout();
-    if (homepageDemo && homepageDemo.active) {
-      world.renderer.setPixelRatio(world.pixelRatio());
-      homepageDemo.pan();
-    }
     renderedMenuVersion = -1;
   }), requestAnimationFrame(frame), menu.title();
   sound.load(models.readAsset);
 }
 function startMatch(r, coverage = obstacleCoverageDefault, rules = {}) {
   arenaOpening = null;
-  homepageDemo && homepageDemo.setActive(false);
   match && match.net.leave(), game.attach(null), match = new Match(r, {
     on: (e, t) => {
       if (e === "identity") {
@@ -237,8 +231,7 @@ function frame(r) {
   const elapsed = Math.max(0, (r - lastFrame) / 1e3);
   if (!document.hidden && match && !menu.el.classList.contains("on")) world.observeFrame(elapsed * 1000, r);
   lastFrame = r, !document.hidden && match && game.frame(elapsed);
-  const demoFrame = homepageDemo && homepageDemo.frame(elapsed);
-  if (demoFrame || renderedMenuVersion !== (menu && menu.menuVersion)) world.needsRender = true;
+  if (renderedMenuVersion !== (menu && menu.menuVersion)) world.needsRender = true;
   if (!document.hidden && (arenaOpening || !menu || !menu.el.classList.contains("on"))) {
     if (!arenaDrawPending) {
       arenaDrawPending = true;
@@ -292,6 +285,3 @@ boot().catch(r => {
   let e = document.getElementById("loading");
   e && (e.querySelector(".msg").textContent = "Could not load: " + (r.message || r));
 });
-export function forceMenuRender() {
-  renderedMenuVersion = -1;
-}

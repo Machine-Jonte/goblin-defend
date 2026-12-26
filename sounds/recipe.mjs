@@ -96,45 +96,10 @@ export const cues = {
   "kill.small": [
     [["creature/hurt_03"]], [["creature/hurt_05", { r: 1.15 }]], [["creature/grunt_05", { r: 1.3 }]], [["creature/hurt_01", { r: 1.05 }]],
   ],
-  "kill.bony": [
-    [["wood/wood_falling_02"], ["wood/wood_falling_06", { g: -6, at: 40 }]],
-    [["wood/wood_falling_04"], ["wood/wood_misc_01", { g: -5, at: 60 }]],
-    [["wood/wood_falling_03", { r: 1.2 }], ["wood/wood_cracking_04", { g: -5 }]],
-  ],
-  "kill.slimy": [[["water/slime_15"]], [["water/slime_13"]], [["rpg/creature_slime_01"]]],
-  "kill.ghostly": [
-    [["creature/howl", { r: 1.25, hp: 300 }], ["creature/breath", { g: -6 }]],
-    [["creature/howl", { r: 1.08, hp: 300 }], [whoosh(1500, 0.35, 19), { g: -8 }]],
-  ],
-  "kill.stone": [
-    [["fall/bfh1_rock_breaking_02", { len: 700 }], [thud(90, 38, 0.35), { at: 380 }]],
-    [["fall/bfh1_rock_falling_09"], ["sfx/slam_04", { r: 0.85, g: -1 }]],
-  ],
   "kill.big": [
     [["creature/troll_03", { r: 0.85 }], [thud(100, 45, 0.22), { at: 240, g: -4 }]],
     [["creature/troll_02", { r: 0.85 }], [thud(95, 45, 0.22), { at: 280, g: -4 }]],
     [["creature/hurt_04", { r: 0.75 }], [thud(100, 42, 0.22), { at: 260, g: -4 }]],
-  ],
-  "kill.brute": [
-    [["creature/roar_02", { r: 0.85 }], [thud(85, 34, 0.5), { at: 560 }], ["sfx/slam_04", { at: 560, r: 0.8 }]],
-  ],
-  "kill.colossus": [
-    [["creature/monster_07", { r: 0.8, len: 900 }], ["fall/bfh1_rock_breaking_02", { r: 0.75, g: -2, at: 200 }], [thud(80, 30, 0.6), { at: 800 }]],
-  ],
-  "kill.revenant": [
-    [["creature/howl", { r: 0.7 }], ["fall/bfh1_glass_breaking_04", { g: -6, at: 250, r: 0.85 }]],
-  ],
-
-  // The four giants announce themselves
-  "arrive.brute": [[["rpg/creature_roar_03", { r: 0.9 }], drum(0, -2), drum(320, -4)]],
-  "arrive.colossus": [
-    [["creature/monster_04", { r: 1.1 }], ["fall/bfh1_rock_falling_03", { g: -7, at: 150 }], [thud(80, 30, 0.6)], [thud(80, 30, 0.6), { at: 520 }]],
-  ],
-  "arrive.revenant": [
-    [["creature/scream_02", { r: 0.62, lp: 3500 }], ["fall/bfh1_glass_breaking_04", { g: -9, at: 120, r: 0.7 }]],
-  ],
-  "arrive.sovereign": [
-    [["sfx/gong_01", { r: 0.55 }], ["rpg/creature_roar_02", { r: 0.75, at: 180 }], [horn([[98, 0.25, 1.1], [147, 0.25, 1.1]]), { g: -5 }]],
   ],
 
   // The match

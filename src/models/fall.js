@@ -110,9 +110,8 @@ class Body {
     return { y, tall: tall + y + ground / 2 * deep };
   }
   // Gives way joint by joint until nothing sinks further: arms drop, a head rolls to the side,
-  // a staff lies flat. `loose` names parts that have come off and move on their own. With `arms`
-  // only those give way.
-  relax(pose, { loose = [], arms = false } = {}) {
+  // a staff lies flat. With `arms` only those give way.
+  relax(pose, { arms = false } = {}) {
     const x = this.read(pose), start = x.slice(), ways = [];
     this.joints.forEach((j, i) => {
       if (arms && ![JOINTS.arm, JOINTS.fore, JOINTS.hand].includes(kind(j.name))) return;
@@ -121,7 +120,6 @@ class Body {
         const [low, high] = limits[axis] || [-Infinity, Infinity], at = i * 8 + k;
         if (hold[k]) ways.push({ at, step: 1, hold: hold[k] * RAD * RAD, low: Math.min(low, start[at]), high: Math.max(high, start[at]) });
       });
-      if (loose.includes(j.name)) for (const k of [3, 4, 5]) ways.push({ at: i * 8 + k, step: .012 / this.scale, hold: k === 4 ? .01 : .4, low: -Infinity, high: Infinity });
     });
     // Everything counts in heights of the creature, so big and small ones come to rest alike.
     const cost = () => { this.place(x); return this.land().tall / this.tall; };
@@ -222,8 +220,8 @@ const swing = name => { const k = kind(name); return SWING[Object.keys(SWING).fi
 // the ground, after which it takes `settle` seconds to come to rest. `hop` in a pose lifts it off the ground;
 // otherwise the ground carries it at every moment, whatever part of it is lowest.
 // A bone called "staff" is let go of at `drop`.
-export function fall(rig, keys, { settle = .4, bounce = .03, loose = [], keep = .4, drop = .05 } = {}) {
-  const body = new Body(rig), [hit, lying] = keys[keys.length - 1], rest = body.relax(lying, { loose });
+export function fall(rig, keys, { settle = .4, bounce = .03, keep = .4, drop = .05 } = {}) {
+  const body = new Body(rig), [hit, lying] = keys[keys.length - 1], rest = body.relax(lying);
   const half = Object.fromEntries(Object.entries(rest).map(([name, a]) => [name, a.map((v, i) => i > 5 ? v : v + ((lying[name]?.[i] || 0) - v) * .45)]));
   const falling = keys.slice(0, -1).map(([time, pose, ease, slack]) => [time, slack ? body.relax(pose, { arms: true }) : pose, ease]);
   const all = [...falling, [hit, half, keys[keys.length - 1][2]], [hit + settle * .35, { ...half, hop: bounce }, "out"], [hit + settle * .75, rest, "in"], [hit + settle, rest]].map(([time, pose, ease = "both"]) => ({ time, x: body.read(pose), hop: pose.hop || 0, ease: EASE[ease] }));
@@ -304,14 +302,5 @@ export const DEATHS = {
       [.52 * k, addPose(p, { root: [-20, 18, 4], ...both("leg", [-78, 0, 12]), ...both("shin", [70]), chest: [22, 0, 0], head: [20, 0, 4], armL: [-34, 0, 40], armR: [-30, 0, -40] }), "in"],
       [.80 * k, addPose(p, { root: [-86, 36, 8], chest: [-4], head: [6, 36, 0], armL: [-30, 0, 74], armR: [-20, 0, -62], legL: [-40, 0, 12], shinL: [60], legR: [-6, 0, -16], shinR: [12], ...rest }), "in"]
     ], { settle: .42 * k, bounce: .035 / k, drop: .05 * k });
-  },
-  // Nothing holds its bones together: straight down, and the skull rolls off.
-  heap(rig, p, { heavy: k = 1, rest = {} }) {
-    return fall(rig, [
-      [0, p],
-      [.1 * k, addPose(p, struck), "out"],
-      [.34 * k, addPose(p, { ...kneel, root: [0, 6, 4], chest: [30, 8, 6], head: [34, 0, 14], armL: [10, 0, 14], armR: [10, 0, -14] }), "in", true],
-      [.56 * k, addPose(p, { root: [70, 24, 26], chest: [14, 12, 8], head: [20, 30, 16], armL: [-60, 0, 50], armR: [-20, 0, -40], legL: [-50, 0, 22], shinL: [96], legR: [-30, 0, -26], shinR: [70], ...rest }), "in"]
-    ], { settle: .5 * k, bounce: .03, loose: ["head"] });
   }
 };

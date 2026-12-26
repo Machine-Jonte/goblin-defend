@@ -12,7 +12,6 @@ import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
 import { routeArrows, layRoute } from "./route-arrows.js";
 import { BuffEffects } from "./buffs.js";
 import { towerModel, towerAimPivot, towerClips, unitLook, creatureModel, dressUnit, lookScale } from "./looks.js";
-export const unitIcon = r => r.unit || (r.model === "skeleton" ? "wk" : "w" + r.model[0]);
 const TOWER_BASE_GEOMETRY = new RoundedBoxGeometry(0.9, 0.16, 0.9, 2, 0.06);
 const SHOT_GEOMETRY = new OctahedronGeometry(0.07);
 const SHOT_MATERIAL = new MeshStandardMaterial({

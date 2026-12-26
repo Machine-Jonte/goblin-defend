@@ -30,7 +30,7 @@ assert.equal(field.route().length, straight);
 
 // A tower goes straight onto a barricade for its price less that half.
 assert(field.build(5, 7, "barricade"));
-field.receive("ghoul", 2, 0);
+field.receive("shaman", 2, 0);
 field.step();
 field.gold = 5;
 rejected(field, 5, 7, "watch", "not enough gold");
@@ -45,7 +45,7 @@ rejected(field, 5, 7, "archer", "already built");
 const idle = new Field(1);
 idle.gold = 100;
 idle.build(4, 1, "barricade");
-idle.receive("ghoul", 2, 0);
+idle.receive("shaman", 2, 0);
 idle.advance(3);
 assert.equal(idle.shots.length, 0);
 assert.equal(idle.creeps[0].hp, idle.creeps[0].maxHp);
@@ -62,7 +62,7 @@ for (let i = 1; i < route.length; i++) assert.equal(Math.abs(route[i] % 11 - rou
 rejected(run, 1, 10, "barricade", "keep the checkpoint clear");
 for (const [c, r] of [[0, 10], [2, 10], [1, 9]]) assert(run.build(c, r, "barricade"));
 rejected(run, 1, 11, "barricade", "that would cut off a checkpoint");
-run.receive("ghoul", 2, 0);
+run.receive("shaman", 2, 0);
 const seen = [];
 let left = Infinity, copy = null;
 while (!run.leaked && run.T < 200) {
