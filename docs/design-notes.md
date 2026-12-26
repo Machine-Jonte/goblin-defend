@@ -36,8 +36,8 @@ stats counts, snapshot keys used by maps, and deterministic full replay.
 Only the Ghoul is a model made in Blender, loaded from gd2-ghoul-2.glb. Every
 other creature, every tower, the scenery, the portals and the projectiles are
 built in three.js code when the game loads: src/models/kit.js has the shapes,
-the bones and the Walk/Idle/Death motion, creatures-*.js and towers-*.js the
-units, scenery.js, portals.js and props.js the rest. All of them share one material; what a
+the bones and the Walk/Idle/Death motion, creatures.js the list of units (from
+creatures-*.js or a file of their own), towers-*.js the towers, scenery.js, portals.js and props.js the rest. All of them share one material; what a
 surface is (matte, metal, glossy, glowing) is carried in the vertex colour's
 alpha, and unit-shader.js reads it. A tower is 2-4 meshes: what stands still
 is one, what aims, fires or idles are its own. Parts that idle cast no shadow,
@@ -49,7 +49,14 @@ or the cached shadow map would be redrawn every frame.
 - `kit.fine = true` gives a model smooth shading and finer shapes: segments by
   size, curved lofts and tubes (`edgy` keeps the corners), `paint` per point.
   Its points are shared between triangles, so a finer model costs the GPU about
-  what a faceted one does. Goblin, orc, troll, shaman and the castle use it.
+  what a faceted one does. The castle uses it.
+- Goblin, orc, troll and shaman are low poly: flat facets, each with one colour,
+  no textures. `Cut` (src/models/cut.js) is a Kit for this: `skin()` draws a
+  surface through rings of corners and gives every point its bones, so a body
+  part is one piece that bends (`on()` names the bones it lies over). figure.js
+  has what they share: hands, feet, ears, eyes, straps. A body is 2,900-3,900
+  triangles, with everything trained 5,500-7,500; the budget is 8,000. Rings
+  along a path have to go forward all the time, or the part turns inside out.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in

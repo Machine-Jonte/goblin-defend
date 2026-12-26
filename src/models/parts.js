@@ -167,33 +167,6 @@ export function feather(k, at, rot, size, color, bar, o = {}) {
 export function rope(k, at, R, r, o = {}) {
   k.ring(o.color ?? ROPE, at, R, r, { sides: Math.max(12, Math.min(18, Math.round(R * 60))), jitter: .02, ...o, paint: (x, y, z) => [0x6e5630, Math.sin(Math.atan2(y, x) * Math.round(R * 46) + Math.atan2(z, Math.hypot(x, y) - R)) > .2 ? .55 : 0] });
 }
-// A long ear, cupped forward and drooping a little at the point, along +x (or -x) from `at`.
-export function ear(k, s, at, rot, size, skin, tip, inner, o = {}) {
-  const half = [.16, .24, .25, .2, .13, .06, 0], n = half.length - 1, across = [-1, -.55, 0, .55, 1], p = [], f = [];
-  half.forEach((w, i) => {
-    const t = i / n, x = s * t, y = Math.sin(t * 2.6) * .16 * (o.rise ?? 1) - t * .06, z = -.1 * t * t;
-    for (const v of across) p.push([x, y + v * w - w * .15, z + (v * v - 1) * w * .42]);
-    for (const v of [-.55, 0, .55]) p.push([x, y + v * w - w * .15, z + (v * v - 1) * w * .42 - .05 - w * .2]);
-  });
-  const around = [0, 1, 2, 3, 4, 7, 6, 5];
-  for (let i = 0; i < n; i++) around.forEach((a, j) => { const b = around[(j + 1) % 8]; f.push([i * 8 + a, i * 8 + b, i * 8 + 8 + b], [i * 8 + a, i * 8 + 8 + b, i * 8 + 8 + a]); });
-  f.push(around);
-  k.add(skin, p.map(a => a.map(v => v * size)), f, { at, rot, jitter: .02, tip, paint: (x, y, z, i) => i % 8 > 0 && i % 8 < 4 ? [inner, i >= n * 8 ? 0 : .85] : [tip, .15 + .5 * Math.abs(x) / size] });
-}
-// The head goblins and shamans share: broad above, a pointed chin, cheeks, a long hooked
-// nose and a crooked grin. `y` lifts it.
-export function goblinHead(k, y, skin, light, o = {}) {
-  const pale = 0x9fcb4a, dark = 0x4a7a20;
-  k.on("head").loft(skin, [[.79 + y, .045, .05, 0, .2], [.825 + y, .115, .115, 0, .165], [.89 + y, .185, .185, 0, .12], [.98 + y, .228, .226, 0, .1], [1.07 + y, .215, .218, 0, .09], [1.15 + y, .135, .145, 0, .08], [1.185 + y, .03, .03, 0, .075]], { tip: light, sides: 16, paint: (x, h, z) => z > .24 && h < .93 + y ? [pale, .45] : [dark, h < .85 + y ? .3 : 0] });
-  k.both(s => {
-    k.ball(pale, [s * .125, .925 + y, .235], [.075, .058, .065], { fine: 1, tip: light });
-    k.ball(skin, [s * .036, .925 + y, .335], [.032, .026, .036], { fine: 1 });
-  });
-  k.tube(0x8dbd3d, [[0, 1.035 + y, .29], [0, 1.0 + y, .36], [0, .945 + y, .415], [0, .885 + y, .42], [0, .85 + y, .395]], [.03, .042, .046, .034, .008], { sides: 9, tip: 0xb2d85c });
-  k.tube(o.mouth ?? 0x4a1712, [[-.105, .892 + y, .272], [-.055, .862 + y, .313], [.01, .857 + y, .325], [.065, .868 + y, .31], [.115, .905 + y, .262]], [.008, .017, .019, .017, .006], { sides: 6, jitter: 0 });
-  for (const [x, h] of o.teeth || []) k.spike(0xfff1cf, [x, .852 + y, .312], [x * 1.05, .852 + h + y, .338], .017, { sides: 5 });
-  k.ball(0xb2d85c, [.15, .985 + y, .262], .016, { fine: 0 });
-}
 // Rings painted round a horn; the point stays clean.
 export const horn = (x, y, z, i) => [0x6b4d2c, i % 16 < 8 && i < 32 ? .35 : 0];
 // A small skull taken as a trophy, facing +z, turned `turn` degrees; `glow` lights its eyes.

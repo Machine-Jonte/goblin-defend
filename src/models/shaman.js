@@ -22,11 +22,11 @@ export function shaman() {
   // A skirt cut into strips, a mantle over the shoulders and cuffs, in the spell's colours.
   const robe = (cloth, tip, strips, long = 0) => {
     const n = 12, ring = (y, r, z) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, w = i % 2 ? .93 : 1.05; return [Math.sin(a) * r * w, y, .008 + Math.cos(a) * z * w]; });
-    k.on("skirt").skin((c, m, i) => i % 4 === 1 ? strips[0] : c[1] > .33 ? tip : cloth, [ring(.425, .136, .126), ring(.315, .186, .176), ring(.185 - long, .226 + long * .3, .218 + long * .3), ring(.190 - long, .20 + long * .3, .19 + long * .3), ring(.405, .11, .10)], { wrap: true });
+    k.on("skirt").skin((c, m, i) => i % 4 === 1 ? strips[0] : c[1] > .33 ? tip : cloth, [ring(.425, .136, .126), ring(.315, .194, .206), ring(.185 - long, .230 + long * .3, .250 + long * .3), ring(.190 - long, .205 + long * .3, .224 + long * .3), ring(.405, .11, .10)], { wrap: true });
     band(k.on("hips"), ROPE, [0, .418, .008], .134, .023, 14, 4, { deep: .94, uneven: .12 });
     k.on("skirt");
-    for (let i = 0; i < 8; i++) k.plate(strips[i % strips.length], [[-.055, 0], [.055, 0], [.060, -.10], [.028, -.13], [0, -.18], [-.032, -.12], [-.056, -.11]], .018, { at: [Math.sin(i / 8 * TAU) * .212, .25 - long * .5, .008 + Math.cos(i / 8 * TAU) * .204], rot: [-10, i * 45, 0] });
-    k.both((s, side) => flesh(k.on("fore" + side), (c, m) => m[1] > .3 ? tip : strips[0], [b.fore, b.hand], [[.36, .052], [.60, .064], [.98, .070], [.97, .042]], s, { n: 8 }));
+    for (let i = 0; i < 8; i++) k.plate(strips[i % strips.length], [[-.055, 0], [.055, 0], [.060, -.10], [.028, -.13], [0, -.18], [-.032, -.12], [-.056, -.11]], .018, { at: [Math.sin(i / 8 * TAU) * .212, .25 - long * .5, .008 + Math.cos(i / 8 * TAU) * .234], rot: [-10, i * 45, 0] });
+    k.both((s, side) => flesh(k.on("fore" + side), (c, m) => m[1] > .3 ? tip : strips[0], [b.fore, b.hand], [[.36, .052], [.60, .064], [.97, .070], [.98, .042]], s, { n: 8 }));
   };
   const mantle = (cloth, tip, jitter = .1) => {
     // Fur over the shoulders and back. Open at the throat: under a chin it reads as a beard.

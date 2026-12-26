@@ -112,9 +112,9 @@ function armour(k) {
   k.gear("armor", 4, () => {
     const log = (c, n, i) => i % 3 ? BARK : 0x8d683d;
     k.both((s, side) => {
-      flesh(k.on("fore" + side), log, [fore, hand], [[.22, .095], [.20, .128], [.95, .112], [.93, .080]], s, { n: 8 });
+      flesh(k.on("fore" + side), log, [fore, hand], [[.20, .095], [.22, .128], [.93, .112], [.95, .080]], s, { n: 8 });
       flesh(k, ROPE, [fore, hand], [[.48, .118], [.50, .140], [.66, .136], [.68, .114]], s, { n: 8 });
-      flesh(k.on("shin" + side), log, [shin, foot], [[-.02, .090], [-.04, .122], [.86, .128], [.84, .090]], s, { n: 8 });
+      flesh(k.on("shin" + side), log, [shin, foot], [[-.04, .090], [-.02, .122], [.84, .128], [.86, .090]], s, { n: 8 });
       flesh(k, ROPE, [shin, foot], [[.36, .124], [.38, .142], [.56, .144], [.58, .126]], s, { n: 8 });
     });
     for (const x of [-.14, 0, .14]) k.on("hips").box(PLANKS[x ? 0 : 2][0], [x, .315, .262 - Math.abs(x) * .3], [.12, .2, .035], { rot: [-10, x * 170, x * 30], tip: PLANKS[x ? 0 : 2][1] });

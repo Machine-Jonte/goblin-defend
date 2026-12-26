@@ -1,5 +1,5 @@
 // The goblin: big ears, a hooked nose, a cap it has long outgrown. Cut from few corners.
-import { biped, GLOW } from "./kit.js";
+import { biped } from "./kit.js";
 import { hoop, hoops, levels, plus, minus, cross, unit, between, flip } from "./cut.js";
 import { shingles, staves, leaf, feather, branch, trophy, PLANKS, BARK, MOSS, LICHEN, IVORY } from "./parts.js";
 import { figure, mirrored, band, foot, palm, fingers, ear, earring, eye, brow, strap, fitted, TAU, TOOTH } from "./figure.js";
