@@ -85,6 +85,9 @@ export const TOWERS = {
   mud: tower("Mud", "Traps", 0x8a5a34, "Everyone wades through it slowly. Rivals cannot see it; an orc with a plank bridges it.", {
     cost: [30], dmg: 0, range: 1, mire: .4
   }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
+  net: tower("Net", "Traps", 0xd8c08a, "No Troll can throw goblins from or to a tile near it. Rivals cannot see it until it has stopped one.", {
+    cost: [30], dmg: 0, range: 1.5
+  }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
   // Kept so that games saved with a mine still load; it cannot be built.
   mine: tower("Gold Mine", "Economy", 0xf2d35e, "From older games. No resale value.", {
     cost: [120, 360, 900, 2250, 5400], dmg: 0, cd: 0, range: 0

@@ -704,7 +704,7 @@ export const Match = class {
     if (!["build", "upgrade", "sell", "send", "unsend", "arrange", "repeat", "clear", "train", "research"].includes(action.op) || !this.field?.readOnly) return;
     if (this.actionError(this.mySeat, action, this.field)) return;
     const tower = this.field.towers.get(action.r * 11 + action.c);
-    const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, at: action.at, unit: action.unit, to: action.to, job: action.job, wait: action.wait, type: tower?.type, lvl: tower?.lvl, now: this.T, since: this.now(), T: null};
+    const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, at: action.at, unit: action.unit, to: action.to, job: action.job, wait: action.wait, spot: action.spot, type: tower?.type, lvl: tower?.lvl, now: this.T, since: this.now(), T: null};
     if (this.field.predict(prediction)) this.predictions.set(action.id, prediction);
   }
   // The snapshot holding the result normally comes just before the answer; until
