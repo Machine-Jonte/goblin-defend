@@ -2,7 +2,7 @@
 import { biped, GLOW } from "./kit.js";
 import { hoop, hoops, levels, plus, minus, cross, unit, between, flip } from "./cut.js";
 import { shingles, staves, leaf, feather, branch, trophy, PLANKS, BARK, MOSS, LICHEN, IVORY } from "./parts.js";
-import { figure, mirrored, band, foot, palm, fingers, ear, eye, brow, fitted, TAU, TOOTH } from "./figure.js";
+import { figure, mirrored, band, foot, palm, fingers, ear, earring, eye, brow, strap, fitted, TAU, TOOTH } from "./figure.js";
 
 const SKIN = 0x6db034, LIGHT = 0xa8d94c, SHADE = 0x3f7420, RED = 0xa63a26, REDTIP = 0xc65a38, HIDE = 0x7c4526, UMBER = 0x5b3218;
 const CAP = 0xb98232, CAPTOP = 0xdcae58, WOOD = 0x4a2d18, CORD = 0xd9bd84, POUCH = 0x8a5128, EYE = 0xfff27a;
@@ -68,7 +68,7 @@ export function head(k, lit = EYE) {
     brow(k, s, SHADE, [[.012, .191, .925, .012, .019], [.040, .195, .935, .019, .028], [.075, .185, .951, .023, .030], [.120, .152, .973, .021, .025], [.178, .092, .998, .008, .008]]);
     const rings = [[[.166, .885, .015], [0, 1, -.25], .040, .016], [[.215, .900, .002], [-.12, 1, -.52], .068, .021], [[.275, .917, -.014], [-.22, 1, -.75], .092, .022], [[.340, .943, -.035], [-.24, 1, -.78], .088, .021], [[.410, .970, -.060], [-.25, 1, -.80], .070, .017], [[.496, 1.000, -.095], [-.25, 1, -.80], .036, .010]];
     ear(k.on("head", "ear" + side, .1), s, rings, [.580, 1.022, -.132], SKIN, 0xd87448);
-    k.skin(TOOTH, Array.from({ length: 7 }, (_, i) => { const a = i / 7 * TAU, o = [Math.cos(a), Math.sin(a), -.2 * Math.cos(a)], q = plus([.388, .880, -.004], o, .036); return [plus(q, o, .011), plus(plus(q, o, -.006), [.2, 0, 1], .009), plus(plus(q, o, -.006), [.2, 0, 1], -.009)].map(p => flip(p, s)); }), { wrap: true });
+    earring(k, s, [.388, .880, -.004]);
     k.on("head");
   });
   // A crooked grin.
@@ -114,11 +114,7 @@ function clothes(k, body) {
   k.limb(CORD, [[-.052, .428, .138], [-.052, .412, .138], [-.052, .388, .138], [-.052, .368, .138]], [0, .024, .025, 0], { n: 6 });
   k.limb(CORD, [[-.056, .385, .152], [-.068, .335, .172], [-.070, .285, .180]], [.010, .011, .017], { n: 4 });
   // A strap from the shoulder to the pouch, laid close to the body.
-  const square = unit([.80, .60, 0]), along = unit([.60, -.80, 0]), mid = [0, .540, 0];
-  k.on("hips", "chest", .14).skin(UMBER, Array.from({ length: 14 }, (_, i) => {
-    const a = i / 14 * TAU, d = plus(along.map(v => v * Math.cos(a)), [0, 0, Math.sin(a)]), q = k.meet(body, plus(mid, d, .6), d.map(v => -v)) || plus(mid, d, .1);
-    return [[-.014, -.022], [.011, -.021], [.011, .021], [-.014, .022]].map(([o, w]) => plus(plus(q, d, o), square, w));
-  }), { wrap: true });
+  strap(k.on("hips", "chest", .14), body, UMBER, [0, .540, 0], unit([.60, -.80, 0]), unit([.80, .60, 0]));
   k.on("hips").box(POUCH, [.170, .340, -.030], [.072, .100, .112], { rot: [0, -10, 0], chamfer: .012 });
   k.box(UMBER, [.174, .374, -.030], [.082, .046, .122], { rot: [0, -10, 0], chamfer: .008 });
   k.limb(TOOTH, [[.210, .356, -.022], [.226, .352, -.020]], [.014, .007], { n: 5 });

@@ -46,6 +46,21 @@ export function foot(k, s, ankle, skin, claw, size = [1, 1, 1]) {
     if (claw != null) k.skin(claw, [[[-.011, .008], [0, .030], [.011, .008]].map(([u, y]) => put([x + u, y, tip])), [put([x, .004, tip + .042])]]);
   }
 }
+// A boot: the same foot in leather, with a sole and a round toe.
+export function boot(k, s, ankle, color, sole, size) {
+  const put = ([x, y, z]) => [s * (ankle[0] + (x - .110) * size[0]), y * size[1], ankle[2] + (z + .022) * size[2]];
+  const slice = (z, x, w, high, low = .022) => [[x - w, low], [x - w, (low + high) * .52], [x - w * .55, high * .94], [x + w * .1, high], [x + w * .7, high * .86], [x + w, (low + high) * .45], [x + w, low]].map(([x, y]) => put([x, y, z]));
+  k.skin(color, [slice(-.082, .108, .030, .070), slice(-.055, .108, .042, .118), slice(-.005, .110, .044, .122), slice(.050, .114, .050, .084), slice(.110, .116, .052, .070), slice(.145, .114, .034, .046)]);
+  k.skin(sole, [.002, .026].map(y => [[.066, -.088], [.062, .02], [.060, .10], [.082, .152], [.142, .152], [.170, .10], [.164, .02], [.152, -.088]].map(([x, z]) => put([x, y, z]))));
+}
+// A strap lying close to `body`, all the way round it: `along` is where it runs, `square` the
+// way it is wide, both in the plane of the chest.
+export function strap(k, body, color, mid, along, square, w = .022, n = 14) {
+  return k.skin(color, Array.from({ length: n }, (_, i) => {
+    const a = i / n * TAU, d = plus(along.map(v => v * Math.cos(a)), [0, 0, Math.sin(a)]), q = k.meet(body, plus(mid, d, .6), d.map(v => -v)) || plus(mid, d, .1);
+    return [[-.014, -w], [.011, -w * .95], [.011, w * .95], [-.014, w]].map(([o, v]) => plus(plus(q, d, o), square, v));
+  }), { wrap: true });
+}
 // The space of a left hand: `d` along it from the wrist, `w` across its fingers (towards
 // `ref`), `n` out of its palm. What it holds lies along `across`, at (.092, w, .034).
 export function palm(elbow, wrist, size = 1, ref = [0, 0, 1]) {
@@ -74,6 +89,10 @@ export function ear(k, s, rings, tip, skin, inner) {
   };
   k.skin((c, n, i) => (i % 7 === 1 || i % 7 === 2) && i < rings.length * 7 - 4 ? inner : skin, [...rings.map(r => ring(...r)), [flip(tip, s)]]);
 }
+export const earring = (k, s, at, r = .036, t = .010) => k.skin(TOOTH, Array.from({ length: 7 }, (_, i) => {
+  const a = i / 7 * TAU, o = [Math.cos(a), Math.sin(a), -.2 * Math.cos(a)], q = plus(at, o, r);
+  return [plus(q, o, t * 1.1), plus(plus(q, o, -t * .6), [.2, 0, 1], t * .9), plus(plus(q, o, -t * .6), [.2, 0, 1], -t * .9)].map(p => flip(p, s));
+}), { wrap: true });
 // An angry eye: ink, the lit part, and a pupil unless it is blank. `out` is where it looks.
 export function eye(k, s, middle, out, size, color, o = {}) {
   out = unit(out);
