@@ -7,6 +7,7 @@ const {TOWERS, UNITS, TICK, WAVE_SPREAD, sendAllowance} = require("../src/rules/
 const {TRAP} = require("../src/rules/towers.js");
 const {WAIT_STEP, WAVE_WAIT, waveWait} = require("../src/rules/orders.js");
 const {START} = require("../src/rules/config.js");
+const {THROWS, THROW_WAIT, THROW_REACH, goblinWait, throwPlace, throwPlaces} = require("../src/rules/throws.js");
 
 const open = options => Object.assign(new Field(1, options), {gold: 1e5, sendGold: 1e5});
 const run = (field, seconds, each) => { for (let i = 0; i < seconds / TICK; i++) field.step(), each?.(); };
@@ -265,4 +266,152 @@ const only = (field, unit) => field.creeps.filter(c => c.unit === unit);
   assert.deepEqual(next.creepRows(), field.creepRows());
   assert.deepEqual([...next.towers.values()].map(trap => trap.state), [...field.towers.values()].map(trap => trap.state));
 }
-console.log("Queue orders, guards, planks and traps passed");
+// A board with a way to and fro, so that there is something to throw over.
+const winding = options => {
+  const field = open(options);
+  for (const [r, gap] of [[3, 10], [6, 0], [9, 10]]) for (let c = 0; c < 11; c++) if (c !== gap) assert(field.build(c, r, "barricade"));
+  return field;
+};
+const heard = (field, counts = {}) => {
+  const emit = field.emit.bind(field);
+  field.emit = (kind, value) => { counts[kind] = (counts[kind] || 0) + 1; return emit(kind, value); };
+  return counts;
+};
+{
+  // Where a throw is worth it: over the towers, to a later stretch of the way, never far.
+  const field = winding(), places = throwPlaces(field), way = field.route().map(String);
+  assert(places.length > 10);
+  for (const {at, to, gain, far} of places) {
+    assert.equal(way[far], String(at)), assert.equal(way[far + gain], String(to));
+    assert(Math.hypot(at[0] - to[0], at[1] - to[1]) <= THROW_REACH);
+  }
+  assert(Math.max(...places.map(({gain}) => gain)) >= 12);
+  assert.deepEqual(throwPlaces(open()), [], "A straight way has nothing to throw over");
+  // The nearest place to the mark; without one the best.
+  assert.deepEqual(throwPlace(field, places[4].at), places[4]);
+  assert.equal(throwPlace(field, null).gain, Math.max(...places.map(({gain}) => gain)));
+  // It follows the maze.
+  field.sell(5, 6), field.reroute();
+  assert.notDeepEqual(throwPlaces(field), places);
+}
+{
+  // The troll walks to the spot, waits for its goblins, throws them over and walks on.
+  const field = winding(), spot = throwPlace(field, null), counts = heard(field), wait = goblinWait(spot);
+  field.receiveWave([["troll", 1, {job: "throw", spot: spot.at}], ["goblin", 1, {wait}]], 2);
+  let stood = 0, flew = 0, before = new Map();
+  run(field, 40, () => {
+    const [troll] = only(field, "troll");
+    if (troll && field.statusBits(troll) & DUTY.standing) stood += TICK, assert.deepEqual([troll.x, troll.y], spot.at.map(v => v + .5));
+    for (const goblin of only(field, "goblin")) {
+      if (field.statusBits(goblin) & DUTY.flying) flew++;
+      const last = before.get(goblin.id);
+      if (last) assert(Math.hypot(goblin.x - last[0], goblin.y - last[1]) < .25, "It flies, it does not jump");
+      before.set(goblin.id, [goblin.x, goblin.y]);
+    }
+  });
+  assert.equal(counts.throw, UNITS.goblin.n);
+  assert(flew && stood > .5 && stood < THROW_WAIT, String(stood));
+  // The goblins save the way they are thrown over.
+  const time = queue => { const other = winding(); other.receiveWave(queue, 2); let t = 0; for (; other.queue.length || only(other, "goblin").length; t += TICK) other.step(); return t; };
+  assert(time([["troll", 1], ["goblin", 1, {wait}]]) - time([["troll", 1, {job: "throw", spot: spot.at}], ["goblin", 1, {wait}]]) > 4);
+}
+{
+  // It never throws more than it can, and nobody else's goblins.
+  const field = winding(), spot = throwPlace(field, null).at, counts = heard(field);
+  field.receiveWave([["troll", 1, {job: "throw", spot}], ["goblin", 3, {wait: 10}]], 2), field.receiveWave([["goblin", 4]], 3);
+  let theirs = 0;
+  run(field, 60, () => theirs += only(field, "goblin").filter(c => c.from === 3 && c.flight).length);
+  assert.equal(counts.throw, THROWS), assert.equal(theirs, 0);
+}
+{
+  // Nothing waits forever: whatever goes wrong, a wave is over in good time.
+  const walk = (() => { const field = winding(); field.receiveWave([["troll", 1]], 2); return finish(field); })();
+  const over = (queue, each) => {
+    const field = winding(), counts = heard(field);
+    field.receiveWave(queue(throwPlace(field, null).at), 2);
+    let t = 0;
+    for (; (field.queue.length || field.creeps.length) && t < 200; t += TICK) field.step(), each?.(field);
+    return {t, counts, field};
+  };
+  // No goblin comes at all: it does not even wait.
+  const alone = over(spot => [["troll", 1, {job: "throw", spot}]]);
+  assert(alone.t < walk + 1, `${alone.t} against ${walk}`);
+  // The goblins ran ahead of it.
+  const late = over(spot => [["goblin", 1], ["troll", 1, {job: "throw", spot}]]);
+  assert(late.t < walk + 3 && !late.counts.throw);
+  // The goblins are held for good on their way: it waits for its time and no longer.
+  let stood = 0;
+  const held = over(spot => [["troll", 1, {job: "throw", spot}], ["goblin", 1, {wait: 20}]], field => {
+    const [troll] = only(field, "troll");
+    if (troll?.standUntil) stood += TICK;
+    for (const goblin of only(field, "goblin")) if (troll && goblin.left < 40) goblin.heldUntil = field.T + 1;
+  });
+  assert(!held.counts.throw && Math.abs(stood - THROW_WAIT) < .2, String(stood));
+  assert(held.t < walk + THROW_WAIT + 30, String(held.t));
+  // The goblins die on the way, or the troll does.
+  assert(over(spot => [["troll", 1, {job: "throw", spot}], ["goblin", 1, {wait: 10}]], field => { for (const c of only(field, "goblin")) if (!c.dying && c.left < 30) field.hurt(c, 1e6, {kind: "bolt"}); }).t < walk + 25);
+  const fallen = over(spot => [["troll", 1, {job: "throw", spot}], ["goblin", 1, {wait: 10}]], field => { for (const c of only(field, "troll")) if (c.standUntil && !c.dying) field.hurt(c, 1e6, {kind: "bolt"}); });
+  assert(!fallen.counts.throw && fallen.t < walk + 25);
+  // An orc that guards the troll waits with it, and no longer than it.
+  const guarded = over(spot => [["orc", 1, {job: "troll"}], ["troll", 1, {job: "throw", spot}], ["goblin", 1, {wait: 14}]], field => {
+    const [troll] = only(field, "troll"), [orc] = only(field, "orc");
+    if (troll?.standUntil && field.T > troll.standUntil - THROW_WAIT + 2 && orc) assert(Math.hypot(orc.x - troll.x, orc.y - troll.y) < GUARD_REACH);
+  });
+  assert.equal(guarded.counts.throw, UNITS.goblin.n), assert(guarded.t < walk + 30);
+}
+{
+  // A net at the spot, or where the goblins would land, stops the throw. It is hidden
+  // until then, and lies there again for the next wave.
+  for (const end of ["at", "to"]) {
+    const field = winding(), place = throwPlace(field, null), counts = heard(field), [c, r] = place[end];
+    assert(field.build(c, r, "net")), field.endRound();
+    field.receiveWave([["troll", 1, {job: "throw", spot: place.at}], ["goblin", 1, {wait: 10}]], 2);
+    const nets = () => publicSnapshot(field.snapshot(true)).tw.filter(row => row[2] === "net").length;
+    assert.equal(nets(), 0);
+    const t = finish(field);
+    assert.deepEqual([counts.throw, counts.net], [undefined, 1]), assert(t < 60);
+    assert.equal(nets(), 1);
+    field.endRound(), assert.equal(nets(), 0);
+  }
+  // One further off does not, and there can be two.
+  const field = winding(), place = throwPlace(field, null), counts = heard(field);
+  const off = field.route().filter(([c, r]) => [place.at, place.to].every(([x, y]) => Math.hypot(c - x, r - y) > TOWERS.net.lv[0].range + .1));
+  assert(field.build(...off[1], "net")), assert(field.build(...off.at(-3), "net"));
+  assert.equal(field.build(...off[3], "net"), null);
+  field.endRound(), field.receiveWave([["troll", 1, {job: "throw", spot: place.at}], ["goblin", 1, {wait: goblinWait(place)}]], 2), finish(field);
+  assert.equal(counts.throw, UNITS.goblin.n), assert.equal(counts.net, undefined);
+}
+{
+  // The order itself: one troll at a time, a spot of its own, kept for the next wave.
+  const field = winding();
+  for (const key of ["troll", "troll", "troll", "goblin"]) field.queueUnit(key);
+  assert.deepEqual(field.outbox, [["troll", 3], ["goblin", 1]]);
+  assert(field.arrangeWave({at: 0, unit: "troll", job: "throw", spot: [4, 4]}));
+  assert.deepEqual(field.outbox, [["troll", 1, {job: "throw", spot: [4, 4]}], ["troll", 2], ["goblin", 1]]);
+  assert(field.arrangeWave({at: 1, unit: "troll", job: "throw", spot: [7, 7]}));
+  assert.equal(field.outbox.length, 4, "Two spots are two groups");
+  assert(field.arrangeWave({at: 1, unit: "troll", wait: 4}));
+  assert.deepEqual(field.outbox[1], ["troll", 1, {job: "throw", wait: 4, spot: [7, 7]}]);
+  for (const spot of [[11, 0], [0, 15], [-1, 2], [1.5, 2], [1], "4,4", [1, 2, 3]]) assert.equal(field.whyNotArrange({at: 0, unit: "troll", job: "throw", spot}), "it cannot throw there");
+  assert.equal(field.whyNotArrange({at: 2, unit: "troll", spot: [1, 2]}), "it cannot throw there");
+  assert.equal(field.whyNotArrange({at: 3, unit: "goblin", job: "throw", spot: [1, 2]}), "it cannot do that");
+  const plan = structuredClone(field.outbox);
+  field.gold = field.sendGold = 1e5, field.endRound();
+  assert.deepEqual(field.lastWave, plan);
+  assert.deepEqual(field.outbox.slice(0, 2), plan.slice(0, 2));
+  assert(field.arrangeWave({at: 1, unit: "troll", job: null}));
+  assert.equal(field.outbox.flatMap(entry => entry[2]?.spot ? [entry[2].spot] : []).length, 1);
+  // Everyone but its owner is kept from the plan.
+  assert.equal(JSON.stringify(publicSnapshot(field.snapshot(true))).includes("throw"), false);
+}
+{
+  // A new host takes over in the middle of a throw.
+  const field = winding(), spot = throwPlace(field, null);
+  field.receiveWave([["troll", 1, {job: "throw", spot: spot.at}], ["goblin", 1, {wait: goblinWait(spot)}]], 2);
+  while (!field.creeps.some(c => c.flight)) field.step();
+  const next = new Field(1);
+  next.restore(structuredClone(field.snapshot(true, true)));
+  for (let i = 0; i < 900; i++) field.step(), next.step();
+  assert.deepEqual(next.creepRows(), field.creepRows());
+}
+console.log("Queue orders, guards, planks, throws and traps passed");
