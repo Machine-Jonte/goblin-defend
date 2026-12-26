@@ -5,7 +5,7 @@ import { flip, hoop, minus, mould, plus, unit } from "./cut.js";
 import { band, boot, ear, earring, eye, figure, fingers, fitted, flesh, palm, strap, TAU, TOOTH } from "./figure.js";
 import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, MOSS, LICHEN, IVORY } from "./parts.js";
 
-const RAD = Math.PI / 180, SKIN = 0x6c7a5c, LIGHT = 0x949b7c, SHADE = 0x4d5a42, LEATHER = 0x5d3a24, TAN = 0x8a5a38, UMBER = 0x33211a, HIDE = 0x5a4636, FUR = 0x6d543c, TIPS = 0xa08258;
+const RAD = Math.PI / 180, SKIN = 0x7e9064, LIGHT = 0xa5ac84, SHADE = 0x62734e, LEATHER = 0x5d3a24, TAN = 0x8a5a38, UMBER = 0x33211a, HIDE = 0x5a4636, FUR = 0x6d543c, TIPS = 0xa08258;
 const IRON = 0x5f6266, WORN = 0x8e9194, RUST = 0x7b4e33, EDGE = 0xc9ccca, HAIR = 0x241d1c, PALE = 0xf6ecd0, HORN = 0xb39a6c, PAINT = 0xa83222;
 const JOINTS = { hips: [0, .45, -.03], chest: [0, .57, -.05], head: [0, .95, .09], arm: [.345, .835, 0], fore: [.465, .575, -.015], hand: [.462, .355, .085], leg: [.135, .45, -.03], shin: [.195, .265, .030], foot: [.195, .085, -.045] };
 const both = make => [1, -1].map(make);
