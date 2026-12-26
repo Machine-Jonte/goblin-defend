@@ -513,6 +513,30 @@ export class Rig {
     const r1 = -(thigh - rest(H, K)) / RAD, r2 = -(shin - rest(K, A)) / RAD - r1;
     pose["leg" + side] = [r1, 0, splay]; pose["shin" + side] = [r2, 0, 0]; pose["foot" + side] = [-r1 - r2 + pitch, 0, -splay];
   }
+  // Arms that walk too: turns the arm and the elbow until the wrist is at `to`, however the
+  // chest leans, and holds the fist level but for `pitch`. Needs a hand joint.
+  plant(pose, side, to, pitch = 0) {
+    const S = this.at("arm" + side), upper = this.at("fore" + side).clone().sub(S), lower = this.at("hand" + side).clone().sub(this.at("fore" + side));
+    const m = new Matrix4(), a = new Quaternion(), b = new Quaternion(), v = new Vector3(), r = [0, 0, 0];
+    let at = new Vector3();
+    for (const name of ["root", "hips", "chest"]) {
+      const p = pose[name] || [], own = this.at(name).clone().sub(at);
+      at = this.at(name);
+      m.multiply(new Matrix4().compose(own.add(v.set(p[3] || 0, p[4] || 0, p[5] || 0).multiplyScalar(this.scale)), turn(p, a), v.set(1, 1, 1)));
+    }
+    const goal = to.clone().applyMatrix4(m.clone().invert()).sub(S.clone().sub(at)), long = upper.length() + lower.length();
+    goal.clampLength(0, long * .995);
+    const miss = ([x, z, bend]) => lower.clone().applyQuaternion(turn([bend, 0, 0], b)).add(upper).applyQuaternion(turn([x, 0, z], a)).sub(goal);
+    for (let i = 0; i < 12; i++) {
+      const e = miss(r), [x, z, bend] = [0, 1, 2].map(k => miss(r.map((w, j) => w + (j === k ? .5 : 0))).sub(e).multiplyScalar(2)), det = x.dot(v.crossVectors(z, bend));
+      if (e.length() < 1e-4 * long || Math.abs(det) < 1e-12) break;
+      const step = [e.dot(v.crossVectors(z, bend)), e.dot(v.crossVectors(bend, x)), e.dot(v.crossVectors(x, z))];
+      step.forEach((d, k) => r[k] -= Math.max(-25, Math.min(25, d / det)));
+    }
+    const level = new Quaternion().setFromRotationMatrix(m).multiply(turn([r[0], 0, r[1]], a)).multiply(turn([r[2], 0, 0], b)).invert().multiply(turn([pitch, 0, 0], a));
+    const e = new Euler().setFromQuaternion(level, "YXZ");
+    pose["arm" + side] = [r[0], 0, r[1]]; pose["fore" + side] = [r[2], 0, 0]; pose["hand" + side] = [e.x / RAD, e.y / RAD, e.z / RAD];
+  }
   // Holds the lowest point of every key at the ground while `root` tumbles.
   settle(keys, float = 0) {
     for (const [, pose] of keys) {

@@ -47,6 +47,29 @@ export const soft = (rings, m = 1) => {
   return rings.flatMap((r, i) => i && r.length === n && rings[i - 1].length === n ? [...Array.from({ length: m }, (_, j) => all[i].map((_, c) => curve(all.map(a => a[c]), i - 1 + (j + 1) / (m + 1)))), r] : [r]);
 };
 
+// Rings along a path, every corner moved in or out to where a body of blobs melted together
+// ends, and a tip at both ends: for muscles that run into each other. A blob is an ellipsoid,
+// [middle, radii], or a limb, [from, to, radius, radius at its end]; `melt` is how softly they
+// join. Nothing of the body may lie in the shade of another part of it, seen from the path.
+export function mould(path, n, blobs, o = {}) {
+  const melt = o.melt ?? .06, way = (i, j) => unit(minus(path[j], path[i])), last = path.length - 1;
+  const far = (p, [at, r, wide, end]) => {
+    if (wide === undefined) { const q = minus(p, at).map((v, i) => v / r[i]), g = Math.hypot(...q.map((v, i) => v / r[i])); return g ? Math.hypot(...q) * (Math.hypot(...q) - 1) / g : -Math.min(...r); }
+    const a = minus(p, at), b = minus(r, at), t = clamp(dot(a, b) / dot(b, b), 0, 1);
+    return Math.hypot(...minus(a, b.map(v => v * t))) - wide - ((end ?? wide) - wide) * t;
+  };
+  const out = (from, dir) => {
+    let at = 1;
+    for (let i = 0; i < 60; i++) {
+      const p = plus(from, dir, at), d = blobs.reduce((d, b) => { const e = far(p, b), h = Math.max(0, melt - Math.abs(d - e)); return Math.min(d, e) - h * h / melt / 4; }, 9);
+      at = Math.max(.004, at - d * .9);
+      if (Math.abs(d) < 5e-4) break;
+    }
+    return plus(from, dir, at);
+  };
+  return [[out(path[0], way(1, 0))], ...hoops(path, path.map(() => 1), n, { ref: [0, 0, 1], turn: 0, ...o }).map((ring, i) => ring.map(p => out(path[i], unit(minus(p, path[i]))))), [out(path[last], way(last - 1, last))]];
+}
+
 // Enough sides for a radius: a finger has 5, a barrel 14.
 const sides = r => clamp(Math.round(5 + r * 28), 5, 14);
 // Directions all round, evenly spread, and how far along them something may stand in the light.
