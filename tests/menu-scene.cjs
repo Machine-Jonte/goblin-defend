@@ -25,7 +25,7 @@ async function worker() {
   }}]});
   const w = {clock: 100, posts: [], steps: [], bad: false};
   globalThis.TestCamp = class {
-    constructor() { this.renderer = {info: {render: {}}}; }
+    constructor() { this.renderer = {info: {render: {}}, getContext: () => ({readPixels: () => w.read = (w.read || 0) + 1})}; }
     async build() {}
     set() {}
     frame(dt) { w.steps.push(dt); if (w.bad) throw new Error("bad frame"); }
@@ -38,6 +38,7 @@ async function worker() {
   return w;
 }
 const canvas = {addEventListener() {}};
+const settled = scene => Promise.race([scene.settled, new Promise(done => setImmediate(done, "waiting"))]);
 
 // The page's side.
 function page() {
@@ -63,6 +64,7 @@ function page() {
   w.frame(98); // due 2 ms before the scene looked at the clock
   w.frame(114);
   assert.equal(w.steps.length, 3);
+  assert.equal(w.read, 1, "Only the first picture waits for the GPU");
   assert(w.steps.every(dt => dt >= 0), "The scene's time never runs backwards: " + w.steps);
 
   w.bad = true;
@@ -79,7 +81,7 @@ function page() {
   await w.send({canvas, quality: "high", still: true});
   assert.equal(w.kinds().at(-1), "error", "Without movement there is no next frame to wait for");
 
-  const p = page();
+  let p = page();
   p.scene.show({mode: "lobby", seats: [1, 2]}); p.run();
   p.workers[0].onmessage({data: {camp: "drawn"}});
   p.workers[0].onerror({message: "lost"});
@@ -93,5 +95,13 @@ function page() {
   assert.equal(p.run(), 0, "It does not try for ever"); assert(p.scene.broken);
   p.scene.stop(); p.scene.show({mode: "title"}); p.run();
   assert.equal(p.workers.length, 4, "The next time the menus open it gets another chance");
+  assert.equal(await settled(p.scene), true, "The loading screen lifts for the first picture");
+
+  p = page();
+  p.scene.show({mode: "title"}); p.run();
+  p.workers[0].onerror({message: "lost"}); p.run();
+  assert.equal(await settled(p.scene), "waiting", "Another try is coming");
+  p.workers[1].onerror({message: "lost"}); p.run(); p.workers[2].onerror({message: "lost"});
+  assert.equal(await settled(p.scene), false, "Then the paintings are all there is");
   console.log("menu scene passed");
 })().catch(error => { console.error(error); process.exit(1); });

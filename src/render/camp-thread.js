@@ -11,11 +11,13 @@ export class MenuScene {
   constructor(el, { drawn, failed }) {
     this.el = el; this.onDrawn = drawn; this.onFailed = failed; this.drawn = false; this.state = {}; this.failures = 0;
     this.broken = this.unsupported = !(globalThis.OffscreenCanvas && globalThis.Worker && HTMLCanvasElement.prototype.transferControlToOffscreen);
+    // Settled once and for all: true with the first picture, false when none is coming.
+    this.settled = new Promise(done => { this.settle = done; });
     document.addEventListener("visibilitychange", () => this.wake());
   }
   show(state) {
     this.state = { ...this.state, ...state }; this.resting = false;
-    if (this.broken) return void this.onFailed();
+    if (this.broken) { this.settle(false); return void this.onFailed(); }
     if (!this.worker) this.timer ||= setTimeout(() => this.start(), 60); // the buttons first
     else { this.worker.postMessage({ camp: 1, state: { ...state, ...this.size() } }); this.wake(); }
   }
@@ -37,7 +39,7 @@ export class MenuScene {
         this.last = data;
         if (this.drawn) return;
         this.drawn = true; this.opened = performance.now() - from;
-        this.canvas.classList.add("on"); this.onDrawn();
+        this.canvas.classList.add("on"); this.onDrawn(); this.settle(true);
       };
       worker.postMessage({ camp: 1, state: { ...this.state, ...this.size() } });
       worker.postMessage({ camp: 1, canvas, quality: initialQuality(), still: !!reduced?.matches }, [canvas]);
@@ -65,6 +67,7 @@ export class MenuScene {
     if (++this.failures > RETRIES) this.broken = true;
     else this.timer = setTimeout(() => this.start(), 1000 * this.failures);
     this.onFailed();
+    if (this.broken) this.settle(false);
   }
   stats() { return this.last && { ...this.last, built: this.built, opened: this.opened }; }
 }

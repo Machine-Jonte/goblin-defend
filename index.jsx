@@ -27,6 +27,7 @@ import { wrapRoom, soloRoom } from "./src/net/rooms.js";
 import { savedGame, rememberGame, forgetGame, seatIdentity } from "./src/net/reconnect.js";
 import { Sound } from "./src/sound.js";
 import { Menu } from "./src/ui/menu.js";
+import { LoadingScreen } from "./src/ui/loading.js";
 const canvas = document.getElementById("c");
 const threadedDrawing = typeof Worker !== "undefined" && !!canvas.transferControlToOffscreen;
 export const world = new World(threadedDrawing ? document.createElement("canvas") : canvas, threadedDrawing);
@@ -40,6 +41,7 @@ export let game = null;
 let hud = null;
 let menu = null;
 let arenaOpening = null;
+const loading = new LoadingScreen(document.getElementById("loading"));
 // Which of these counts as the player's go-ahead for sound differs by browser:
 // iOS wants the end of a touch, not its start.
 for (const kind of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(kind, () => sound.unlock(), {
@@ -52,16 +54,13 @@ addEventListener("click", e => {
   capture: true
 });
 async function boot() {
-  let r = document.getElementById("loadbar");
   if (window.AppFold) try {
     let n = await Promise.race([window.AppFold.ready(), new Promise((i, s) => setTimeout(() => s(new Error("timeout")), 5e3))]);
     sdk = window.AppFold, window.__goblinDefendSdk = true, username = n && n.user && (n.user.username || n.user.name) || username;
   } catch (n) {
     console.warn("AppFold not ready", n);
   }
-  await loadAll((n, i) => {
-    r.style.width = n / i * 100 + "%";
-  }), world.dress(SEAT_COLORS[0]);
+  await loadAll(), world.dress(SEAT_COLORS[0]);
   world.lightPortalMaterials(world.scene);
   world.portalMaterialsReady = true;
   let e = renderThumbnails(world, {
@@ -100,14 +99,23 @@ async function boot() {
       again: backToLobby,
       leave: leaveMatch
     }
-  }), document.getElementById("loading").remove(), addEventListener("resize", () => {
+  }), addEventListener("resize", () => {
     world.resize(), game.relayout();
     renderedMenuVersion = -1;
   }), requestAnimationFrame(frame), menu.title();
   sound.load(models.readAsset);
+  // The camp behind the menu takes most of the start. Where it cannot be drawn, the
+  // menu has its paintings.
+  if (!await menu.scene.settled) await menu.paintings;
+  if (!arenaOpening) loading.reveal();
+}
+// The match went elsewhere before its arena was up.
+function dropOpening() {
+  if (arenaOpening) loading.reveal();
+  arenaOpening = null;
 }
 function startMatch(r, coverage = obstacleCoverageDefault, rules = {}) {
-  arenaOpening = null;
+  dropOpening();
   match && match.net.leave(), game.attach(null), match = new Match(r, {
     on: (e, t) => {
       if (e === "identity") {
@@ -153,21 +161,24 @@ function soundPhase() {
 function onMatchState() {
   soundPhase();
   if (match && match.closedReason !== null) {
-    arenaOpening = null;
+    dropOpening();
     game.attach(null), hud.show(false), menu.closed(match);
     return;
   }
   if (!match) return;
   if (match.phase === "lobby") {
-    arenaOpening = null;
+    dropOpening();
     hud.show(false), match.net.local || menu.lobby(match);
   } else if (match.phase === "end") {
-    arenaOpening = null;
+    dropOpening();
     match.net.local || forgetGame(match.net.id), hud.show(true), menu.end(match);
   } else {
     hud.show(true), game.relayout();
     if (menu.el.classList.contains("on")) {
-      arenaOpening ||= new ArenaOpening(match, world);
+      if (!arenaOpening) {
+        arenaOpening = new ArenaOpening(match, world);
+        loading.cover();
+      }
       menu.opening();
       const start = menu.el.querySelector("#bGo");
       if (start) start.disabled = true;
@@ -216,7 +227,7 @@ function backToLobby() {
   }
 }
 export function leaveMatch(keepReconnect = false) {
-  arenaOpening = null;
+  dropOpening();
   if (match && !match.net.local && !keepReconnect) {
     forgetGame(match.net.id);
     match.wire({t: "Q"}, "host");
@@ -237,11 +248,18 @@ function frame(r) {
       const draw = () => {
         arenaDrawPending = false;
         if (document.hidden || !arenaOpening && menu && menu.el.classList.contains("on")) return;
-        const drawn = world.render(() => game && game.visualFrame());
-        if (arenaOpening && arenaOpening.match === match && arenaOpening.completed(world, drawn)) {
+        let drawn;
+        try {
+          drawn = world.render(() => game && game.visualFrame());
+        } catch (error) {
+          if (arenaOpening) loading.fail(error);
+          throw error;
+        }
+        if (arenaOpening && arenaOpening.match === match && loading.covered && arenaOpening.completed(world, drawn)) {
           arenaOpening = null;
           menu.hide();
           game.relayout();
+          loading.reveal();
         }
         if (drawn) renderedMenuVersion = menu ? menu.menuVersion : -1;
       };
@@ -281,6 +299,5 @@ window.goblinDefend = {
 };
 boot().catch(r => {
   console.error(r);
-  let e = document.getElementById("loading");
-  e && (e.querySelector(".msg").textContent = "Could not load: " + (r.message || r));
+  loading.fail(r);
 });

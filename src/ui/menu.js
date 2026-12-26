@@ -161,7 +161,7 @@ export const Menu = class {
     this.sceneReady();
     if (this.painted) return;
     this.painted = true;
-    for (const name of ["workshop-interior", "forest-campfire"]) {
+    this.paintings = Promise.all(["workshop-interior", "forest-campfire"].map(name =>
       this.sdk && this.sdk.assets.url(name, {
         size: "original"
       }).then(async url => {
@@ -170,8 +170,7 @@ export const Menu = class {
         await image.decode();
         this.sceneryUrls[name] = url;
         this.layoutScenery();
-      }).catch(() => {});
-    }
+      }).catch(() => {})));
   }
   sceneReady() {
     if (!this.mode) return;
@@ -195,9 +194,8 @@ export const Menu = class {
     this.framed = free;
     this.scene.resize(free);
   }
-  // The match is loading behind the menu: every frame is its own now.
+  // The match is loading behind the loading screen: every frame is its own now.
   opening() {
-    this.error("Opening arena...");
     this.scene.rest(true);
   }
   layoutScenery() {
