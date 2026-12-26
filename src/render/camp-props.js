@@ -237,8 +237,7 @@ export function ruin() {
   for (let i = 0; i < 6; i++) k.ball(0xff6a1e, [(k.random() - .5) * 1.1, 1.62, (k.random() - .5) * 1.1], .09, { mat: GLOW, detail: 0 });
   return k;
 }
-// The keep on the ridge: the goblin fort at the end of the board (models/portals.js) seen
-// from far away at dusk, with its open gate towers, its log hall and its thatched roofs.
+// The keep on the ridge: a goblin fort seen from far away at dusk, with its open gate towers, its log hall and its thatched roofs.
 export function keep() {
   const k = new Kit(), S = 0x2b2640, T = 0x5a4860, ROOF = 0x4a3c50, STRAW = 0x7d6660, WOOD = 0x3a2738;
   const windows = (x, z, r, h) => { for (let i = 0; i < 3; i++) k.box(0xffb84e, [x + (i - 1) * r * .5, h * (.42 + i % 2 * .26), z + r * 1.05], [r * .15, r * .3, .1], { mat: GLOW, jitter: 0 }); };
