@@ -123,7 +123,10 @@ export class WaveQueue {
     if (field.outboxCount > this.count && !this.picked) this.units.scrollLeft = this.units.scrollWidth, this.units.scrollTop = this.units.scrollHeight;
     this.count = field.outboxCount;
     this.panel.hidden = !this.picked;
-    if (this.picked) patch(this.panel, this.orders(outbox));
+    if (!this.picked) return;
+    patch(this.panel, this.orders(outbox));
+    const { left, right } = this.units.querySelector(`[data-queued][data-at="${this.picked.at}"]`).getBoundingClientRect(), row = this.units.getBoundingClientRect();
+    this.units.scrollLeft += Math.min(0, left - row.left - 8) + Math.max(0, right - row.right + 8);
   }
   chip([unit, count, { job, wait } = {}], at, outbox, trained) {
     const n = count * packSize(unit, trained), picked = at === this.picked?.at;

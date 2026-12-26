@@ -275,9 +275,9 @@ pays nothing.
 
 Units bought during a round wait in the sender's queue (`Field.outbox`), can
 be taken back until the wave sets out, and then walk out together to every living
-rival, in the order they were bought. A creature gets `WAVE_GAP` tiles ahead
+rival, in the order the sender gave them (see "Plans and counters"). A creature gets `WAVE_GAP` tiles ahead
 before the next one comes out; a big wave closes up to fit `WAVE_SPREAD`.
-"Same again" queues the last wave as far as the gold goes. A wave holds
+The wave just sent is queued again for the next round as far as the gold goes. A wave holds
 at most `WAVE_LIMIT` creatures and is through the gate within `WAVE_SPREAD`
 seconds.
 
@@ -296,6 +296,40 @@ carries on with them.
 
 Both sums, and all other numbers, were set by playing whole matches without a
 screen; see "How it is balanced".
+
+## Plans and counters
+
+A wave is a plan the rival has to guess, and every part of it has an answer. The rules
+of a wave are in `src/rules/orders.js`, those of the traps in `Field.tread`.
+
+- The queue is a list of groups `[unit, count, {job, wait}]`. A group can be moved, and can
+  wait up to 20 seconds before it sets out (`WAVE_WAIT`, for a whole wave together): waits
+  are counted by the clock, never for something to happen, so no round can hang on one.
+  Whatever comes to wait for an event later needs a time limit of its own.
+- An orc walks by itself, guards one unit of the wave (Shaman, Troll or one unit of goblins;
+  the damage meant for it goes to the orc within `GUARD_REACH`), or carries a plank. A pair sets out
+  together and walks at the pace of the slower one. A guard that is held or stunned is left behind,
+  and its unit walks on unguarded.
+- Snare and Puddle are bought with build gold, two of each at most. They block
+  nothing, sell for what they cost, and are set again for every wave. One laid while
+  creatures walk works from the next wave on.
+
+| Plan | Answer |
+| --- | --- |
+| Guard at the side of a Troll or Shaman | Snare to part them, splash damage to hurt both |
+| Snare | A goblin at the head of the wave |
+| Puddle under the strongest towers | An orc with a plank ahead of the others |
+| Plank | It is one orc's only job: that orc guards nobody |
+
+The wave that has set out is the plan for the next round (`fillFromLastWave`): order, waits
+and jobs stay. What the send gold does not cover, or a unit that cannot be sent any more, is
+kept in `Field.leftOut` and shown behind the queue as left out, so nothing vanishes unsaid; a
+tap adds it. "Clear" empties the queue, "Same again" fills it. Traps stay where they are.
+
+Rivals get `publicSnapshot`: no purses, queue, lessons or research, and a trap only once it
+has acted in this wave. The host's own screen shows its rivals the same way. The recovery copies a
+guest keeps for losing the host hold everything, as a new host needs it; the game never
+shows them, but someone reading the traffic could. `tests/hidden-plans.cjs` checks the updates.
 
 
 ## Large buildings
@@ -472,6 +506,11 @@ Then waves came to follow each other without a sending phase. Bot against bot (1
 Normal and Hard) a round went from about 57 seconds to 30, the least it can last, and a
 match from about 20 minutes to 10, in nearly as many rounds (19; 21 and 22 before). The first
 leak came in round 14 and 16 (17 before), so prices and pay stayed.
+
+With jobs, traps and hidden plans the first round pays 400 build gold (was 240) and 120 send gold
+(was 80), so that there is a plan to make from the first wave. Bots over 240 matches:
+median 14.8 minutes (15.1 before), first leak in rounds 17 to 20 as before, Easy 8%, Normal 46%,
+Hard 74%; every match ended.
 
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:
