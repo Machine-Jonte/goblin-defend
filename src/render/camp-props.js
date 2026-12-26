@@ -144,7 +144,7 @@ function join(k, other, at, rot = [0, 0, 0], size = 1) {
   return k;
 }
 function coins(k, count, place) {
-  for (let i = 0; i < count; i++) { const [x, y, z] = place(k.random(), k.random()); k.loft(i % 4 ? 0xffc93a : 0xffe88f, [[0, .1], [.035, .092]], { n: 6, at: [x, y, z], rot: [(k.random() - .5) * 60, 0, (k.random() - .5) * 60], jitter: .1 }); }
+  for (let i = 0; i < count; i++) { const [x, y, z] = place(k.random(), k.random()); k.loft(i % 4 ? 0xffc93a : 0xffe88f, [[0, .1], [.035, .092]], { n: 5, at: [x, y, z], rot: [(k.random() - .5) * 60, 0, (k.random() - .5) * 60], jitter: .1 }); }
 }
 function buckler(k, color, at, rot, r = .46) {
   k.loft(color, [[0, r], [.06, r * .96], [.12, r * .5]], { at, rot, n: 12, tip: 0xe2c064, jitter: .1 });
@@ -164,7 +164,7 @@ export const HOARD = .62;
 export function hoard() {
   const k = new Kit(), side = r => HOARD * Math.max(0, 1 - Math.max(0, r - .5) / .95);
   k.loft(0xf0ae24, [[0, 1.42], [.1, 1.22], [.3, .94], [.5, .68], [HOARD - .02, .5]], { n: 13, tip: 0xffd95a, jitter: .3 });
-  coins(k, 84, (a, b) => { const r = .5 + b * 1.45; return [Math.sin(a * 6.28) * r, side(r) + .01, Math.cos(a * 6.28) * r]; });
+  coins(k, 60, (a, b) => { const r = .5 + b * 1.45; return [Math.sin(a * 6.28) * r, side(r) + .01, Math.cos(a * 6.28) * r]; });
   // A chest that no longer shuts, a crown, cups, and the shields of those who lost.
   const chest = new Kit();
   chest.box(WOOD, [0, .22, 0], [.78, .42, .5], { tip: WOODTIP }); for (const x of [-.26, .26]) chest.box(0xb98a34, [x, .22, 0], [.09, .44, .53], { mat: METAL });
@@ -177,17 +177,11 @@ export function hoard() {
   for (const [x, z, lean] of [[-.98, -.3, -14], [-.8, -.62, -7]]) { k.plate(0xc4ced8, [[-.055, 0], [.055, 0], [.045, .8], [0, .92], [-.045, .8]], .03, { at: [x, .2, z], rot: [0, 28, -lean], puff: .02, mat: METAL }); k.box(0xb98a34, [x - lean * .0165, 1.12, z], [.3, .06, .07], { rot: [0, 28, -lean], mat: METAL }); }
   return k;
 }
-export function barrel(k = new Kit()) {
-  k.loft(0x7d5836, [[0, .25], [.2, .31], [.44, .31], [.64, .25]], { n: 11, tip: WOODTIP, jitter: .12 });
-  for (const y of [.12, .5]) k.loft(IRON, [[y, .292], [y + .05, .3]], { n: 11, mat: METAL });
-  k.loft(0xc98a34, [[.63, .21], [.65, .2]], { n: 11, jitter: 0 });
-  return k;
-}
-// Ale for everyone, and a torch on either hand.
+// A torch on either hand.
 export const TORCH = 1.95;
-export function feast(torches) {
+export function torches(spots) {
   const k = new Kit();
-  for (const [x, z] of torches) { k.tube(DARK, [[x, 0, z], [x * 1.01, TORCH - .2, z]], [.06, .05], { n: 6, tip: WOODTIP }); k.loft(IRON, [[TORCH - .3, .05], [TORCH - .1, .15], [TORCH - .02, .13]], { n: 8, at: [x * 1.01, 0, z], mat: METAL }); k.ball(0xffa63a, [x * 1.01, TORCH - .02, z], [.1, .06, .1], { mat: GLOW, detail: 0 }); }
+  for (const [x, z] of spots) { k.tube(DARK, [[x, 0, z], [x * 1.01, TORCH - .2, z]], [.06, .05], { n: 6, tip: WOODTIP }); k.loft(IRON, [[TORCH - .3, .05], [TORCH - .1, .15], [TORCH - .02, .13]], { n: 8, at: [x * 1.01, 0, z], mat: METAL }); k.ball(0xffa63a, [x * 1.01, TORCH - .02, z], [.1, .06, .1], { mat: GLOW, detail: 0 }); }
   return k;
 }
 // The camp after a lost fight: the hearth kicked apart, a tree brought down, and everything the

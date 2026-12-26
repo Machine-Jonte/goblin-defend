@@ -294,14 +294,13 @@ export class Camp {
     const [x, z] = WON, [fx, fz] = HEARTH, heap = [x - 2, z + .1], torches = [[x - 3.5, z - 1.5], [x + 3.7, z - .4]];
     const flags = [[heap[0] - .5, heap[1] - 1.3, 3.8, .12], [x + 2.6, z - 3.1, 3, -.2], [x - 3.9, z - 2.7, 2.7, .25]].map(([X, Z, tall, turn]) => [this.put(props.still(props.pole(tall)), X, Z, turn), tall - .2]);
     this.winnerFlag = this.banner(...flags[0], 1.35); this.banner(...flags[1], 1.05); this.banner(...flags[2], 1);
-    this.honours = [...flags.map(f => f[0]), this.put(props.still(props.bonfire()), fx, fz), this.put(props.still(props.hoard()), ...heap, .1), this.put(props.still(props.feast(torches.map(([X, Z]) => [X - x, Z - z]))), x, z)];
+    this.honours = [...flags.map(f => f[0]), this.put(props.still(props.bonfire()), fx, fz), this.put(props.still(props.hoard()), ...heap, .1), this.put(props.still(props.torches(torches.map(([X, Z]) => [X - x, Z - z]))), x, z)];
     for (const [dx, dz, w, h, power] of [[0, 0, 3, 3.9, .74], [-.42, .3, 1.5, 2, .8], [.45, .32, 1.4, 1.6, .8]]) { this.flame(fx + dx, .1, fz + dz, w, h, "victory"); this.flames.at(-1).u.power.value = power; }
     for (const [X, Z] of torches) this.flame(X, props.TORCH - .06, Z, .55, .8, "victory");
     this.group("victory", add => {
       Object.assign(add(this.creature("orc", ...heap, .16, { size: 1.4, y: props.HOARD - .02, look: { armor: 2 }, moves: [["roar", 1], ["brandish", 2]] })), { lift: props.HOARD });
-      add(this.creature("orc", x + 2.1, z - 2.75, -.2, { size: 1.15, phase: .7, pace: 1.08, look: { armor: 1 }, moves: [["brandish", 3], ["roar", 1]] }));
-      add(this.creature("shaman", x + 2.75, z + 1.1, -.7, { size: 1.05, phase: .4, look: { spell: "heal" }, moves: [["chant", 1]] }));
-      add(this.creature("troll", x - .75, z - 3.1, .2, { size: 1.4, phase: .9, pace: .92, moves: [["pound", 1]] }));
+      add(this.creature("shaman", x + 2.7, z + 1.1, -.4, { size: 1.05, phase: .4, look: { spell: "heal" }, moves: [["chant", 1]] }));
+      add(this.creature("troll", x - .7, z - 3, .15, { size: 1.5, phase: .9, pace: .92, moves: [["pound", 1]] }));
       add(this.creature("goblin", x + .2, z + 1.9, -.1, { size: .82, phase: .3, pace: 1.12, look: { speed: 2 }, moves: [["leap", 5], ["brandish", 1]] }));
       for (const [i, size] of [.98, .88, 1.04].entries()) Object.assign(add(this.creature("goblin", fx, fz, 0, { size, phase: i * .29, look: [{}, { speed: 1 }, { health: 8 }][i], moves: [["dance", 1]] })), { ring: i * TAU / 3 + .5 });
     });
@@ -317,10 +316,10 @@ export class Camp {
       add(this.creature("goblin", x - 1.5, z + 1.35, -.5, { phase: 0, moves: [["kneel", 1]] }));
       add(this.creature("orc", x + 1.75, z + .75, -.5, { size: 1.12, phase: 1, look: { armor: 1 }, moves: [["slump", 1]] }));
       add(this.creature("shaman", x - 2.6, z - .9, .6, { size: 1.05, phase: 2, moves: [["mourn", 1]] }));
-      add(this.creature("troll", x + 2.75, z - 1.6, -.5, { size: 1.45, phase: 0, moves: [["droop", 1]] }));
+      add(this.creature("troll", x + 2.95, z - 2, -.5, { size: 1.45, phase: 0, moves: [["droop", 1]] }));
       const fall = (after, name, dx, dz, turn, more) => { const a = add(this.creature(name, x + dx, z + dz, turn, { clip: "Death", phase: 0, ...more })); a.action.setLoop(LoopOnce).clampWhenFinished = true; a.fallen = after; };
-      fall(0, "goblin", -2.1, 2.3, 1.3); fall(0, "goblin", 2.35, 2.2, -1.9, { size: .9, look: { speed: 2 } });
-      fall(1.6, "orc", .2, 1.55, .5, { size: 1.08 });
+      fall(0, "goblin", -2.1, 2.3, 1.3); fall(0, "goblin", 2.2, 2.7, -2, { size: .9, look: { speed: 2 } });
+      fall(1.6, "orc", .1, 1.85, .4, { size: 1.08 });
     });
   }
   // Cloth that hangs from a pole. All banners share one waving sheet.

@@ -60,7 +60,7 @@ const MOVES = {
   brandish: rig => rig.loop("Brandish", 1.8, t => {
     const pump = t * 3 % 1, up = ease(pump, [[0, 0], [.35, 1], [.6, .85], [1, 0]]), p = stand(rig, .055 - .05 * up, { wide: 7, lean: 6 - 14 * up });
     p.hips[3] = -.025; p.chest[1] = 10 + 6 * wave(t); p.chest[2] = -5 * up;
-    arm(p, "R", [-128 - 42 * up, 16, -62 + 56 * up]); arm(p, "L", [16, 46, -82]);
+    arm(p, "R", [-52 - 14 * up, 62 + 72 * up, -34 + 24 * up]); arm(p, "L", [16, 46, -82]);
     p.head = [-8 - 14 * up, -8 + wave(t) * 12, wave(t, .25) * 5];
     return trail(p, t * 3, 1);
   }, 30),
@@ -82,15 +82,15 @@ const MOVES = {
   roar: rig => rig.loop("Roar", 3, t => {
     const up = ease(t, [[0, 0], [.13, -.35], [.25, 1], [.7, 1], [.86, 0], [1, 0]]), shake = up > .95 ? Math.sin(t * 190) : 0, p = stand(rig, .035 - .03 * up, { wide: 9, lean: 5 - 17 * up });
     p.chest[1] = shake * 1.6; p.head = [-6 - 22 * up + shake * 2, (1 - Math.abs(up)) * 18 * wave(t * 2, .1), shake * 1.5];
-    arm(p, "R", [-34 - 128 * up, 24, -52 + 44 * up + shake * 4]); arm(p, "L", [-20 - 104 * up, 26 + 26 * up, -70 + 34 * up]);
+    arm(p, "R", [-34 - 24 * up, 26 + 92 * up + shake * 3, -52 + 34 * up]); arm(p, "L", [-20 - 12 * up, 28 + 84 * up - shake * 3, -70 + 44 * up]);
     return trail(p, t, .6);
   }, 48),
   // The shaman beats time with its staff and stirs the sparks with its free hand.
   chant: rig => rig.loop("Chant", 1.56, t => {
-    const beat = Math.abs(wave(t)), p = stand(rig, .07 - .06 * beat, { wide: 5, lean: 4 - 8 * beat });
-    p.hips[3] = .03 * wave(t, .1); p.hips[2] = 4 * wave(t, .1); p.chest[1] = 12 * wave(t, .2);
-    arm(p, "L", [-46 - 26 * beat, 12, 22 + 14 * beat]); arm(p, "R", [-142 + 18 * wave(t * 2), 24 + 16 * wave(t * 2, .25), -24]);
-    p.head = [-18 * beat, 12 * wave(t, .2), 8 * wave(t)];
+    const beat = Math.abs(wave(t)), p = stand(rig, .10 - .09 * beat, { wide: 8, lean: 8 - 16 * beat });
+    p.root[4] = .09 * Math.max(0, beat - .55); p.hips[3] = .045 * wave(t, .1); p.hips[2] = 6 * wave(t, .1); p.chest[1] = 12 * wave(t, .2);
+    arm(p, "L", [-46 - 26 * beat, 12, 22 + 14 * beat]); arm(p, "R", [-40 + 14 * wave(t * 2), 112 + 24 * wave(t * 2, .25), -26]);
+    p.head = [4 - 24 * beat, 14 * wave(t, .2), 12 * wave(t)];
     return trail(p, t, 1.2);
   }, 28),
   // The troll rears up on its hind legs and brings both fists down.
