@@ -3,9 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:worker": "node dev/build-worker.mjs",
+    "prebuild": "npm run -s build:worker",
     "build": "esbuild index.jsx --bundle --format=iife --target=es2020 --jsx=automatic --minify --define:process.env.NODE_ENV=\\\"production\\\" --outfile=index.js",
     "dev": "node dev/serve.mjs",
     "balance": "node tools/balance.cjs",
+    "to-appfold": "node dev/to-appfold.mjs",
+    "pretest": "npm run -s build:worker",
     "test": "for t in tests/*.cjs; do node \"$t\" || exit 1; done"
   },
   "devDependencies": {

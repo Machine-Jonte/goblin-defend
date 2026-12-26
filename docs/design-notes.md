@@ -84,9 +84,7 @@ every frame.
 - A bone called `staff` (shaman.js) is dropped when its owner dies: `Dropped` in fall.js
   tips it over beside the body from wherever the hand held it, whatever its shape. What
   is built on that bone goes with it, so a staff's glow and ribbons belong there too.
-- After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
-  src/render/thread-worker.js, --bundle --format=iife --minify
-  --target=es2020) and redraw its shop picture in
+- After changing a model: redraw its shop picture in
   src/render/thumbnail-data.json.
 - Behind the menus (camp.js, in the same drawing worker) sits the goblin clan, round
   a fire in the old woods of the north. The plants and stones are the arena's own
@@ -156,8 +154,11 @@ phones start on 1024 with a pixel ratio of at most 1.5, and weak or slow
 ones drop to 512 and 1. On phones towers cast shadows but creatures do not,
 so the map is redrawn only when towers change (towerVersion), not each time
 a creature arrives. src/render/thread-bundle.txt is the built drawing
-worker: rebuild it after any change to world.js, thread-worker.js or what
-they import.
+worker (thread-worker.js and what it imports). It is not in git: npm run
+build, npm run dev and npm test build it first, and npm run build:worker
+builds it alone, which a single test run by hand may need. Only AppFold's own
+repo holds a copy, as AppFold compiles the game from there:
+npm run to-appfold -- <its clone> builds the worker and copies the game over.
 
 What moves out there moves on the GPU. A material asks for it with
 `userData.sway` ("plant") and src/render/wind.js adds it to the

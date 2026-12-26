@@ -5,7 +5,7 @@
 //
 // It serves the repo root as-is, plus /appfold-sdk.js from dev/, so the
 // unchanged index.html finds an AppFold SDK, and builds /index.js from
-// index.jsx and src/ on every request, so an edit shows on the next reload
+// index.jsx and src/ (the drawing worker first) on every request, so an edit shows on the next reload
 // without a watcher (the build takes well under a second). The stand-in only supports what
 // the game uses: a user name, asset reads and multiplayer rooms shared between
 // tabs of the same browser (see dev/appfold-sdk.js).
@@ -14,6 +14,7 @@ import { readFile } from "node:fs/promises";
 import { extname, join, normalize, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { buildWorker } from "./build-worker.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.env.PORT) || 8080;
@@ -34,6 +35,7 @@ createServer(async (req, res) => {
   if (path === "/index.js") {
     // The same settings as npm run build, which match AppFold's own build.
     try {
+      await buildWorker();
       const out = await build({
         entryPoints: [join(root, "index.jsx")], bundle: true, format: "iife", target: "es2020",
         jsx: "automatic", minify: true, define: { "process.env.NODE_ENV": '"production"' }, write: false, logLevel: "silent",
