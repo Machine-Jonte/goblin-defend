@@ -71,7 +71,7 @@ const sendingRoster = {
     lives: 1,
     n: 1,
     tint: null,
-    scale: 1
+    scale: .9
   },
   goblin: {
     name: "Goblin",
@@ -85,7 +85,7 @@ const sendingRoster = {
     n: 4,
     close: .6,
     tint: null,
-    scale: .74,
+    scale: .68,
     slowed: 1.5
   },
   orc: {
@@ -99,7 +99,7 @@ const sendingRoster = {
     lives: 3,
     n: 1,
     tint: null,
-    scale: 1,
+    scale: 1.1,
     resist: 0.5
   },
   troll: {
@@ -126,7 +126,7 @@ const sendingRoster = {
     lives: 2,
     n: 1,
     tint: null,
-    scale: 1
+    scale: .95
   },
   imp: {
     name: "Imp",
@@ -138,7 +138,7 @@ const sendingRoster = {
     lives: 3,
     n: 1,
     tint: 0xe05743,
-    scale: .85
+    scale: .62
   },
   wraith: {
     name: "Wraith",
@@ -150,7 +150,7 @@ const sendingRoster = {
     lives: 3,
     n: 1,
     tint: 0x80d8e6,
-    scale: 1.1
+    scale: 1
   },
   golem: {
     name: "Stone Golem",
@@ -162,7 +162,7 @@ const sendingRoster = {
     lives: 5,
     n: 1,
     tint: 0x849892,
-    scale: 1.5
+    scale: 1.55
   },
   necromancer: {
     name: "Necromancer",
@@ -174,7 +174,7 @@ const sendingRoster = {
     lives: 6,
     n: 1,
     tint: 0x9853b7,
-    scale: 1.3
+    scale: 1.05
   },
   deathknight: {
     name: "Death Knight",
@@ -186,7 +186,7 @@ const sendingRoster = {
     lives: 8,
     n: 1,
     tint: 0x5c758f,
-    scale: 1.5
+    scale: 1.35
   },
   brute: {
     name: "Ghoul Lord",
@@ -235,7 +235,7 @@ const sendingRoster = {
     lives: 1,
     n: 1,
     tint: null,
-    scale: 1
+    scale: .64
   },
   sovereign: {
     name: "Abyss Sovereign",
