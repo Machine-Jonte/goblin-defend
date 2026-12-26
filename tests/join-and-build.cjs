@@ -150,6 +150,31 @@ async function started(lose) {
   await play.run(1);
   assert(play.guest.heard.some(([event, message]) => event === "identity" && message.error));
   assert.equal(play.guest.match.transportReady, false);
-  console.log("PASS: a joining player builds, and again after lost lines, a lost hello, a lost answer, an older tab and a host change; an endless wait says what to do.");
+
+  // A tab left open since an older release is told to reload; one from before the
+  // check sends no version. The same version and a newer one get in.
+  for (const [version, told] of [[undefined, true], [100, true], [200, false], [300, false]]) {
+    play = await game();
+    play.host.match.version = 200;
+    play.guest.match.version = version;
+    play.guest.match.identify();
+    await play.run(1);
+    const answers = play.guest.heard.filter(([event]) => event === "identity").map(([, message]) => message.error);
+    assert.equal(answers.some(error => /older version than the host's\. Reload the page/.test(error)), told, "Version " + version);
+    assert.equal(play.host.match.seatClaims.has(2), !told);
+    if (told) continue;
+    play.host.match.start();
+    await play.run(1);
+    await builds(play, 4, 7, "Version " + version);
+  }
+
+  // Nobody is sent away from a match they are in, whoever hosts it.
+  play = await started();
+  play.host.match.version = 200;
+  play.room.drop(play.guest.line);
+  play.room.back(play.guest.line);
+  await play.run(1);
+  await builds(play, 4, 7, "An older player whose line dropped mid-match");
+  console.log("PASS: a player on an older version is told to reload; a joining player builds, and again after lost lines, a lost hello, a lost answer, an older tab and a host change; an endless wait says what to do.");
   process.exit(0);
 })().catch(error => { console.error(error); process.exit(1); });

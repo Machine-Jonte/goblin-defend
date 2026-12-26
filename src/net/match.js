@@ -10,6 +10,7 @@ import { soloWave } from "../rules/waves.js";
 import { Field } from "../rules/field.js";
 import { Bot, BOT_LEVELS, botLevel } from "../rules/bot.js";
 import { tokenHash } from "./reconnect.js";
+import { VERSION } from "../version.js";
 export const SEAT_COLORS = [3900150, 15680580, 2278750, 16102145];
 export const MAX_SEATS = 4;
 const BOT_NAMES = ["Grub", "Mossy", "Snag", "Wart", "Bramble", "Gnash"];
@@ -130,6 +131,7 @@ export const Match = class {
       lastError: null, lastRateLimitedAt: null, windowBytes: 0, windowMessages: 0};
     this.transportId = 0;
     this.incomingRates = new Map();
+    this.version = VERSION;
     this.seatClaims = new Map();
     this.identityRequests = new Map();
     this.transportReady = true;
@@ -420,7 +422,7 @@ export const Match = class {
   }
   identify(resume = this.seated || this.net.identity?.resume) {
     this.identifiedAt = this.now();
-    if (this.net.identity) this.wire({t: "H", token: this.net.identity.token, resume: !!resume}, "host", "H");
+    if (this.net.identity) this.wire({t: "H", token: this.net.identity.token, resume: !!resume, version: this.version}, "host", "H");
     else this.wire({t: "R", gen: this.gen}, "host");
   }
   // Goes with every whole copy of the game, so a player whose question was lost
@@ -449,6 +451,8 @@ export const Match = class {
     let seat = claim && this.seatOf(claim[0]);
     let error = null;
     if (message.resume && (!seat || !["lobby", "count", "play"].includes(this.phase))) error = "Your previous game has ended or your seat is no longer available.";
+    // Tabs from before the check send no version. Whoever is playing already stays.
+    if (!claim && !message.resume && (Number(message.version) || 0) < this.version) error = "Your game is an older version than the host's. Reload the page, then join again.";
     if (!error && !seat) {
       seat = this.seats.find(other => other.pid === sender && !other.bot);
       if (seat && this.seatClaims.has(seat.seat)) error = "This seat belongs to another identity.";
