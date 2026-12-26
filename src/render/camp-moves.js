@@ -1,9 +1,9 @@
 // How the clan behaves when a match is over: moves for a won fight and for a lost one, as clips on
 // the units' own rigs. A pose is written as in kit.js: degrees, and model units off the rest pose.
-import { Euler, Matrix4, Vector3 } from "../vendor/three/three.module.js";
+import { Euler, Matrix4, Quaternion, Vector3 } from "../vendor/three/three.module.js";
 
 const SIDES = [[1, "L"], [-1, "R"]];
-const wave = (t, k = 0) => Math.sin((t + k) * Math.PI * 2);
+const TAU = Math.PI * 2, wave = (t, k = 0) => Math.sin((t + k) * Math.PI * 2);
 // The value at `t` between keys of [time, number or list], slowing down at each.
 function ease(t, keys) {
   let i = 1;
@@ -53,6 +53,26 @@ function brace(rig, p, hands) {
   return p;
 }
 
+// The angles that take the end of a limb to `to` and hold it level there but for `pitch`, facing `yaw`,
+// however the body turns. Unlike the rig's own `plant` it is told which way the knee or the elbow goes,
+// so that a limb folded up close or held on high never flips over.
+const RAD = Math.PI / 180, spun = (a, q = new Quaternion()) => q.setFromEuler(new Euler((a[0] || 0) * RAD, (a[1] || 0) * RAD, (a[2] || 0) * RAD, "YXZ"));
+const across = (u, w) => { const x = u.clone().normalize(), z = u.clone().cross(w).normalize(); return new Matrix4().makeBasis(x, z.clone().cross(x), z); };
+function bend(rig, p, limb, to, pole, pitch, yaw) {
+  const [S, K, E] = limb.map(n => rig.at(n)), upper = K.clone().sub(S), lower = E.clone().sub(K), a = upper.length(), b = lower.length(), m = new Matrix4();
+  let from = new Vector3();
+  for (const name of limb[0].startsWith("leg") ? ["root", "hips"] : ["root", "hips", "chest"]) {
+    const [, , , x = 0, y = 0, z = 0] = p[name];
+    m.multiply(new Matrix4().compose(new Vector3(x, y, z).multiplyScalar(rig.scale).add(rig.at(name)).sub(from), spun(p[name]), new Vector3(1, 1, 1))); from = rig.at(name);
+  }
+  const goal = to.clone().applyMatrix4(m.clone().invert()).sub(S).add(from), far = Math.min((a + b) * .998, Math.max(Math.abs(a - b) * 1.05, goal.length())), way = goal.normalize(), cos = (a * a + far * far - b * b) / (2 * a * far);
+  const joint = pole.clone().addScaledVector(way, -pole.dot(way)).normalize().multiplyScalar(a * Math.sqrt(Math.max(0, 1 - cos * cos))).addScaledVector(way, a * cos), rest = way.multiplyScalar(far).sub(joint);
+  const first = new Quaternion().setFromRotationMatrix(across(joint, rest).multiply(across(upper, lower).transpose()));
+  const second = new Quaternion().setFromAxisAngle(upper.clone().cross(lower).normalize(), joint.angleTo(rest) - upper.angleTo(lower));
+  const last = new Quaternion().setFromRotationMatrix(m).multiply(first).multiply(second).invert().multiply(spun([pitch, yaw]));
+  [first, second, last].forEach((q, i) => { const e = new Euler().setFromQuaternion(q, "YXZ"); p[limb[i]] = [e.x / RAD, e.y / RAD, e.z / RAD]; });
+}
+
 const MOVES = {
   // ---- won ----
   // Down, off the ground with its knees up and both arms in the air, and down again.
@@ -72,19 +92,56 @@ const MOVES = {
     p.head = [-8 - 14 * up, -8 + wave(t) * 12, wave(t, .25) * 5];
     return trail(p, t * 3, 1);
   }, 30),
-  // A skip round the fire: the foot on the ground goes back as fast as `stride` says the body goes on.
-  dance: rig => {
-    const step = .34, duty = .46, T = .78, clip = rig.loop("Dance", T, t => {
-      const drop = .02 + .05 * (.5 + .5 * Math.cos(t * Math.PI * 4 + .7)), p = { root: [0, 0, 0, 0, .05 * Math.abs(wave(t, .06)), 0], hips: [0, 12 * wave(t, .1), 0, .03 * wave(t), -drop, 0] };
+  // Round the fire with the sun, bent over, in toe-heel steps: the ball of the foot touches, the heel
+  // stomps, and the other knee comes up. Sixteen steps: it bows low, throws its staff up, turns once
+  // about itself with the staff on high and goes on. Every footprint stays where it was made, on the
+  // circle, while the body goes by; `round` and `turn` tell camp.js where that circle is.
+  circle: rig => {
+    const STEPS = 16, BEAT = .48, STEP = .2, STAND = 17 / 12, HEEL = 5 / 12, ROUND = 1.8, R = ROUND / rig.scale, arc = STEP / R;
+    const foot = rig.at("footL").clone().divideScalar(rig.scale), toe = rig.rest.has("toeL"), ball = toe ? rig.at("toeL").clone().divideScalar(rig.scale) : new Vector3(foot.x + .01, .03, foot.z + .17);
+    const high = foot.y - ball.y, long = ball.z - foot.z, hunch = Math.atan2(rig.at("head").z, rig.at("head").y - rig.at("chest").y) / RAD;
+    const about = (x, z, a) => [x * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - x * Math.sin(a)];
+    // How far it has turned about itself, in radians, at step b.
+    const facing = b => { const n = Math.floor(b / STEPS), u = Math.min(1, Math.max(0, (b - n * STEPS - 7.2) / 7)), v = Math.min(u, 1 - u), k = v < .2 ? v * v * 3.125 : (v - .1) * 1.25; return -TAU * (n + (u < .5 ? k : 1 - k)); };
+    // The print of the foot that landed at step i, as the dancer sees it at step b: [x, z, heading].
+    const print = (i, s, b) => {
+      const mid = i + STAND / 2, own = facing(mid), on = arc * (b - mid), [x, z] = about(s * (ball.x + .012), ball.z - .03, own), [X, Z] = about(x + R, z, on);
+      return [X - R, Z, own + on + s * 9 * RAD];
+    };
+    const clip = rig.loop("Circle", STEPS * BEAT, t => {
+      const b = t * STEPS, own = facing(b), beat = b % 1, sway = Math.cos((b - .92) * Math.PI), stomp = .5 + .5 * Math.cos((beat - HEEL - .08) * TAU);
+      const bow = ease(b, [[0, 0], [1.4, 0], [3, 1], [5, 1], [6.2, 0], [16, 0]]), up = ease(b, [[0, .25], [2, 0], [4.8, 0], [6.4, 1], [13.6, 1], [16, .25]]), spin = ease(b, [[0, 0], [7.6, 0], [9.4, 1], [12.4, 1], [14.2, 0], [16, 0]]), late = Math.cos((beat - HEEL - .3) * TAU);
+      const lean = 19 - hunch * .55 + 13 * bow - 9 * spin;
+      const p = { root: [0, own / RAD, 0], hips: [5, 7 * sway, -4 * sway, .024 * sway, -.032 - .036 * stomp - .012 * bow - .022 * spin, 0], chest: [lean + 5 * stomp, -13 * sway, 5 * sway] };
+      p.head = [-lean * .75 - 8 + 9 * bow + 7 * late - 6 * up, 10 * sway - 14 * (1 - spin) * (1 - bow), -7 * sway];
       for (const [s, side] of SIDES) {
-        rig.leg(p, side, (t + (s > 0 ? 0 : .5)) % 1, { step, lift: .2, duty, drop });
-        arm(p, side, [-138 + 24 * wave(t, s * .25), 34 + 12 * wave(t), -34 + 26 * wave(t, s * .25 + .1)]);
+        const from = s > 0 ? 0 : 1, i = from + 2 * Math.floor((b - from) / 2), at = b - i;
+        let x, z, way, y = 0, pitch;
+        if (at < STAND) {
+          [x, z, way] = print(i, s, b);
+          pitch = ease(at, [[0, 27], [HEEL - 1 / 12, 25], [HEEL, 0], [STAND - .25, 0], [STAND, 20]]);
+        } else {
+          // Through the air it goes from print to print as the body sees them, or it would kick the other leg in a turn.
+          const u = (at - STAND) / (2 - STAND), k = u * u * (3 - 2 * u), seen = (n, when) => { const [X, Z, a] = print(n, s, when), turned = facing(when); return [...about(X, Z, -turned), a - turned]; };
+          const [a, c] = [seen(i, i + STAND), seen(i + 2, i + 2)].map((q, n) => q.map((v, m) => v * (n ? k : 1 - k))), air = Math.sin(Math.PI * u);
+          [x, z] = about(a[0] + c[0], a[1] + c[1] + .10 * air, own); way = a[2] + c[2] + own;
+          y = .10 * air; pitch = 20 + 7 * k + 10 * air;
+        }
+        const w = pitch * RAD, back = high * Math.sin(w) - long * Math.cos(w), [dx, dz] = about(0, back, way), [ox, oz] = about(s * (foot.x - ball.x), 0, way);
+        const knee = (way - own) / 2 + s * .22;
+        bend(rig, p, ["leg" + side, "shin" + side, "foot" + side], new Vector3(x + dx + ox, ball.y + y + high * Math.cos(w) + long * Math.sin(w), z + dz + oz).multiplyScalar(rig.scale), new Vector3(Math.sin(knee), 0, Math.cos(knee)), pitch, way / RAD);
+        p["toe" + side] = [-pitch * (at < STAND ? 1 : .4), 0, 0];
       }
-      p.chest = [2 + 5 * wave(t * 2), -16 * wave(t, .1), 13 * wave(t, .04)]; p.head = [-12 + 6 * wave(t * 2, .3), 14 * wave(t, .1), -16 * wave(t, .1)];
-      return trail(p, t, 1.4);
-    }, 24);
-    clip.stride = step * rig.scale / (duty * T);
-    return clip;
+      // The staff goes up and down with every touch and every stomp, and rattles while it is up.
+      const shake = Math.cos((beat - HEEL) * 2 * TAU), hold = ease(up, [[0, [.315, .60, .235]], [1, [.27, .85, .18]]]), [gx, gz] = about(hold[0], hold[2] + .03 * bow, own);
+      bend(rig, p, ["armL", "foreL", "staff"], new Vector3(gx, hold[1] - .05 * bow - .028 * shake * (1 + up * .3), gz).multiplyScalar(rig.scale), new Vector3(.8, -.7, -.3), 9 + 14 * bow - 15 * up + (3 + 4 * up) * Math.sin(b * 3 * TAU), own / RAD);
+      arm(p, "R", [-22 + 20 * sway - 14 * bow, 24 + 40 * spin + 6 * stomp, -58 + 26 * spin - 8 * late]);
+      p.skirt = [4 + 8 * late, -13 * Math.cos((b - 1.2) * Math.PI) + 10 * spin, 5 * Math.cos((b - 1.3) * Math.PI), 0, 0, 0, 1 + .07 * spin, 1 - .06 * spin];
+      p.halo = [0, 0, 7 * sway, 0, .03 * late, 0]; p.cape = [4 * late + 4 * spin, 7 * Math.cos((b - 1.2) * Math.PI), 0]; p.crown = [6 * late, 0, 6 * Math.cos((b - 1.25) * Math.PI)];
+      for (const [s, side] of SIDES) p["ear" + side] = [4 * late, s * (6 + 7 * late), s * (9 * late - 8)];
+      return p;
+    }, STEPS * 24);
+    return Object.assign(clip, { round: ROUND, turn: arc / BEAT });
   },
   // The champion: gathers itself, throws its arms wide and roars.
   roar: rig => rig.loop("Roar", 3, t => {
@@ -93,14 +150,6 @@ const MOVES = {
     arm(p, "R", [-34 - 24 * up, 26 + 92 * up + shake * 3, -52 + 34 * up]); arm(p, "L", [-20 - 12 * up, 28 + 84 * up - shake * 3, -70 + 44 * up]);
     return trail(p, t, .6);
   }, 48),
-  // The shaman beats time with its staff and stirs the sparks with its free hand.
-  chant: rig => rig.loop("Chant", 1.56, t => {
-    const beat = Math.abs(wave(t)), p = stand(rig, .10 - .09 * beat, { wide: 8, lean: 8 - 16 * beat });
-    p.root[4] = .09 * Math.max(0, beat - .55); p.hips[3] = .045 * wave(t, .1); p.hips[2] = 6 * wave(t, .1); p.chest[1] = 12 * wave(t, .2);
-    arm(p, "L", [-46 - 26 * beat, 12, 22 + 14 * beat]); arm(p, "R", [-40 + 14 * wave(t * 2), 112 + 24 * wave(t * 2, .25), -26]);
-    p.head = [4 - 24 * beat, 14 * wave(t, .2), 12 * wave(t)];
-    return trail(p, t, 1.2);
-  }, 28),
   // The troll rears up on its hind legs and brings both fists down.
   pound: rig => rig.loop("Pound", 2.1, t => {
     const up = ease(t, [[0, 0], [.14, -.16], [.44, 1], [.56, 1], [.66, -.1], [.76, .03], [1, 0]]), high = Math.max(0, up);
