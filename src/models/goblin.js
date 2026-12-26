@@ -205,40 +205,70 @@ export function goblin() {
   return k.creature("gd2-goblin", 1.3, scamper);
 }
 
-// It runs wherever it can. Slowed, it creeps on: low, in long steps on bent knees, the knife held
-// ready and the head put out in front, with a look to either side.
-const SPEED = 2.6 / .74, CREEP = { step: .50, duty: .53, lift: .050 };
-const sole = tread({ ...CREEP, high: ANKLE[1], ball: .185, heel: -.050, land: 9, leave: 21 });
-function scamper(rig) {
-  const clips = biped({
-    speed: SPEED, step: .56, duty: .42, lift: .17, bob: .05, sway: .012, lean: 24, twist: 13, swing: 46, crouch: .02, nod: 4, look: 18, death: "crumple", idle: 1.3,
-    arms: { both: { arm: [10, 0, -8], fore: [-58, 0, 0] } },
-    extra(p, t, wave, still) {
-      p.scarf = [still ? -50 + wave(t) * 5 : -12 + wave(t * 2) * 12, wave(t, .2) * 12, 0];
-      p.scarf2 = [still ? -24 + wave(t, .8) * 8 : wave(t * 2, .75) * 22, wave(t, 0) * 16, 0];
-      p.cap = [still ? wave(t, .3) * 3 : 10 + wave(t * 2, .3) * 12, wave(t, .1) * (still ? 3 : 7), 0];
-      for (const [s, side] of [[1, "L"], [-1, "R"]]) p["ear" + side] = [0, s * (still ? wave(t, .2) * 2 : 10 + wave(t * 2, .4) * 6), s * (still ? wave(t, .5) * 2 : wave(t * 2, .2) * 7)];
-    }
-  })(rig);
-  clips[0].name = "Run";
-  const round = (t, at, n = 1) => Math.cos((t - at) * n * TAU);
-  // t: 0 when the left foot lands, .5 when the right one does.
-  clips.push(rig.loop("Walk", CREEP.step * rig.scale / (CREEP.duty * SPEED), t => {
-    const drop = round(t, .10, 2), over = round(t, .30), turn = round(t, .03);
-    const p = { root: [0, 0, 0, 0, 0, 0], hips: [6, -9 * turn, 3 * over, .020 * over, -.064 - .010 * drop, .006 * round(t, .35, 2)] };
-    p.chest = [22 + 3 * round(t, .16, 2), 13 * round(t, .06), -5 * over, 0, 0, 0];
-    p.head = [-30 - 4 * round(t, .24, 2), -4 * turn + 7 * round(t, .40), 3 * round(t, .36), 0, 0, .012 * round(t, .28, 2)];
+// It runs wherever it can: bent forward over quick feet, off the ground between two steps, sinking
+// onto each foot it lands on. Slowed, it creeps on: low, its weight over one bent leg while the other
+// feels its way forward, the knife held back and the free hand out in front. Both clips take four
+// steps, so that it looks to the left on one stride and to the right on the next.
+const SPEED = 2.6 / .74;
+const RUN = { step: .42, duty: .30, lift: .03, land: 6, leave: 42, back: .05, hop: .09, peak: t => 1 - (1 - t) ** 1.6, kick: 34, out: .3 };
+const CREEP = { step: .47, duty: .52, lift: .02, land: 5, leave: 30, back: .03, hop: .085, peak: t => t ** 1.3, kick: -10, out: .6 };
+const round = (t, at, n = 1) => Math.cos((t - at) * n * TAU);
+// `body(t)` moves the rest, t counting strides: the left foot lands at 0, the right one at .5.
+function pace(rig, name, o, body) {
+  const sole = tread({ ...o, high: ANKLE[1], ball: .205, heel: -.050 });
+  return rig.loop(name, 2 * o.step * rig.scale / (o.duty * SPEED), half => {
+    const t = half * 2, p = { root: [0, 0, 0, 0, 0, 0], ...body(t) };
     for (const [s, side] of [[1, "L"], [-1, "R"]]) {
       const own = (t + (s > 0 ? 0 : .5)) % 1, f = sole(own), to = rig.at("foot" + side).clone();
-      to.x -= s * .014 * rig.scale, to.y += f.y * rig.scale, to.z += f.z * rig.scale;
-      rig.grasp(p, to, [f.pitch, 0, 0], ["leg" + side, "shin" + side, "foot" + side], line => new Vector3(s * .35, line.z, -line.y));
-      p["arm" + side] = [-14 + (s > 0 ? 22 : 11) * round(own, .06), 0, s * (-4 + 2 * drop)];
-      p["fore" + side] = [-64 - 9 * round(own, .16), 0, 0];
-      p["ear" + side] = [0, s * (4 + 4 * round(t, .32, 2)), s * (-7 + 6 * round(t, .30, 2))];
+      const up = own < o.duty ? 0 : Math.sin(Math.PI * o.peak((own - o.duty) / (1 - o.duty))) ** 2;
+      to.x -= s * .03 * rig.scale, to.y += (f.y + up * o.hop) * rig.scale, to.z += (f.z - o.back) * rig.scale;
+      rig.grasp(p, to, [f.pitch + up * o.kick, 0, 0], ["leg" + side, "shin" + side, "foot" + side], line => new Vector3(s * o.out, line.z, -line.y));
     }
-    p.scarf = [-40 + 6 * round(t, .22, 2), 8 * round(t, .16), 0], p.scarf2 = [-18 + 9 * round(t, .32, 2), 10 * round(t, .26), 0];
-    p.cap = [5 + 6 * round(t, .32, 2), 5 * round(t, .45), 0];
     return p;
-  }, 32));
+  }, 64);
+}
+function scamper(rig) {
+  const clips = biped({
+    speed: SPEED, lean: 24, crouch: .02, look: 18, death: "crumple", idle: 1.3,
+    arms: { both: { arm: [10, 0, -8], fore: [-58, 0, 0] } },
+    extra(p, t, wave) {
+      p.scarf = [-50 + wave(t) * 5, wave(t, .2) * 12, 0], p.scarf2 = [-24 + wave(t, .8) * 8, wave(t, 0) * 16, 0];
+      p.cap = [wave(t, .3) * 3, wave(t, .1) * 3, 0];
+      for (const [s, side] of [[1, "L"], [-1, "R"]]) p["ear" + side] = [0, s * wave(t, .2) * 2, s * wave(t, .5) * 2];
+    }
+  })(rig);
+  clips[0] = pace(rig, "Run", RUN, t => {
+    // Deepest just after the middle of a stand, highest in the air; `turn` is 1 with the left foot in front.
+    const low = round(t, .17, 2), turn = round(t, .98), over = round(t, .17), slow = round(t, .3, .5);
+    const p = { hips: [14, -12 * turn, -5 * over, .016 * over, -.062 - .040 * low, .02] };
+    p.chest = [28 + 5 * round(t, .22, 2), 24 * round(t, .02), 7 * over, 0, 0, 0];
+    p.head = [-47 - 5 * round(t, .29, 2), -12 * round(t, .03) + 6 * slow, -4 * over + 3 * slow, 0, 0, .010 * round(t, .3, 2)];
+    for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+      // 1 with the arm at the back, as the leg of its side lands in front.
+      const back = s * round(t, 0), after = s * round(t, .06);
+      p["arm" + side] = [(s > 0 ? -4 : 6) + (s > 0 ? 44 : 34) * back, s * -10, s * (-10 + 8 * back)];
+      p["fore" + side] = [(s > 0 ? -72 : -66) + 22 * after, 0, 0];
+      p["ear" + side] = [0, s * (16 + 5 * round(t, .1, 2)), s * (-2 - 12 * round(t, .36, 2))];
+    }
+    p.scarf = [-26 + 11 * round(t, .32, 2), 12 * round(t, .2), 0], p.scarf2 = [-6 + 18 * round(t, .44, 2), 16 * round(t, .34), 0];
+    p.cap = [8 + 13 * round(t, .32, 2), 7 * round(t, .3), 0];
+    return p;
+  });
+  clips.push(pace(rig, "Walk", CREEP, t => {
+    // `over` is 1 with its weight on the left foot.
+    const low = round(t, .12, 2), over = round(t, .27), turn = round(t, .02), slow = round(t, .5, .5);
+    const p = { hips: [10, -13 * turn, -5 * over, .034 * over, -.092 - .014 * low, .016 * round(t, .06, 2)] };
+    p.chest = [32 + 4 * round(t, .16, 2), 16 * round(t, .06), 8 * over, 0, 0, 0];
+    p.head = [-46 - 4 * round(t, .24, 2), -4 * turn + 20 * slow, -4 * over + 5 * slow, 0, 0, .022 + .014 * round(t, .1, 2)];
+    for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+      const back = s * round(t, .05);
+      p["arm" + side] = s > 0 ? [-34 + 20 * back, 0, -12 + 5 * low] : [20 + 12 * back, 0, 6 - 4 * low];
+      p["fore" + side] = [(s > 0 ? -52 : -96) + (s > 0 ? 14 : 8) * s * round(t, .14), 0, 0];
+      p["ear" + side] = [0, s * (-6 + 5 * round(t, .32, 2)), s * (8 + 6 * round(t, .34, 2)) + 5 * slow];
+    }
+    p.scarf = [-42 + 6 * round(t, .22, 2), 9 * round(t, .4), 0], p.scarf2 = [-20 + 9 * round(t, .32, 2), 12 * round(t, .5), 0];
+    p.cap = [2 + 6 * round(t, .28, 2), 8 * round(t, .45), 0];
+    return p;
+  }));
   return clips;
 }
