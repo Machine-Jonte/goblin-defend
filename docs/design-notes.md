@@ -91,7 +91,10 @@ every frame.
   (`PLANTS` in models/scenery.js); the tall trees and stumps are `giant()` and `stump()`
   in camp-props.js, as the camera there stands among the trunks. `scenery()` keeps
   the fire, the table, the patrol's path and the view of each camera clear. The clan:
-  goblin, orc, shaman and troll. On a lost connection one goblin searches the dead camp
+  goblin, orc, shaman and troll, one of each. The goblin sits on its log (`perch`), the
+  orc warms its hands (`warm`), the shaman stirs its pot (`brew`; the clip's own `reach`
+  says how far from the pot it stands) and the troll sits and plays with its club (`play`).
+  The look `camp: 1` puts away the axe and the sickle there and gives the shaman its flask. On a lost connection one goblin searches the dead camp
   for the others and never finds them (`seek()`: a list of walks, hops and moves).
   A won match ends in a feast (`feast()`: the hoard, torches and a tall fire) and a lost
   one in a wreck (`wreck()`: broken gear, embers, smoke and low mist), both in the same

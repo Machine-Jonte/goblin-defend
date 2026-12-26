@@ -34,7 +34,10 @@ export function shaman() {
   limbs(k, right, { left, dressed: true, arm, toes: true, tone: TONE });
   const chest = torso(k), { skull, nose, ears } = head(k, { lit: 0xfff6c9, hair: HAIR, grim: true, tone: TONE });
   staff(k, up), costumes(k, up, chest), power(k), casting(k, up), health(k);
-  for (const spell of [null, "haste", "heal", "ward"]) k.gear("spell", spell, () => sickle(k.on("foreR"), (d, w, n) => flip(right(d, w, n), -1)));
+  for (const spell of [null, "haste", "heal", "ward"]) k.gear("spell", spell, () => {
+    const at = (d, w, n) => flip(right(d, w, n), -1);
+    k.gear("camp", [0, 0], () => sickle(k.on("foreR"), at)).gear("camp", 1, () => flask(k.on("foreR"), at));
+  });
   hunch(k), tattoos(k, { skull, nose, ears, arms, chest });
   return k.creature("gd2-shaman", HEIGHT, gait(minus(tip, grip)));
 }
@@ -216,6 +219,12 @@ function clothes(k, body, { cloth, sleeve, legs, wrist, strips, leaves }) {
 function sickle(k, at) {
   k.limb(BARK, [at(.092, -.10, .034), at(.092, .10, .034)], [.018, .022], { n: 6 });
   k.limb(IVORY, [at(.092, .09, .034), at(.110, .17, .034), at(.160, .235, .034), at(.225, .235, .034), at(.268, .180, .034)], [[.022, .012], [.030, .012], [.030, .011], [.022, .009], 0], { n: 6, tip: PALE });
+}
+// What it pours into its brew by the camp fire.
+function flask(k, at) {
+  const up = (y, r) => [at(.092, y, .034), r];
+  const [glass, neck] = [[up(-.13, 0), up(-.12, .050), up(-.06, .078), up(0, .050), up(.03, .026)], [up(.03, .026), up(.09, .024), up(.10, .036), up(.12, .034)]];
+  k.limb(0x8dff5a, glass.map(g => g[0]), glass.map(g => g[1]), { n: 8, mat: GLOW }).limb(PALE, neck.map(g => g[0]), neck.map(g => g[1]), { n: 7 });
 }
 
 // A staff grown out of two stems twisted together, curled up like a fern at the top. The curl
