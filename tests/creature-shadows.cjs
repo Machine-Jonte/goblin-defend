@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const {PLOTS} = require("../src/models/village.js");
 const THREE = require("../src/vendor/three/three.module.js");
 const {ArenaView} = require("../src/render/arena.js");
 const {loaded} = require("../src/models/models.js");
@@ -9,7 +10,9 @@ const world = {
   creaturePortalPlanes: [],
   creaturePortalMaterials: new Map(),
   entrancePortal: {position: {z: -8}},
-  exitPortal: {position: {z: 8}},
+  exitZ: 8,
+  groundHeight: () => 0,
+  village: {toll: 0, target: () => PLOTS[0], setToll() {}},
   lightPortalMaterials() {}
 };
 const root = new THREE.Group();

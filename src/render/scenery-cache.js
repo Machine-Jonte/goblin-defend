@@ -51,7 +51,7 @@ export class SceneryCache {
     for (const node of objects.values()) {
       if (!node.isMesh) continue;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
-      if (materials.some(m => "seaWave" in m.userData || m.userData.sway || m.transparent) ||
+      if (materials.some(m => m.userData.sway || m.transparent) ||
           node.name.includes("portal-veil") || node.name.includes("ground-light")) animated.add(node.uuid);
     }
     let patches = this.regions.regions(scene,camera,objects,animated,width,height,false);

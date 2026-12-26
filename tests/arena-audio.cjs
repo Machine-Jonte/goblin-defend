@@ -14,7 +14,7 @@ function presentation(match) {
   game.sound = sound;
   game.world = {camera:{},toScreen:() => ({x:0,y:0})};
   game.view = Object.fromEntries(["clear","setColor","setRoute","frame","setObstacles","setCheckpoints",
-    "syncTowers","syncCreeps","syncShots","showGhost","fired","towerEffect","impact",
+    "syncTowers","setLives","syncCreeps","syncShots","showGhost","fired","towerEffect","impact",
     "lightning"].map(key => [key, () => {}]));
   game.hud = Object.fromEntries(["select","hint","setSolo","watching","pop","banner","popup"]
     .map(key => [key, () => {}]));

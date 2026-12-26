@@ -49,7 +49,7 @@ for (const [name, make] of Object.entries(CREATURES)) {
 // The arena lays its shadow under the body, whatever its size, and lets it sink before it goes.
 const view = new ArenaView({
   scene: new THREE.Scene(), creaturePortalPlanes: [], creaturePortalMaterials: new Map(),
-  entrancePortal: {position: {z: -8}}, exitPortal: {position: {z: 8}}, lightPortalMaterials() {}
+  entrancePortal: {position: {z: -8}}, exitZ: 8, lightPortalMaterials() {}
 });
 const camera = new THREE.PerspectiveCamera(), matrix = new THREE.Matrix4(), {root, clips} = CREATURES.troll();
 const {unitLook} = require("../src/render/looks.js");

@@ -34,8 +34,7 @@ export class DirtyRegions {
       for (let parent = node; parent; parent = parent.parent) visible &&= parent.visible;
       if (!visible) continue;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
-      if (materials.some(material => "seaWave" in material.userData) ||
-          node.name.includes("portal-veil") || node.name.includes("ground-light")) continue;
+      if (node.name.includes("portal-veil") || node.name.includes("ground-light")) continue;
       staticState.push(node.uuid, node.visible, node.matrixWorld.elements, node.count,
         this.revision(node.uuid, node.instanceMatrix),
         this.revision(node.geometry.uuid, node.geometry?.attributes.position),
@@ -72,9 +71,9 @@ export class DirtyRegions {
       if (!visible) continue;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       // Plants and flags stir all the time; their small shadows may stand still.
-      const water = materials.some(material => "seaWave" in material.userData || material.userData.sway);
-      if (!includeAmbient && (water || !node.castShadow)) continue;
-      if (!dynamic.has(node.uuid) && !water &&
+      const sways = materials.some(material => material.userData.sway);
+      if (!includeAmbient && (sways || !node.castShadow)) continue;
+      if (!dynamic.has(node.uuid) && !sways &&
           !node.name.includes("portal-veil") && !node.name.includes("ground-light")) continue;
       if (!includeAmbient) {
         const signature = JSON.stringify([node.matrixWorld.elements,node.count,
@@ -125,8 +124,8 @@ export class DirtyRegions {
       const top = Math.max(0, Math.floor((y0 - 12) / this.tile));
       const bottom = Math.min(rows - 1, Math.floor((y1 + 12) / this.tile));
       for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++) {
-        // The solid course lies above the sea; water cannot change these pixels.
-        if (water && [[x,y],[x+1,y],[x+1,y+1],[x,y+1]].every(([a,b]) =>
+        // Nothing that stirs in the wood hangs over the course.
+        if (sways && [[x,y],[x+1,y],[x+1,y+1],[x,y+1]].every(([a,b]) =>
           insideCourse(a * this.tile, b * this.tile))) continue;
         current.add(y * cols + x);
       }

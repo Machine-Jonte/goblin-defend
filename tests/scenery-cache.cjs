@@ -9,10 +9,10 @@ const assert = require("node:assert/strict");
   const forest = new THREE.Mesh(new THREE.BoxGeometry(),new THREE.MeshStandardMaterial());
   const actor = forest.clone();
   actor.castShadow = true;
-  const water = forest.clone();
-  water.material = forest.material.clone();
-  water.material.userData.seaWave = false;
-  scene.add(forest,actor,water);
+  const fern = forest.clone();
+  fern.material = forest.material.clone();
+  fern.material.userData.sway = .1;
+  scene.add(forest,actor,fern);
   const objects = new Map(); scene.traverse(n=>objects.set(n.uuid,n));
   const draws = [], copies = [];
   const gl = {getParameter:()=>4,blitFramebuffer:(...args)=>copies.push(args)};
@@ -20,15 +20,15 @@ const assert = require("node:assert/strict");
     properties:{get:()=>({__webglMultisampledFramebuffer:{}})},getContext:()=>gl,
     getRenderTarget(){return this.target;},
     setRenderTarget(target){this.target=target;},setScissorTest(){},setScissor(){},
-    render(){draws.push({cached:!!this.target,forest:forest.visible,actor:actor.visible,water:water.visible});}};
+    render(){draws.push({cached:!!this.target,forest:forest.visible,actor:actor.visible,fern:fern.visible});}};
   const shadow = {render(scene,camera){renderer.render(scene,camera);},update(){}};
   const cache = new SceneryCache(renderer,shadow,new DirtyRegions());
   const background = scene.background;
   cache.render(scene,camera,objects,new Set([actor.uuid]),390,844,2);
   cache.render(scene,camera,objects,new Set([actor.uuid]),390,844,2);
   assert.equal(draws.filter(d=>d.cached).length,1);
-  assert.deepEqual(draws.find(d=>d.cached),{cached:true,forest:true,actor:false,water:false});
-  assert(draws.some(d=>!d.forest&&d.actor&&d.water));
+  assert.deepEqual(draws.find(d=>d.cached),{cached:true,forest:true,actor:false,fern:false});
+  assert(draws.some(d=>!d.forest&&d.actor&&d.fern));
   assert.equal(cache.target.width,780);
   assert.equal(cache.target.height,1688);
   assert.equal(cache.target.samples,4);
@@ -42,7 +42,7 @@ const assert = require("node:assert/strict");
   assert(!cache.restoreMaterial.fragmentShader.includes("NeutralToneMapping"));
   assert(cache.copyMaterial.fragmentShader.includes("NeutralToneMapping"));
   assert.equal(scene.background,background);
-  assert(forest.visible&&actor.visible&&water.visible&&renderer.autoClear);
+  assert(forest.visible&&actor.visible&&fern.visible&&renderer.autoClear);
   assert.equal(renderer.target,null);
   const mask = [], changes = [], scissors = [];
   renderer.setScissor = (...rect) => scissors.push(rect);
@@ -63,11 +63,11 @@ const assert = require("node:assert/strict");
   forest.receiveShadow = false;
   const nonreceiverStart = draws.length;
   cache.render(scene,camera,objects,new Set([actor.uuid]),390,844,2);
-  assert(draws.slice(nonreceiverStart).some(d => !d.cached && !d.forest && !d.actor && !d.water),
+  assert(draws.slice(nonreceiverStart).some(d => !d.cached && !d.forest && !d.actor && !d.fern),
     "Shadow repaint omits stationary surfaces that cannot receive a shadow");
   assert(forest.visible, "Nonreceiver visibility is restored after shadow repaint");
   camera.position.x=1;
   cache.render(scene,camera,objects,new Set([actor.uuid]),390,844,2);
   assert.equal(draws.filter(d=>d.cached).length,2);
-  console.log("PASS: native-resolution multisample color/depth reuse, animated water/actors, shadow patches, camera invalidation and state restoration.");
+  console.log("PASS: native-resolution multisample color/depth reuse, animated fern/actors, shadow patches, camera invalidation and state restoration.");
 })().catch(error=>{console.error(error);process.exitCode=1;});
