@@ -186,6 +186,12 @@ export const Game = class {
       },
       unsend: (key, at) => this.waveChanged(this.match.unsend(key, at)),
       repeatWave: () => this.waveChanged(this.match.repeatWave()),
+      ready: on => {
+        const error = this.match.setReady(on);
+        this.hud.hint(error ? capitalize(error) : "");
+        if (error) this.sound && this.sound.no();
+        else if (on) this.sound && this.sound.ready();
+      },
       tab: () => {
         this.select(null), this.closePopup(), this.hud.hint("");
       },
@@ -371,7 +377,7 @@ export const Game = class {
       this.view.setObstacles(t.obstacles);
       this.view.setCheckpoints(t.checkpoints);
       let a = t.seatOf(n);
-      a && (this.view.setColor(a.color), this.world.setKeepColor(a.color)), this.hud.watching(n !== t.mySeat && a ? a.name : null), this.relayout();
+      a && this.view.setColor(a.color), this.hud.watching(n !== t.mySeat && a ? a.name : null), this.relayout();
     }
     if (n === t.mySeat && t.field && t.net.isHost) {
       let a = t.field;
@@ -451,7 +457,8 @@ export const Game = class {
       this.hud.update({
         T: t.T,
         field: s,
-        phase: t.phase
+        phase: t.phase,
+        stage: t.stage
       }), this.hud.maps(t, n), this.hud.lives(t, a => this.livesOf(a), n, t.mySeat ? this.sendsTo() : null);
     }
     this.popupTower && (!s || !s.towers.has(this.popupTower.i)) && this.closePopup();

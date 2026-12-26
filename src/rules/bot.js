@@ -89,6 +89,7 @@ export const Bot = class {
     this.nextThink = 0;
     this.lastLives = field.lives;
     this.sentRound = 0;
+    this.facedRound = 1;
     this.leakAt = -1e9;
     this.skip = [];
     this.plan = seed % PLANS.length;
@@ -106,11 +107,11 @@ export const Bot = class {
   get walls() { return WALLS; }
   // What a checkpoint keeps, so a new host carries the same bot on.
   state() {
-    const {level, seed, nextThink, lastLives, sentRound, leakAt, skip, plan, studied, style, credit, faced} = this;
-    return {level, seed, nextThink, lastLives, sentRound, leakAt, skip: [...skip], plan, studied, style, credit, faced: {...faced}};
+    const {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip, plan, studied, style, credit, faced} = this;
+    return {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip: [...skip], plan, studied, style, credit, faced: {...faced}};
   }
   restore(saved) {
-    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "leakAt", "studied", "credit"]) if (typeof saved[key] === "number") this[key] = saved[key];
+    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "facedRound", "leakAt", "studied", "credit"]) if (typeof saved[key] === "number") this[key] = saved[key];
     if (saved.level) this.level = botLevel(saved.level);
     if (PLANS[saved.plan]) this.plan = saved.plan;
     if (SEND_STYLES[saved.style]) this.style = saved.style;
@@ -126,6 +127,7 @@ export const Bot = class {
     this.nextThink = f.T + L.think * (0.8 + this.rand() * 0.4);
     if (f.lives < this.lastLives) this.leakAt = f.T;
     this.lastLives = f.lives;
+    if (f.round !== this.facedRound) this.facedRound = f.round, this.look();
     this.fillWave(send, rivals);
     this.defend();
   }
@@ -134,14 +136,15 @@ export const Bot = class {
     this.fillWave(send, rivals);
     this.defend(now);
   }
-  // Once a round: train a little, then queue a wave out of the rest of the send
+  // Whether its wave for this round is queued.
+  get ready() { return this.sentRound === this.f.round; }
+  // Once a round, when its board is clear: train a little, then queue a wave out of the rest of the send
   // gold, with a shaman in the middle when there is one. `rivals` are the arenas
   // the wave goes to; only a bot that scouts looks at them.
   fillWave(send, rivals = []) {
     const f = this.f, L = this.skill;
-    if (f.dead || f.round === this.sentRound) return;
+    if (f.dead || f.left || this.ready) return;
     this.sentRound = f.round;
-    this.look();
     const style = this.liking, seen = L.scouts ? scout(rivals) : null;
     const weights = seen ? {
       goblin: style.weights.goblin * Math.max(.2, 1.4 + 2 * (seen.single - seen.splash) - 2 * seen.slows),

@@ -114,6 +114,10 @@ async function rewardChecks() {
   room.drain();
   room.settle();
   const guest = room.peers.get(2).match;
+  // Whatever a bot sent is gone already.
+  host.authoritativeFields.get(2).queue = [], host.authoritativeFields.get(2).creeps = [];
+  host.broadcastFields(false);
+  room.drain();
   assert.equal(guest.field.gold,buildAllowance(2),"Allowance reaches guest HUD snapshot");
   assert.equal(guest.send("goblin"),null);
   room.drain();

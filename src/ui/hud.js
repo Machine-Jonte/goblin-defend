@@ -89,11 +89,18 @@ const HUD_CSS = `
 .row1 { display:flex; align-items:center; gap:8px; padding: 0 2px 6px; }
 .coin { width:20px; height:20px; border-radius:50%; flex:none; background: radial-gradient(circle at 35% 30%, #fff6b0, #ffd04d 40%, #c98a12 75%); border:2px solid #7a4a00; box-shadow: 0 1px 0 #0008; }
 .coin.s { width:13px; height:13px; border-width:1.5px; }
-.round { flex:1; min-width:0; font-size:12px; line-height:15px; }
-.round .lbl b { color:#c6e07f; font-variant-numeric:tabular-nums; }
+.round { flex:1; min-width:0; font-size:12px; line-height:15px; display:flex; align-items:center; gap:6px; }
+.round .state { flex:1; min-width:0; }
+.round .lbl span,.round .lbl b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#ready { flex:none; min-width:52px; min-height:34px; padding:2px 7px; font-size:13px; }
+#ready[aria-pressed="true"] { border-image-source:var(--green); }
+#ready[hidden] { display:none; }
+.round .lbl b { display:block; color:#c6e07f; font-variant-numeric:tabular-nums; }
 .round .lbl span { display:block; }
 .round .bar { height:9px; margin-top:2px; border-radius:6px; background:#0006; border:1.5px solid var(--ink); overflow:hidden; }
 .round .bar i { display:block; height:100%; background:linear-gradient(#b9d674, #6f9a35); }
+.round.fight .bar { display:none; }
+.round.fight .lbl span { white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .round.soon .bar i { background:linear-gradient(#ffc46b, #d9622b); }
 @media (max-width:360px) {
   .row1 { gap:5px; }
@@ -103,6 +110,7 @@ const HUD_CSS = `
 .tab { font-size:14px; min-height:36px; padding:0 4px 1px; border-width:5px 9px; border-image-width:10px 18px; border-image-source:var(--dark); color:#cdb092; }
 .tab.on { border-image-source:var(--green); color:var(--cream); }
 .tab[data-tab] { position:relative; min-width:86px; min-height:46px; text-align:center; line-height:15px; }
+@media (max-width:430px) { .tab[data-tab] { min-width:0; width:74px; padding-inline:0; white-space:normal; } }
 .tab .purse { display:flex; align-items:center; justify-content:center; gap:3px; font-size:15px; color:#fff; font-variant-numeric:tabular-nums; }
 .tab .count { position:absolute; left:-10px; top:-11px; z-index:1; min-width:20px; padding:0 4px; font-size:12px; line-height:18px; border-radius:11px; color:#fff; background:#b3372c; border:2px solid var(--ink); }
 .tab .count[hidden] { display:none; }
@@ -323,8 +331,8 @@ export const Hud = class {
       <div id="popup" class="hx paper"></div><div id="card-tip" class="paper" role="tooltip"></div>
       <div id="tray"><div class="frame wood-frame hx"><i class="vine top"></i>
         <div class="row1">
-          <div class="round txt"><div class="lbl"><span></span><b></b></div><div class="bar"><i></i></div></div>
-          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold: what you do not spend is lost when the round ends"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
+          <div class="round txt"><div class="state"><div class="lbl"><span></span><b></b></div><div class="bar"><i></i></div></div><button type="button" id="ready" class="slab" aria-pressed="false">Ready</button></div>
+          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold: what you do not spend is lost when the wave sets out"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
         </div>
         <div class="tower-groups" aria-label="Tower category">
           <button type="button" class="tab slab on" data-group="Damage" aria-pressed="true">Damage</button>
@@ -346,6 +354,7 @@ export const Hud = class {
       this.makeCards();
     };
     this.q(".wave .again").onclick = () => this.h.repeatWave();
+    this.q("#ready").onclick = () => this.h.ready(this.q("#ready").getAttribute("aria-pressed") !== "true");
     this.q("#watching").onclick = () => this.h.watch(null), this.makeCards(), this.seatEls = new Map();
     this.studySel = "mage";
     this.trainSel = "goblin.count";
@@ -564,7 +573,7 @@ export const Hud = class {
     this.root.classList.toggle("solo", solo);
     const tab = this.q('[data-tab="send"]');
     this.sendTitle ||= tab.title;
-    tab.title = solo ? "What sets out when this round ends" : this.sendTitle;
+    tab.title = solo ? "What sets out next" : this.sendTitle;
     tab.querySelector(".to").textContent = solo ? "Next wave" : "Send";
     this.setTab("build");
   }
@@ -643,7 +652,7 @@ export const Hud = class {
     const tip = this.q("#card-tip");
     tip.classList.toggle("on", !!card);
     if (!card) return;
-    tip.innerHTML = this.tab === "build" ? buildTip(key) : unitTip(key, this.army.trained, this.army.T);
+    tip.innerHTML = this.tab === "build" ? buildTip(key) : unitTip(key, this.army.trained, this.army.round);
     const box = card.getBoundingClientRect(), width = tip.offsetWidth, height = tip.offsetHeight;
     let left = box.left + box.width / 2 - width / 2, top = box.top - height - 10;
     // The tray stands at the side on wide screens: go beside it there.
@@ -665,20 +674,15 @@ export const Hud = class {
   update({
     T: e,
     field: t,
-    phase: n
+    phase: n,
+    stage
   }) {
     let i = this.q("#clock .t");
     if (i.textContent = n === "count" ? clock(Math.ceil(Math.max(0, -e))) : clock(e), t) {
       this.purses(t);
       this.wave(t);
-      const length = n === "count" ? SETUP_SECONDS : ROUND_SECONDS,
-        left = n === "count" ? Math.max(0, -e) : Math.max(0, (t.round - 1) * ROUND_SECONDS - e),
-        round = this.q(".round");
-      round.querySelector(".lbl span").textContent = n === "count" ? "Building time" : `Round ${t.round}`;
-      round.querySelector(".lbl b").textContent = `Wave in ${Math.ceil(left)}s`;
-      round.querySelector(".bar i").style.width = Math.min(100, 100 - left / length * 100) + "%";
-      round.classList.toggle("soon", left <= 5);
-      this.army = { trained: this.solo ? soloWave(t.round).trained : t.trained, T: this.solo ? (t.round - 1) * ROUND_SECONDS : Math.max(0, e) };
+      this.stage(t, stage, e, n === "count");
+      this.army = { trained: this.solo ? soloWave(t.round).trained : t.trained, round: t.round };
       this.study(t, e);
       this.train(t);
       for (let [d, f] of this.cards) if (this.tab === "build") {
@@ -713,7 +717,7 @@ export const Hud = class {
         picture(f.querySelector("img"), d, t.trained);
         const locked = d === "shaman" && !t.trained.spell, count = packSize(d, t.trained);
         f.classList.toggle("locked", locked);
-        f.classList.toggle("poor", !locked && t.sendGold < UNITS[d].cost);
+        f.classList.toggle("poor", !locked && (t.left > 0 || t.sendGold < UNITS[d].cost));
         const cost = locked ? '<i class="lock"></i>Teach' : `<span class="coin s"></span>${UNITS[d].cost}`;
         if (f.dataset.cost !== cost) f.querySelector(".cost").innerHTML = f.dataset.cost = cost;
         const pack = f.querySelector(".n");
@@ -725,11 +729,34 @@ export const Hud = class {
       this.q("#clock").title = n === "count" ? "Building time: the first waves set out when it ends" : "Game time";
     }
   }
+  // The countdown to the wave, or whose creatures it still waits for, and the Ready button.
+  stage(field, { until, ready, playing, players, readyPlayers, fighting }, T, setup) {
+    const box = this.q(".round"), button = this.q("#ready"), left = until === null ? null : Math.max(0, until - T);
+    let title = setup ? "Building time" : `Round ${field.round}`, text = "Wave on its way";
+    if (left !== null) {
+      text = `Wave in ${Math.ceil(left)}s`;
+      if (players > 1) title = `${readyPlayers}/${players} ready`;
+    } else if (field.left) title = "Your board", text = `${field.left} left`;
+    else if (fighting.length) {
+      title = `Waiting for ${fighting.length > 1 ? fighting.length + " players" : fighting[0].name}`;
+      text = `${fighting.reduce((sum, board) => sum + board.left, 0)} left`;
+    }
+    const span = box.querySelector(".lbl span");
+    if (span.textContent !== title) span.textContent = span.title = title;
+    box.querySelector(".lbl b").textContent = text;
+    box.querySelector(".bar i").style.width = left === null ? 0 : Math.min(100, 100 - left / (setup ? SETUP_SECONDS : ROUND_SECONDS) * 100) + "%";
+    box.classList.toggle("fight", left === null);
+    box.classList.toggle("soon", left !== null && left <= 5);
+    button.hidden = !playing;
+    button.disabled = field.left > 0;
+    button.setAttribute("aria-pressed", String(ready));
+    button.title = field.left ? "Clear your board first" : ready ? "Not ready after all" : "The wave sets out once every board is clear and everyone is ready";
+  }
   waveCard(unit, card, round) {
     if (card.dataset.round === String(round)) return;
     card.dataset.round = round;
     picture(card.querySelector("img"), unit, this.army.trained);
-    const count = waveCounts(soloWave(round)).get(unit), health = shortNumber(unitStats(unit, this.army.trained, this.army.T).hp);
+    const count = waveCounts(soloWave(round)).get(unit), health = shortNumber(unitStats(unit, this.army.trained, this.army.round).hp);
     card.hidden = !count;
     card.querySelector(".n").textContent = "\xD7" + count;
     card.querySelector(".cost").textContent = `${health} health`;
@@ -799,7 +826,7 @@ export const Hud = class {
   }
   train(field) {
     if (!this.trainingOpen) return;
-    const { trained, sendGold } = field, T = this.army.T;
+    const { trained, sendGold } = field, round = this.army.round;
     const key = JSON.stringify([trained, sendGold, field.dead, field.round, this.trainSel, !!field.building("training"), field.gold < TOWERS.training.lv[0].cost]);
     if (key === this.trainKey) return;
     this.trainKey = key;
@@ -812,7 +839,7 @@ export const Hud = class {
     };
     const roster = this.q("#training .roster"), focused = roster.contains(document.activeElement) && document.activeElement.dataset.train;
     roster.innerHTML = SEND_KEYS.map(unit => {
-      const { hp } = unitStats(unit, trained, T);
+      const { hp } = unitStats(unit, trained, round);
       const about = unit === "shaman" ? trained.spell ? SPELLS[trained.spell].name : "Needs a spell" : `${packSize(unit, trained) > 1 ? packSize(unit, trained) + " \xD7 " : ""}${shortNumber(hp)} health`;
       return `<div class="troop"><div class="who">${wearing(unit)}<b>${UNITS[unit].name}</b>${about}</div>` +
         (unit === "shaman" ? `<div class="skills spells">${SPELL_KEYS.map(spell => skill(`spell.${spell}`, SPELLS[spell].name, 0, 0, wearing(unit, { spell }))).join("")}</div>` : "") +
@@ -895,18 +922,18 @@ export const Hud = class {
     count.hidden = !waiting;
     count.textContent = waiting;
   }
-  // What is queued for the end of the round; a tap takes one back.
+  // What is queued for the next wave; a tap takes one back.
   wave(field) {
     if (this.tab !== "send") return;
     if (this.solo) return this.soloNote(field.round);
     const again = this.q(".wave .again");
     again.hidden = !field.lastWave.length;
     again.disabled = field.dead || !field.lastWave.some(([key]) => !field.whyNotSend(key));
-    const key = JSON.stringify([field.outbox, field.trained]);
+    const closed = field.left > 0, key = JSON.stringify([field.outbox, field.trained, closed]);
     if (key === this.waveKey) return;
     this.waveKey = key;
     const units = this.q(".wave .units");
-    if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = "<p>Pick units: when the round ends they set out in the order you picked. Send gold you do not use is lost.</p>");
+    if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = closed ? "<p>Opens once every creature on your board is gone. Then pick units for the next wave.</p>" : "<p>Pick units: when the wave sets out they walk in the order you picked. Send gold you do not use is lost.</p>");
     units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back."><img src="${unitPicture(unit, lookOf(unit, field.trained))}" alt="">\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join("");
     for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
     // The newest is at the end; keep it in view.
@@ -1069,8 +1096,8 @@ function buildTip(key) {
   return `<div class="h txt">${spec.name}</div><div class="st">${escapeHtml(spec.blurb)}</div>` + (key === "rockRemover" ? "" : factsHtml(key, 0) + combosHtml(key));
 }
 // A unit as it would set out now, training and round included.
-function unitTip(key, trained, T) {
-  const unit = UNITS[key], { hp, speed, armor, lives, resist, slowed, regrowth, spell } = unitStats(key, trained, T), count = packSize(key, trained);
+function unitTip(key, trained, round) {
+  const unit = UNITS[key], { hp, speed, armor, lives, resist, slowed, regrowth, spell } = unitStats(key, trained, round), count = packSize(key, trained);
   const facts = [["Health", shortNumber(hp)], ["Speed", +speed.toFixed(2)], ["Armour", armor], ["Lives per escape", lives]];
   if (count > 1) facts.unshift(["Count", count]);
   if (resist) facts.push(["Splash damage", `\u2212${Math.round(resist * 100)}%`]);

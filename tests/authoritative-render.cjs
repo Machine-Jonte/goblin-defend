@@ -19,7 +19,7 @@ game.watch = null;
 game.shown = undefined;
 game.visualElapsed = .1;
 game.scratch = new Field(0);
-game.world = {camera:{},setKeepColor() {}};
+game.world = {camera:{}};
 game.hud = {watching() {}};
 game.relayout = () => {};
 let displayed, shots, rocks, syncs = 0;

@@ -42,7 +42,7 @@ every frame.
 - `kit.fine = true` gives a model smooth shading and finer shapes: segments by
   size, curved lofts and tubes (`edgy` keeps the corners), `paint` per point.
   Its points are shared between triangles, so a finer model costs the GPU about
-  what a faceted one does. The castle uses it.
+  what a faceted one does. The gates use it.
 - The creatures are bold shapes, shaded smooth, in plain colours without
   textures. `Cut` (src/models/cut.js) is a Kit for this: `skin()` draws a
   surface through rings of corners and gives every point its bones, so a body
@@ -72,28 +72,28 @@ sides. The earlier third-party models and their credits are gone.
 ## Portals
 
 src/models/portals.js builds gate-entrance (a horned beast's skull in basalt,
-with fire in the cracks) and gate-exit (the castle, as goblins build one: an arch
-of bent boughs between two towers of stakes with fire bowls, a yard, and a log
-hall under thatch, all in the units' wood, hide, rope, bone and moss). makePortal in world.js clones one onto each portal and lays the magic
-and its light on the ground. Both are built round the same opening:
-0.84 to each side, straight to 1.62, then a half circle. Keep it clear, as
-creatures walk through it and are cut off at the magic. The banner, shields, flag
-and the strips on the thatch take the colour of the watched player (setKeepColor). The magic
-is computed in its shader from low frequencies only: finer threads turned
-to grain at the size a gate has on a phone. The upper castle is a mesh of its
-own that casts no shadow: it stands south of the board, so its shade would lie
-over cells people build on. The keep behind the gate is tilted well back, since
-the camera looks down and an upright castle would be nothing but roofs; it must
-not reach over the last row of the board. `keep()` in camp-props.js is the same
-castle seen from afar on the menu's ridge: change them together.
+with fire in the cracks) and gate-exit (an arch of bent boughs on two mossy
+trunks, tied with rope). makePortal in world.js clones one onto each portal and
+lays the magic and its light on the ground. Both are built round the same opening:
+0.84 to each side, straight to 1.62, then a half circle. The exit's magic is wider and
+runs on into the boughs and the ground, so no gap shows round it. Keep it clear, as
+creatures walk through it and are cut off at the magic. The magic is computed in
+its shader from low frequencies only: finer threads turned to grain at the size a
+gate has on a phone.
+
+The exit is nothing but its portal: upright across the path like the entrance, a
+third larger so that its trunks fill the opening in the kerb. Nothing leads on behind
+it: there is no path, only grass and a closed fence. The camera sees it from above: do not lean it
+towards the camera, it then looks fallen over and turned away from the goblins.
+The fort on the menu's ridge is `keep()` in camp-props.js.
 
 ## Forest and light
 
 The board is a clearing in one goblin forest: pines close in behind the skull's
-gate, oaks stand round the fort, both line the sides, over ferns, bushes and mossy
+gate, oaks stand round the blue portal, both line the sides, over ferns, bushes and mossy
 stone. One muted green, darker the deeper in, so the pale board stays the brightest
 thing on screen; the ground beside the kerb is kept quiet. Only what belongs to a
-gate stands there once: stake walls and fire bowls north, log path, fences and
+gate stands there once: stake walls and fire bowls north, a fence and
 lanterns south. Do not add lone props or bright flowers: they read as clutter. The
 shapes are in src/models/scenery.js, the layout in src/render/surroundings.js
 (seeded, so every player sees the same). What grows comes in numbers, one
@@ -175,33 +175,52 @@ Lilita One, bundled unmodified; body text stays in the system font.
 
 ## Rounds and gold
 
-A match runs in rounds (`src/rules/config.js`). Round 1 is the 60-second
-building time; every later round lasts 30 seconds (`ROUND_SECONDS`). Each
-round pays every player the same two sums, both growing round by round:
+A match runs in rounds (`src/rules/rounds.js`). Each has two parts:
+
+1. The sending phase: 30 seconds (`ROUND_SECONDS`) to queue units. It ends early
+   when everyone has pressed Ready. Before the first wave it is the 60-second
+   building time, which Ready cuts short too.
+2. The wave: every queue walks out, and the next sending phase starts once every
+   board of a player still in the game is clear, each creature killed or through
+   the exit. There is no time limit.
+
+A player whose own board is clear can queue for the next wave and press Ready while
+others still fight. If everyone is ready by the time the last board is clear, the
+next wave leaves at once. Nobody can queue with creatures on their own board.
+Ready can be taken back, and the queue can still change after it. Bots queue as soon
+as their board is clear and are then ready; a wave is only called early if a
+player who is there wants it. A player who lost their connection counts as ready, but
+their board has to be clear like any other.
+
+Each round pays every player the same two sums, both growing round by round:
 
 - Build gold pays for towers and barricades. What is left carries over, and
   selling a tower pays back into it.
-- Send gold pays for units. What is left when the round ends is lost.
+- Send gold pays for units. What is left when the wave sets out is lost.
 
 There is no other gold: sending does not raise income, and a killed creature
 pays nothing.
 
 Units bought during a round wait in the sender's queue (`Field.outbox`), can
-be taken back until the round ends, and then walk out together to every living
+be taken back until the wave sets out, and then walk out together to every living
 rival, in the order they were bought. A creature gets `WAVE_GAP` tiles ahead
 before the next one comes out; a big wave closes up to fit `WAVE_SPREAD`.
 "Same again" queues the last wave as far as the gold goes. A wave holds
 at most `WAVE_LIMIT` creatures and is through the gate within `WAVE_SPREAD`
-seconds, so waves do not run into each other at the gate.
+seconds.
 
-Only the waves follow the timer. Building, upgrading and selling are open at
-all times, also while creatures walk; a build that would cut a creature off
-from its checkpoints or the exit is refused.
+Creatures grow 15% a round (`unitGrowth`), counted in rounds and not by the clock,
+so a slow fight does not make the next wave stronger.
 
-The host's fields end their own rounds from the match clock, and the match
-hands the waves over once all fields have reached the same moment. Queue,
-round and both purses travel in the snapshots, so a guest sees them at once
-and a new host carries on with them.
+Building, upgrading, selling, research and training are open at all times, also
+while creatures walk; a build that would cut a creature off from its checkpoints or
+the exit is refused.
+
+The host steps the rounds (`Match.stepRounds`) once all fields have reached the same
+moment, and then hands the waves over. Queue, round, both purses and the creatures
+left travel in the snapshots, the end of the sending phase and who is ready in the
+lobby message and the checkpoint, so a guest sees them at once and a new host
+carries on with them.
 
 Both sums, and all other numbers, were set by playing whole matches without a
 screen; see "How it is balanced".
@@ -342,7 +361,13 @@ Every pairing plays the same maps from both sides. Add part names and a number o
 to run less (`npm run balance mazes 24`). `tests/ends.cjs` plays a few such matches in
 the normal test run.
 
-The last full run, 24 games a pairing, 7128 matches:
+Since waves wait for every board to be clear, matches take longer than in the run below.
+A short run (4 games a pairing, 1188 matches, nobody pressing Ready) had a median of
+22.5 minutes, half between 18 and 29, the longest 72. Prices and strengths were left as
+they are.
+
+The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
+matches:
 
 - Every match ended. The longest took 30 minutes; half took 9.5 to 13.5, the
   median 11. Between even, careful players it is 13 to 14.

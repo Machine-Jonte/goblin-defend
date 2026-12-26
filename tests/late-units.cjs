@@ -24,7 +24,7 @@ for(const key of keys) {
   const field=new Field(1,{researched:RESEARCH_KEYS});
   field.sendGold=1e6;
   assert.equal(field.whyNotSend(key),"unknown unit");
-  field.receive(key,2,480);
+  field.receive(key,2,17);
   field.step();
   const snapshot=field.snapshot(true,true);
   const restored=new Field(1,{researched:RESEARCH_KEYS});
@@ -53,7 +53,7 @@ match.authoritativeFields.get(1).sendGold=100000;
 match.broadcastFields=()=>{};
 for(const [seat,field] of match.authoritativeFields) {
   const receive=field.receiveWave.bind(field);
-  field.receiveWave=(units,from,T,trained)=>{for(const [k] of units)routed.push({k,to:seat});receive(units,from,T,trained);};
+  field.receiveWave=(units,from,round,trained)=>{for(const [k] of units)routed.push({k,to:seat});receive(units,from,round,trained);};
 }
 for(const key of sent) assert.equal(match.route(1,key),null);
 assert.equal(match.authoritativeFields.get(1).sendGold,100000-sent.reduce((sum,key)=>sum+units[key].cost,0));
@@ -78,8 +78,8 @@ for(const type of arsenal) {
 const unopposed=new Field(1,{researched:RESEARCH_KEYS,obstacles:obstacles(19,.1)});
 unopposed.restore(defended.snapshot(true,true));
 unopposed.towers.clear();
-defended.receive("sovereign",2,480);
-unopposed.receive("sovereign",2,480);
+defended.receive("sovereign",2,17);
+unopposed.receive("sovereign",2,17);
 defended.step();unopposed.step();
 const boss=defended.creeps[0];
 const hp=boss.hp;
