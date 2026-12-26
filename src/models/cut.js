@@ -169,6 +169,49 @@ export class Cut extends Kit {
     }
     return near < Infinity ? plus(from, way, near) : null;
   }
+  // Paints a part where `field` is below zero, with a sharp edge: a facet the edge runs through is cut
+  // in two along it, and keeps the light it had. `field` gets a point as it was drawn (part.drawn, if
+  // the part has been moved since) and should be about the distance to the edge; nothing finer than
+  // `fine` is looked for.
+  ink(part, field, color, { fine = .016, mat = part.mat } = {}) {
+    const p = part.p, drawn = (part.drawn || p).map(a => a.toArray()), light = p.map(() => new Vector3()), a = new Vector3(), b = new Vector3(), value = drawn.map(field);
+    for (const t of part.tris) { a.subVectors(p[t[1]], p[t[0]]).cross(b.subVectors(p[t[2]], p[t[0]])); for (const v of t) light[v].add(a); }
+    light.forEach(n => n.normalize());
+    let tris = part.tris.map((t, i) => [...t, part.face[i]]), cuts = new Map();
+    const key = (i, j) => i < j ? i * 65536 + j : j * 65536 + i;
+    const cut = (i, j, t, v) => { cuts.set(key(i, j), p.length), drawn.push(between(drawn[i], drawn[j], t)), value.push(v ?? field(drawn.at(-1))), light.push(light[i].clone().lerp(light[j], t).normalize()), p.push(p[i].clone().lerp(p[j], t)); };
+    // Both facets at a side ask the same of it, so no gap opens between them.
+    const split = () => {
+      tris = tris.flatMap(([i, j, k, id]) => {
+        for (let turn = 0; turn < 3; turn++, [i, j, k] = [j, k, i]) {
+          const x = cuts.get(key(i, j)), y = cuts.get(key(j, k)), z = cuts.get(key(k, i));
+          if (x && y && z) return [[i, x, z, id], [x, j, y, id], [z, y, k, id], [x, y, z, id]];
+          if (x && y) return [[x, j, y, id], [i, x, y, id], [i, y, k, id]];
+          if (x && !y && !z) return [[i, x, k, id], [x, j, k, id]];
+        }
+        return [[i, j, k, id]];
+      });
+      cuts = new Map();
+    };
+    const sides = see => { const seen = new Set(); for (const [i, j, k] of tris) for (const [u, v] of [[i, j], [j, k], [k, i]]) if (!seen.has(key(u, v))) seen.add(key(u, v)), u < v ? see(u, v) : see(v, u); };
+    // Halves a side until what lies between its ends is as they say, give or take a hair.
+    for (let round = 0; round < 5; round++) {
+      sides((i, j) => {
+        if (p[i].distanceTo(p[j]) > fine && [.2, .35, .5, .65, .8].some(t => { const is = field(between(drawn[i], drawn[j], t)), said = value[i] + (value[j] - value[i]) * t; return is < 0 !== said < 0 && Math.abs(is - said) > fine * .25; })) cut(i, j, .5);
+      });
+      split();
+    }
+    sides((i, j) => { if (value[i] * value[j] < 0) { const t = value[i] / (value[i] - value[j]); if (t < .2) value[i] = 0; else if (t > .8) value[j] = 0; } });
+    sides((i, j) => { if (value[i] * value[j] < 0) cut(i, j, value[i] / (value[i] - value[j]), 0); });
+    split();
+    const from = [], inked = [];
+    part.tris = [], part.face = [];
+    for (const [i, j, k, id] of tris) {
+      const sum = value[i] + value[j] + value[k], on = sum ? sum < 0 : field(between(between(drawn[i], drawn[j], .5), drawn[k], 1 / 3)) < 0;
+      from.push(id), inked.push(on), part.tris.push([i, j, k]), part.face.push(from.length - 1);
+    }
+    return Object.assign(part, { faces: from.length, from, light, ink: { on: inked, color, mat } });
+  }
   // How far each point follows which bone: down the chain, each joint hands over to the next.
   follow(part, at, bones, weights, i) {
     const chain = part.chain;
@@ -244,9 +287,10 @@ export class Cut extends Kit {
         const size = n.length();
         if (size < 1e-7) continue;
         n.multiplyScalar(1 / size), mid.multiplyScalar(1 / spots.length);
-        base.set(typeof part.color === "function" ? part.color(mid.toArray(), n.toArray(), part.face[i]) : part.color);
-        const facet = { x: n.x, y: n.y, z: n.z, tris, size, r: base.r, g: base.g, b: base.b, lr: size, lg: size, lb: size };
-        if (part.mat !== GLOW) {
+        const ink = part.ink?.on[part.face[i]] ? part.ink : null, mat = ink ? ink.mat : part.mat;
+        base.set(ink ? ink.color : typeof part.color === "function" ? part.color(mid.toArray(), n.toArray(), part.from ? part.from[part.face[i]] : part.face[i]) : part.color);
+        const facet = { ink, mat, x: n.x, y: n.y, z: n.z, tris, size, r: base.r, g: base.g, b: base.b, lr: size, lg: size, lb: size };
+        if (mat !== GLOW) {
           const seen = Math.min(1, sky(mid.x, mid.y, mid.z, n, part.gear) * LIFT), k = tone * (1 + .1 * Math.max(0, n.y)) * size;
           facet.lr = (SHADE[0] + (1 - SHADE[0]) * seen) * k, facet.lg = (SHADE[1] + (1 - SHADE[1]) * seen) * k, facet.lb = (SHADE[2] + (1 - SHADE[2]) * seen) * k;
         }
@@ -256,8 +300,9 @@ export class Cut extends Kit {
       // A corner shares its normal, light and colour with the facets around it, but for those
       // over an edge or of another colour. Only a point's first corner is filled in: `corner`
       // leads the others to it.
-      const known = part.p.map(() => []), height = part.mat === GLOW ? 0 : .1;
+      const known = part.p.map(() => []);
       for (const f of facets) for (const [i, t] of f.tris.entries()) {
+        const height = f.mat === GLOW ? 0 : .1;
         for (let side = 0; side < 3; side++) {
           const at = tri * 3 + side, v = t[side], a = part.p[v], met = i ? f.tris[0].indexOf(v) : -1;
           let twin = met < 0 ? -1 : (tri - i) * 3 + met;
@@ -265,17 +310,19 @@ export class Cut extends Kit {
             let x = 0, y = 0, z = 0, r = 0, g = 0, b = 0, lr = 0, lg = 0, lb = 0, all = 0, alike = 0;
             for (const o of round[v]) {
               if (o !== f && o.x * f.x + o.y * f.y + o.z * f.z <= part.edge) continue;
-              x += o.x * o.size, y += o.y * o.size, z += o.z * o.size, all += o.size;
-              lr += o.lr, lg += o.lg, lb += o.lb;
+              x += o.x * o.size, y += o.y * o.size, z += o.z * o.size;
+              if (o.ink !== f.ink) continue;
+              all += o.size, lr += o.lr, lg += o.lg, lb += o.lb;
               if (part.blend || Math.abs(o.r - f.r) + Math.abs(o.g - f.g) + Math.abs(o.b - f.b) < .06) alike++, r += o.r, g += o.g, b += o.b;
             }
+            if (part.light) ({ x, y, z } = part.light[v]);
             base.setRGB(r / alike, g / alike, b / alike);
             if (part.tip != null) base.lerp(other.set(part.tip), high - low > 1e-5 ? (a.y - low) / (high - low) : 1);
             if (part.paint?.[v]) base.lerp(tint.set(part.paint[v][0]), part.paint[v][1]);
             const long = 127 / Math.hypot(x, y, z), k = (height ? .93 + height * Math.min(1, a.y / .9) : 1) / all;
             position[at * 3] = a.x, position[at * 3 + 1] = a.y, position[at * 3 + 2] = a.z;
             normal[at * 4] = Math.round(x * long), normal[at * 4 + 1] = Math.round(y * long), normal[at * 4 + 2] = Math.round(z * long);
-            color[at * 4] = clamp(base.r * lr * k, 0, 1) * 65535, color[at * 4 + 1] = clamp(base.g * lg * k, 0, 1) * 65535, color[at * 4 + 2] = clamp(base.b * lb * k, 0, 1) * 65535, color[at * 4 + 3] = part.mat * 65535;
+            color[at * 4] = clamp(base.r * lr * k, 0, 1) * 65535, color[at * 4 + 1] = clamp(base.g * lg * k, 0, 1) * 65535, color[at * 4 + 2] = clamp(base.b * lb * k, 0, 1) * 65535, color[at * 4 + 3] = f.mat * 65535;
             twin = known[v].find(k => normal[k * 4] === normal[at * 4] && normal[k * 4 + 1] === normal[at * 4 + 1] && normal[k * 4 + 2] === normal[at * 4 + 2]
               && Math.abs(color[k * 4] - color[at * 4]) + Math.abs(color[k * 4 + 1] - color[at * 4 + 1]) + Math.abs(color[k * 4 + 2] - color[at * 4 + 2]) < 300) ?? -1;
             if (twin < 0) {

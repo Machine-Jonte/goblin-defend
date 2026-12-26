@@ -114,3 +114,24 @@ export function fitted(k, at, scale, build, rot) {
   build();
   return k.placed(from, at, rot, scale);
 }
+// How a foot walks. It comes down on its heel, `land` degrees up at the toes, stands, and rolls off
+// over the ball to `leave` degrees; what touches the ground goes back at just the pace the body goes
+// forward. Gives where the ankle is, against its place at rest, at t of a cycle that starts where it
+// lands. `high` is how high the ankle is; the ball and the heel are that far in front of it.
+export const ease = u => (u = Math.min(1, Math.max(0, u)), u * u * (3 - 2 * u));
+export function tread({ step, duty, lift, high, ball, heel, land, leave }) {
+  // From 0 where it lands to 1 where it leaves.
+  const stand = u => {
+    const pitch = u < .2 ? -land * (1 - ease(u / .2)) : leave * ease((u - .55) / .45) * ease((u - .55) / .45), at = pitch > 0 ? ball : heel, c = Math.cos(pitch * TAU / 360), s = Math.sin(pitch * TAU / 360);
+    return { y: high * c + at * s - high, z: (.5 - u) * step + at + high * s - at * c, pitch };
+  };
+  return t => {
+    if (t < duty) { const p = stand(t / duty); return { ...p, toe: Math.max(0, p.pitch) }; }
+    const u = (t - duty) / (1 - duty), a = stand(1), b = stand(0), pace = -step / duty * (1 - duty), e = ease(u);
+    return {
+      y: a.y + (b.y - a.y) * e + Math.sin(Math.PI * u) * lift,
+      z: a.z * (1 - e) + b.z * e + pace * u * (1 - u) * (1 - 2 * u) * .8,
+      pitch: a.pitch * (1 - ease(u * 1.5)) + b.pitch * ease(u * 2 - 1), toe: a.pitch * (1 - ease(u * 2.5))
+    };
+  };
+}

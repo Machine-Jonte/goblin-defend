@@ -524,6 +524,27 @@ export class Rig {
     const e = new Euler().setFromQuaternion(level, "YXZ");
     pose[first] = [r[0], 0, r[1]]; pose[second] = [r[2], 0, 0]; pose[end] = [e.x / RAD, e.y / RAD, e.z / RAD];
   }
+  // As plant, `rot` for the hand, for a limb that has to come along smoothly wherever the hand goes: the elbow or
+  // the knee points where `out` says for the line to the hand, and a hand too far or too near stops where the limb does.
+  grasp(pose, to, rot, limb, out) {
+    const [S, E, H] = limb.map(name => this.at(name)), upper = E.clone().sub(S), lower = H.clone().sub(E), m = new Matrix4(), one = new Vector3(1, 1, 1), leg = limb[0].startsWith("leg");
+    let at = new Vector3();
+    for (const name of leg ? ["root", "hips"] : ["root", "hips", "chest"]) {
+      const p = pose[name] || [], own = this.at(name).clone().sub(at);
+      at = this.at(name);
+      m.multiply(new Matrix4().compose(own.add(new Vector3(p[3] || 0, p[4] || 0, p[5] || 0).multiplyScalar(this.scale)), turn(p, new Quaternion()), one));
+    }
+    const goal = to.clone().applyMatrix4(m.clone().invert()).sub(S.clone().sub(at));
+    // The elbow is a hinge: how far it bends sets how far off the hand is.
+    const c = upper.y * lower.y + upper.z * lower.z, d = upper.z * lower.y - upper.y * lower.z;
+    const far = (goal.lengthSq() - upper.lengthSq() - lower.lengthSq()) / 2 - upper.x * lower.x;
+    const bend = Math.atan2(d, c) + (leg ? 1 : -1) * Math.acos(Math.max(-.98, Math.min(.98, far / Math.hypot(c, d))));
+    const hinge = turn([bend / RAD, 0, 0], new Quaternion());
+    const frame = (line, side) => { const y = line.clone().normalize(), x = side.clone().addScaledVector(y, -side.dot(y)).normalize(); return new Matrix4().makeBasis(x, y, x.clone().cross(y)); };
+    const arm = new Quaternion().setFromRotationMatrix(frame(goal, out(goal.clone().normalize())).multiply(frame(lower.clone().applyQuaternion(hinge).add(upper), upper).transpose()));
+    const level = new Quaternion().setFromRotationMatrix(m).multiply(arm).multiply(hinge).invert().multiply(turn(rot, new Quaternion()));
+    [arm, hinge, level].forEach((q, i) => { const e = new Euler().setFromQuaternion(q, "YXZ"); pose[limb[i]] = [e.x / RAD, e.y / RAD, e.z / RAD]; });
+  }
 }
 const euler = new Euler();
 function turn(a, q) {

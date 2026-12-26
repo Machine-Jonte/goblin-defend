@@ -53,14 +53,24 @@ every frame.
   eyes, straps; outfit.js skulls, bones, rocks, armour, robes, capes and wings.
   A body of the four on the menu is 6,400-7,700 triangles, with everything
   trained 8,000-10,000 (the troll 8,600 and 11,600; the orc 9,500 and 14,900; the shaman, dressed anew for
-  each spell, 9,400-10,300 and up to 12,000); the others are 4,900-12,500. Rings along a path have to
+  each spell, 11,200-12,000 and up to 13,600, 1,800 of it for the paint on its skin); the others are 4,900-12,500. Rings along a path have to
   go forward all the time, or the part turns inside out.
 - The troll walks on all fours (troll.js). Its fists and feet are set on the ground
   by `rig.plant` after the hips and chest have moved, so the rump can swing without
   anything sliding; a change to `step` or `duty` needs no other number changed.
-- The orc has a walk of its own as well (orc.js, `sole` and `march`): heel first, the
-  weight falling on every step, off over the ball of the foot. `sole` gives the path of
+- The orc has a walk of its own as well (orc.js, `march`): heel first, the
+  weight falling on every step, off over the ball of the foot. `tread` (figure.js) gives the path of
   the ankle; what touches the ground goes back at the pace the orc goes forward.
+- The shaman (shaman.js) is drawn on a straight back; `hunch` then bends it, with all it
+  wears and its joints, so new clothes need no thought of the hump. Its tattoos are
+  painted by `Cut.ink`: a field in the shape of the sign cuts the facets along its edge and
+  colours what is inside. Its walk (`gait`) goes round once in four steps, and the staff stands
+  still on the ground for one of them. `STRIDE.step` and `STAFF` set how far they reach.
+  It has a second clip, `Run`, with the staff carried in the hand. A creature with a `Run` runs
+  at its full pace (or hasted) and walks when slowed: `stepOut` (arena.js) follows how fast it
+  really goes over the ground and mixes the two, which must count the same number of steps.
+  A limb that follows its hand or foot through a wide swing uses `rig.grasp`; `rig.plant` looks for
+  the joints by trial and jumps when the hand comes near the shoulder, or the foot the hip.
 - Deaths are in src/models/fall.js. A style (`DEATHS`: back, crumple, front, staff,
   heap; the troll has its own) is only a few poses with their times, the last one
   roughly lying. `fall()` does the rest from the creature's own shape: it lets the
