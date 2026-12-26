@@ -135,7 +135,7 @@ const HUD_CSS = `
 .wave .unit .wait { margin:0 3px 0 5px; font-size:12px; color:var(--gold); }
 .wave .unit span { display:flex; margin-left:3px; } .wave .unit .idle { opacity:.4; }
 .job { width:17px; height:17px; fill:#fff; stroke:var(--ink); stroke-width:1.2; stroke-linejoin:round; flex:none; }
-.job.goblin { fill:#e0a24e; } .job.shaman { fill:#9c84e8; } .job.troll { fill:#5fb3b4; } .job.plank { fill:#c98d4f; } .job.throw { fill:none; stroke:#ffd04d; stroke-width:2.4; stroke-linecap:round; }
+.job.goblin { fill:#e0a24e; } .job.shaman { fill:#9c84e8; } .job.troll { fill:#5fb3b4; } .job.plank { fill:#c98d4f; } .job.spells { fill:#b27cf0; } .job.dot { stroke-width:1.6; } .job.throw { fill:none; stroke:#ffd04d; stroke-width:2.4; stroke-linecap:round; }
 .orders { height:112px; padding:4px 2px 8px; display:flex; flex-direction:column; justify-content:center; gap:8px; box-sizing:border-box; }
 .orders[hidden], .orders:not([hidden]) + .cards { display:none; }
 .orders .line { display:flex; gap:5px; align-items:center; }
@@ -302,6 +302,7 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #popup .acts { display:flex; gap:5px; }
 #popup .slab { flex:1 1 0; min-width:0; font-size:16px; line-height:1.1; min-height:46px; padding:0 0 2px; }
 #popup .needs { flex-grow:2; font-size:14px; }
+#tray .orders .price { display:inline-flex; align-items:center; gap:3px; }
 #popup .price { display:flex; align-items:center; justify-content:center; gap:4px; }
 
 /* ---- spectate ---- */
@@ -423,7 +424,7 @@ export const Hud = class {
     this.queue = new WaveQueue(this.q(".wave"), this.q(".orders"), {
       arrange: (at, unit, change) => this.h.arrange(at, unit, change), unsend: (unit, at) => this.h.unsend(unit, at),
       send: unit => this.h.card("send", unit), hint: text => this.hint(text),
-      aim: () => this.h.aimThrow()
+      aim: what => this.h.aim(what), mark: marks => this.h.mark(marks), train: key => this.h.train(key)
     });
     this.q(".wave .again").onclick = () => this.queue.count ? this.h.clearWave() : this.h.repeatWave();
     this.q("#ready").onclick = () => this.h.ready(this.q("#ready").getAttribute("aria-pressed") !== "true");
@@ -579,7 +580,7 @@ export const Hud = class {
         ctx.fillText(i + 1, x + 5, y + 8.2);
       });
       for (const tower of towers) {
-        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "mud" ? "#7a4a2a" : tower.type === "snare" ? "#aab4c0" : tower.type === "net" ? "#e2c88e" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : tower.type === "hub" ? "#3fa7b8" : tower.type === "training" ? "#d4573a" : "#286bb5";
+        ctx.fillStyle = tower.type === "barricade" ? "#8a5632" : tower.type === "mud" ? "#7a4a2a" : tower.type === "snare" ? "#aab4c0" : tower.type === "net" ? "#e2c88e" : tower.type === "breaker" ? "#b27cf0" : tower.type === "mine" ? "#e4ab27" : ["drum", "totem"].includes(tower.type) ? "#8861b1" : tower.type === "hub" ? "#3fa7b8" : tower.type === "training" ? "#d4573a" : "#286bb5";
         const side = (TOWERS[tower.type]?.size || 1) * 10 - 2;
         ctx.fillRect(tower.c * 10 + 1, tower.r * 10 + 1, side, side);
         ctx.strokeStyle = "#173954";
@@ -972,9 +973,9 @@ export const Hud = class {
     const looks = spell ? wearing("shaman", { spell: what }) : wearing(unit) + (cost === null ? "" : `<i></i>${wearing(unit, { [this.trainSel]: level + 1 })}`);
     const about = this.q("#training .about");
     patch(about, `<div class="looks">${looks}</div><h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
-      (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))}${trained.spell && cost !== null ? ` Your next Shamans cast it instead of ${SPELLS[trained.spell].name}.` : ""}</p>` :
+      (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))}${trained.spell && cost !== null ? ` Without spells placed, your next Shamans cast it instead of ${SPELLS[trained.spell].name}.${cost ? " A spell once learned stays yours." : ""}` : ""}</p>` :
         `${level ? `<p>Now: ${escapeHtml(text(level))}.</p>` : ""}${cost === null ? "" : `<p>${level ? "Next: " + escapeHtml(text(level + 1)) : say(text(1))}.</p>`}`) +
-      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price">${cost ? `<span class="coin s"></span>${cost}` : "Free"}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`));
+      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price">${cost ? `<span class="coin s"></span>${cost}` : "Free"}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? cost ? "Teach" : "Switch" : "Train"}</small></button>`));
     this.bindBuilding("#training", "training", field);
     const begin = this.q("#training .begin");
     if (begin) begin.onclick = () => this.h.train(this.trainSel);
@@ -1118,7 +1119,7 @@ export const Hud = class {
     let t = this.q("#watching");
     this.ownArena = !e;
     if (e) this.showResearch(false);
-    t.classList.toggle("on", !!e), e && (t.textContent = aiming ? `Tap where your Troll throws at ${e} \xB7 tap here when done` : `Watching ${e} \xB7 tap to go back`);
+    t.classList.toggle("on", !!e), e && (t.textContent = aiming ? `${aiming === "spells" ? "Tap where your Shamans cast on" : "Tap where your Troll throws at"} ${e} \xB7 tap here when done` : `Watching ${e} \xB7 tap to go back`);
   }
   banner(e, t, n = 1800) {
     let i = this.q("#banner");

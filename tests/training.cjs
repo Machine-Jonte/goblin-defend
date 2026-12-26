@@ -5,7 +5,7 @@ const { Field, STATUS, POISONED_REGROWTH } = require("../src/rules/field.js");
 const { buildAllowance, sendAllowance, UNITS } = require("../src/rules/config.js");
 const { interpolateCreeps } = require("../src/net/snapshot.js");
 const { RESEARCH_KEYS } = require("../src/rules/research.js");
-const { TRAINING_KEYS, SEND_KEYS, SPELL_KEYS, SPELL_COST, SPELL_SWITCH_COST, SPELLS, lookOf, readLook, trainingCost, unitStats, packSize } = require("../src/rules/training.js");
+const { TRAINING_KEYS, SEND_KEYS, SPELL_KEYS, SPELL_COST, SPELLS, lookOf, readLook, trainingCost, unitStats, packSize } = require("../src/rules/training.js");
 
 // A field with its Training Ground in a corner, out of the way.
 function grounds(seat, options) {
@@ -58,7 +58,7 @@ function grounds(seat, options) {
   assert.equal(field.build(2, 5, "training").lvl, 3, "Built again, it is as it was");
 }
 
-// No shaman without a spell, and another can be bought in its place.
+// No shaman without a spell; each costs the same and is kept.
 {
   const field = grounds(1);
   field.gold = field.sendGold = 1000;
@@ -69,7 +69,7 @@ function grounds(seat, options) {
   assert.equal(field.train("spell.ward"), false, "It knows that one");
   assert(field.train("spell.heal"));
   assert.equal(field.trained.spell, "heal");
-  assert.deepEqual([field.gold, field.sendGold], [1000 - SPELL_COST - SPELL_SWITCH_COST, 1000]);
+  assert.deepEqual([field.gold, field.sendGold], [1000 - 2 * SPELL_COST, 1000]);
   // One it was taught before costs nothing, whatever the purse, and is no new lesson.
   field.gold = 0;
   const known = { ...field.trained };

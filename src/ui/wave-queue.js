@@ -4,7 +4,8 @@
 import { SEND_KEPT, UNITS } from "../rules/config.js";
 import { GUARDED, WAIT_STEP, WAVE_WAIT, arrange, jobsOf, ordersOf, waveWait, whyNotArrange } from "../rules/orders.js";
 import { goblinWait } from "../rules/throws.js";
-import { lookOf, packSize } from "../rules/training.js";
+import { spellsOf } from "../rules/marks.js";
+import { SPELLS, SPELL_COST, SPELL_KEYS, lookOf, packSize } from "../rules/training.js";
 import { unitFace } from "../render/face-thread.js";
 import { patch } from "./patch.js";
 
@@ -14,6 +15,8 @@ const MANY = { shaman: "Shaman", troll: "Troll", goblin: "goblins" };
 const SHIELD = job => `<svg class="job ${job}" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V3z"/></svg>`;
 const PLANK = '<svg class="job plank" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 11L12 2l3 3L4 14z"/></svg>';
 const ARC = '<svg class="job throw" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13C3 4 11 3 13 11M9.5 9l3.7 2.5L15 7.5"/></svg>';
+const STAR = '<svg class="job spells" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l2 5 5 .4-3.9 3.3L12.3 15 8 12l-4.3 3 1.2-5.3L1 6.4 6 6z"/></svg>';
+const dot = color => `<svg class="job dot" style="fill:#${color.toString(16).padStart(6, "0")}" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/></svg>`;
 const icon = job => job === "plank" ? PLANK : job === "throw" ? ARC : SHIELD(job);
 const jobName = job => !job ? "No job" : job === "plank" ? "Bring a plank" : job === "throw" ? "Throw goblins" : `Guard ${MANY[job]}`;
 const JOB_HINT = {
@@ -23,7 +26,8 @@ const JOB_HINT = {
 
 export class WaveQueue {
   // `act` are the orders: arrange(at, unit, change), unsend(unit, at), send(unit), hint(text),
-  // and aim(), which has the player pick a spot and calls throwFrom.
+  // aim("throw"), which has the player pick a spot and calls throwFrom, aim("spells"), which has
+  // them lay out circles for the picked `spell`, mark(marks) and train(key).
   constructor(row, panel, act) {
     Object.assign(this, { units: row.querySelector(".units"), panel, act, picked: null, drag: null, key: "", count: 0 });
     this.units.addEventListener("pointerdown", event => this.press(event));
@@ -54,12 +58,24 @@ export class WaveQueue {
     if (this.picked) this.picked = { at: now, unit };
     if (change.job) this.act.hint(change.job === "throw" ? "" : JOB_HINT[change.job] + (change.job !== "plank" && !queue.some(([key]) => key === change.job) ? ". There is none in this wave yet." : "."));
   }
-  give({ to, wait, job, back, done }) {
+  give({ to, wait, job, spell, back, done }) {
     const { at, unit } = this.picked;
     if (done) this.pick(null);
     else if (back) this.act.unsend(unit, at);
-    else if (job === "throw") this.act.aim();
+    else if (spell) this.pickSpell(spell);
+    else if (job === "spells") this.act.aim("spells");
+    else if (unit === "shaman" && job) this.act.mark([]) || this.act.hint("Your Shamans cast by themselves as they walk.");
+    else if (job === "throw") this.act.aim("throw");
     else this.change(at, unit, to ? { to: +to } : wait ? { wait: +wait } : { job: job === "none" ? null : job });
+  }
+  get casting() { return this.picked?.unit === "shaman"; }
+  // The spell the next circle gets. One the Shaman does not know yet is learned with the tap.
+  get spell() { const known = spellsOf(this.field.trained); return known.includes(this.chosen) ? this.chosen : known.at(-1); }
+  pickSpell(spell) {
+    if (!this.field.trained[`spell.${spell}`]) this.act.train(`spell.${spell}`);
+    if (!this.field.trained[`spell.${spell}`]) return;
+    this.chosen = spell, this.show(this.field, true);
+    this.act.hint(`${SPELLS[spell].name}: tap where your Shamans should cast it.`);
   }
   // Where the picked troll throws from: null when it has no spot yet, undefined when no troll
   // is picked.
@@ -139,7 +155,7 @@ export class WaveQueue {
     if (!field || this.drag) return;
     const { outbox, leftOut, trained } = field;
     if (this.picked && outbox[this.picked.at]?.[0] !== this.picked.unit) this.picked = null;
-    const key = JSON.stringify([outbox, leftOut, trained, this.picked]);
+    const key = JSON.stringify([outbox, leftOut, trained, this.picked, field.marks, this.aiming, this.casting && field.gold >= SPELL_COST]);
     if (key === this.key && !now) return;
     this.key = key;
     if (!outbox.length && !leftOut.length) this.units.innerHTML = EMPTY;
@@ -171,7 +187,19 @@ export class WaveQueue {
     return `<div class="line">${button(`data-to="${at - 1}"`, "◀", "Set out earlier", can({ to: at - 1 }))}${button(`data-to="${at + 1}"`, "▶", "Set out later", can({ to: at + 1 }))}` +
       `<span class="waits">${button(`data-wait="${wait - WAIT_STEP}"`, "−", "Wait less", can({ wait: wait - WAIT_STEP }))}<span>Wait <b>${wait}s</b></span>${button(`data-wait="${wait + WAIT_STEP}"`, "+", "Wait longer", can({ wait: wait + WAIT_STEP }))}</span>` +
       `${button('data-back="1"', "Take one back", "Take one back")}${button('data-done="1" class="done"', "✓", "Done")}</div>` +
-      (jobsOf(unit).length ? `<div class="line jobs">${[null, ...jobsOf(unit)].map(key => button(`data-job="${key || "none"}"`, `${key ? icon(key) : ""}${jobName(key)}`, jobName(key), "", ` aria-pressed="${(job || null) === key}"`)).join("")}</div>`
+      (unit === "shaman" ? this.spells(button) : jobsOf(unit).length ? `<div class="line jobs">${[null, ...jobsOf(unit)].map(key => button(`data-job="${key || "none"}"`, `${key ? icon(key) : ""}${jobName(key)}`, jobName(key), "", ` aria-pressed="${(job || null) === key}"`)).join("")}</div>`
         : `<p>${at ? `Sets out after ${UNITS[outbox[at - 1][0]].name}${wait ? `, ${wait} seconds later` : ""}.` : wait ? `Sets out first, after ${wait} seconds.` : "Sets out first."} You can also drag a group to its place.</p>`);
+  }
+  // What the Shamans do, or while circles are laid out the spells to choose from.
+  spells(button) {
+    const { marks, trained, gold } = this.field, count = marks.length;
+    const line = buttons => `<div class="line jobs">${buttons.join("")}</div>`;
+    if (this.aiming !== "spells") return line([["none", "Cast by itself", !count], ["spells", count ? `Spells placed: ${count}` : "Place spells", !!count]].map(([key, body, on]) =>
+      button(`data-job="${key}"`, `${key === "spells" ? STAR : ""}${body}`, body, "", ` aria-pressed="${on}"`)));
+    return line(SPELL_KEYS.map(key => {
+      const known = trained[`spell.${key}`], { name } = SPELLS[key], placed = marks.filter(([spell]) => spell === key).length;
+      return button(`data-spell="${key}"`, `${dot(SPELLS[key].color)}${name}${known ? placed ? ` \xD7${placed}` : "" : `<span class="price"><span class="coin s"></span>${SPELL_COST}</span>`}`,
+        known ? `${name}, ${placed} placed` : `Learn ${name} for ${SPELL_COST} build gold`, !known && gold < SPELL_COST ? " disabled" : "", ` aria-pressed="${key === this.spell}"`);
+    }));
   }
 }

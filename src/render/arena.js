@@ -12,6 +12,7 @@ import { spec, clips as modelClips, prop } from "../models/models.js";
 import { colX, rowZ, colEdge, rowEdge } from "../rules/grid.js";
 import { routeArrows, layRoute } from "./route-arrows.js";
 import { ThrowMark } from "./throw-mark.js";
+import { SpellMarks } from "./spell-marks.js";
 import { BuffEffects } from "./buffs.js";
 import { Afflictions, coatOf } from "./afflictions.js";
 import { Raid } from "./raid.js";
@@ -55,7 +56,7 @@ export const ArenaView = class {
     this.frameColor = new Color();
     this.frameOffset = new Vector3();
     this.root.name = "arena-actors";
-    this.route = routeArrows(), this.root.add(this.route), this.throwMark = new ThrowMark(this.root), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
+    this.route = routeArrows(), this.root.add(this.route), this.throwMark = new ThrowMark(this.root), this.spellMarks = new SpellMarks(this.root), this.routeCells = [], this.ghost = new Group(), this.ghostTile = new Mesh(new PlaneGeometry(0.96, 0.96).rotateX(-Math.PI / 2), new MeshBasicMaterial({
       color: 4521830,
       transparent: true,
       opacity: 0.45,
@@ -598,6 +599,8 @@ export const ArenaView = class {
   }
   // Where a troll would throw from and to, on the way shown.
   showThrow(place) { this.throwMark.show(place); }
+  // The circles of the player looking at this rival's board.
+  showMarks(marks) { this.spellMarks.show(marks); }
   setCheckpoints(cells) {
     if (this.checkpoints) this.root.remove(this.checkpoints);
     this.checkpoints = null;
@@ -828,6 +831,12 @@ export const ArenaView = class {
     this.ripple(...at, color, reach, .7);
     this.ripple(...at, color, reach * .55, .5);
     this.puff(new Vector3(at[0], 1.2, at[1]), color, 6);
+  }
+  // A Spell Breaker taking a spell: a ring as wide as it reaches, and what is left of the spell.
+  breakSpell({c, r, x, y}) {
+    const color = 0xb27cf0;
+    this.ripple(colX(c), rowZ(r), color, TOWERS.breaker.lv[0].range, .5);
+    this.puff(new Vector3(colEdge(x), 1, rowEdge(y)), color, 5);
   }
   quake(tower) {
     const radius = TOWERS.quake.lv[tower.lvl].range;

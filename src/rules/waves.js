@@ -67,6 +67,8 @@ function nextWave(round, { trained: before, purse } = { trained: {}, purse: 0 })
   }
   const at = groups.findIndex(([unit]) => unit === "orc");
   if (guards && at >= 0) arrange(groups, { at, job: guards });
+  // The Shamans of the later waves have learned to choose where they cast.
+  if (shaman && round > THEMES.length) groups.find(([unit]) => unit === "shaman").push({ marks: "best" });
   if (throws) {
     const first = unit => groups.findIndex(([key]) => key === unit);
     arrange(groups, { at: first("troll"), to: 0, job: "throw" });

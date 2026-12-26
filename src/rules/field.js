@@ -8,6 +8,7 @@ import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./r
 import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, lookOf, packSize, teach, trainingCost, trainingGrowth, unitStats } from "./training.js";
 import { arrange, joinGroups, marchingOrder, ordersOf, queueEntry, waveWait, whyNotArrange, WAVE_WAIT } from "./orders.js";
 import { throwPlace, throwPlaces, FLIGHT, THROWS, THROW_EVERY, THROW_WAIT } from "./throws.js";
+import { MARK_POWER, goodMarks, inMark, spellsOf, whyNotMark } from "./marks.js";
 import { comboOf, footprint, wallCells, TRAP, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
@@ -25,10 +26,11 @@ const EVENT_FIELDS = {
   snare: ["c", "r"],
   plank: ["c", "r"],
   net: ["c", "r", "x", "y"],
-  throw: ["x", "y", "to"]
+  throw: ["x", "y", "to"],
+  broken: ["c", "r", "x", "y"]
 };
 // Combat effects are only worth sending while they can still be shown.
-export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "blast", "cast", "snare", "plank", "net", "throw"].includes(kind) ? .4 : 2;
+export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "blast", "cast", "snare", "plank", "net", "throw", "broken"].includes(kind) ? .4 : 2;
 // What towers, traps and shamans have done to a creature, as bits in its snapshot row.
 export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256, held: 512};
 // What an orc or troll is doing, in the same row: `guarded` is on the creature an orc
@@ -44,7 +46,7 @@ const SNARE_REACH = .3;
 const GRAB_REACH = .5;
 // What rivals are not shown of a player's arena: their gold, the wave they put together,
 // what they train and research, and traps nobody has stepped on yet.
-const SECRETS = ["g", "sg", "q", "lw", "lo", "tr", "rs", "rn"], SECRET_EVENTS = ["train", "research"];
+const SECRETS = ["g", "sg", "q", "lw", "lo", "tr", "rs", "rn", "mk"], SECRET_EVENTS = ["train", "research"];
 export function publicSnapshot(snapshot) {
   const shown = {...snapshot};
   for (const key of SECRETS) delete shown[key];
@@ -54,7 +56,7 @@ export function publicSnapshot(snapshot) {
 }
 // The groups of a wave [unit, count] from a snapshot, without units the game no longer has.
 const knownUnits = (wave = []) => simulationCopy(wave.filter(([unit]) => UNITS[unit]));
-const COMBO_NOTICE = .6;
+const COMBO_NOTICE = .6, BREAK_NOTICE = 1;
 // What is left of a troll's healing while it is poisoned.
 export const POISONED_REGROWTH = .5;
 export const hpPercent = (hp, maxHp) => Math.round(hp / maxHp * 1000) / 10;
@@ -83,7 +85,7 @@ export const Field = class {
     this.eventLog = [];
     // Takes this player's queue, [[unit, count], ...], when it sets out.
     this.launch = t.launch || null;
-    this.id = e, this.lives = START_LIVES, this.gold = buildAllowance(1), this.sendGold = sendAllowance(1), this.round = 1, this.outbox = [], this.lastWave = [], this.leftOut = [], this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.arcs = [], this.queue = [], this.nextId = 1, this.waves = 0, this.tv = 0, this.events = t.events || null;
+    this.id = e, this.lives = START_LIVES, this.gold = buildAllowance(1), this.sendGold = sendAllowance(1), this.round = 1, this.outbox = [], this.lastWave = [], this.leftOut = [], this.marks = [], this.sent = 0, this.leaked = 0, this.kills = 0, this.dead = false, this.diedAt = null, this.T = 0, this.towers = new Map(), this.blocked = new Uint8Array(165), this.dist = distanceField(this.blocked), this.creeps = [], this.shots = [], this.arcs = [], this.queue = [], this.nextId = 1, this.waves = 0, this.tv = 0, this.events = t.events || null;
     // Chance (lightning) is drawn from here, so a restored arena rolls the same.
     this.luck = (t.seed ?? e) >>> 0;
     this.comboAt = {};
@@ -120,7 +122,7 @@ export const Field = class {
     for (let leg = this.checkpoints.length - 1; leg >= 0; leg--) this.legTail[leg] = this.legTail[leg + 1] + this.legDist[leg + 1][this.checkpoints[leg]];
   }
   emit(e, t) {
-    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming", "combo", "blast", "snare", "plank", "net", "throw"].includes(e)) {
+    if (["fire", "hit", "chain", "kill", "leak", "round", "research", "train", "cast", "dead", "incoming", "combo", "blast", "snare", "plank", "net", "throw", "broken"].includes(e)) {
       const payload = e === "dead" ? {id: this.id, lives: this.lives, T: this.T} : eventPayload(e, t);
       this.eventLog.push([++this.eventSequence, this.T, e, payload]);
       if (this.eventLog.length > 256) this.eventLog.shift();
@@ -423,6 +425,10 @@ export const Field = class {
     arrange(this.outbox, order);
     return true;
   }
+  // The circles the Shamans cast in (marks.js), from the next wave on.
+  whyNotMark(marks) { return this.dead ? "you are out" : whyNotMark(this.trained, marks); }
+  layMarks(marks) { return this.marks = simulationCopy(marks), true; }
+  markSpells(marks) { return !this.readOnly && !this.whyNotMark(marks) && this.layMarks(marks); }
   repeatWave() { return !this.readOnly && !this.dead && this.fillFromLastWave(); }
   clearWave() { return !this.readOnly && !this.dead && this.emptyQueue(); }
   // Everything queued leaves together, the next round pays, and every trap is set again.
@@ -437,7 +443,8 @@ export const Field = class {
       this.sent += this.outboxCount;
       this.lastWave = this.outbox;
       this.outbox = [];
-      this.launch?.(this.lastWave, {...this.trained});
+      const marks = this.marks.length ? simulationCopy(this.marks) : null;
+      this.launch?.(this.lastWave.map(entry => marks && entry[0] === "shaman" ? [entry[0], entry[1], {...ordersOf(entry), marks}] : entry), {...this.trained});
     }
     const build = buildAllowance(this.round), send = sendAllowance(this.round);
     this.gold += build;
@@ -460,7 +467,8 @@ export const Field = class {
   // is through the gate in time. Several players' waves come in between each other.
   receiveWave(units, from, round = this.round - 1, trained = {}) {
     if (this.readOnly || this.dead) return;
-    units = knownUnits(units);
+    // The Shamans of a solo wave have nobody to lay out their circles.
+    units = knownUnits(units).map(([unit, count, orders]) => orders?.marks === "best" ? [unit, count, {...orders, marks: this.bestMarks(trained)}] : [unit, count, orders]);
     const line = marchingOrder(units, key => this.unitSpecs(key, from, round, trained), () => this.nextId++);
     if (!line.length) return;
     const squeeze = Math.min(1, WAVE_SPREAD / line.reduce((sum, {gap}) => sum + gap, 0));
@@ -473,6 +481,10 @@ export const Field = class {
     }
     this.queue.sort((a, b) => a.at - b.at);
     for (const [key, count] of units) this.emit("incoming", {kind: key, from, n: count * packSize(key, trained)});
+  }
+  bestMarks(trained) {
+    const marks = goodMarks(this, spellsOf(trained));
+    return marks.length ? marks : null;
   }
   enqueue(e) {
     let t = this.queue.length ? this.queue[this.queue.length - 1].at : this.T - SEND_SPACING;
@@ -498,7 +510,7 @@ export const Field = class {
     }
     this.study();
     for (; this.queue.length && this.queue[0].at <= t;) this.spawn(this.queue.shift().spec);
-    this.castSpells(), this.regrow(e), this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
+    this.breakSpells(), this.castSpells(), this.regrow(e), this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
   }
   spawn(e) {
     if (this.readOnly) return;
@@ -525,13 +537,43 @@ export const Field = class {
   // Shamans cast as soon as they can on whoever of their own is near and has a use for it.
   castSpells() {
     for (const shaman of this.creeps) {
-      if (!shaman.spell || shaman.dying || shaman.gone || shaman.y < 0 || this.T < (shaman.castAt || 0)) continue;
-      const {key, amount, every, reach} = shaman.spell, near = this.companions(shaman, reach);
-      const wanted = {haste: c => !this.has(c, "haste"), shield: c => !this.has(c, "shield"), heal: c => c.hp < c.maxHp * (1 - amount / 2), ward: c => this.slowOf(c) > 0}[key];
-      if (!near.some(wanted)) continue;
-      shaman.castAt = this.T + every;
-      for (const creep of near) this.enchant(creep, key, amount);
-      this.emit("cast", {spell: key, reach, ...place(shaman)});
+      if (!shaman.spell || shaman.dying || shaman.gone || shaman.y < 0) continue;
+      const {key, amount, every, power, marks} = shaman.spell;
+      if (!marks) {
+        if (this.T >= (shaman.castAt || 0) && this.cast(shaman, key, amount)) shaman.castAt = this.T + every;
+        continue;
+      }
+      // Each circle has its own spell ready, and gets it again after a while.
+      shaman.markAt ||= marks.map(() => 0);
+      marks.forEach((mark, i) => {
+        if (this.T >= shaman.markAt[i] && inMark(mark, shaman) && this.cast(shaman, mark[0], SPELLS[mark[0]].amount * power * MARK_POWER)) shaman.markAt[i] = this.T + every;
+      });
+    }
+  }
+  // Whether it has cast, even if a Spell Breaker took it.
+  cast(shaman, key, amount) {
+    const {reach, marks} = shaman.spell, near = this.companions(shaman, reach);
+    const wanted = {haste: c => !this.has(c, "haste"), shield: c => !this.has(c, "shield"), heal: c => c.hp < c.maxHp * (1 - amount / 2), ward: c => marks ? !this.has(c, "ward") : this.slowOf(c) > 0}[key];
+    if (!near.some(wanted)) return false;
+    if (this.broken(shaman)) return true;
+    for (const creep of near) if (!this.trapUnder(creep, "breaker")) this.enchant(creep, key, amount);
+    this.emit("cast", {spell: key, reach, ...place(shaman)});
+    return true;
+  }
+  // The Spell Breaker this creature is near. It shows itself, for the rest of the wave.
+  broken(creep) {
+    const breaker = this.trapUnder(creep, "breaker");
+    if (!breaker) return false;
+    if (!breaker.seen) breaker.seen = true, breaker.state = TRAP.used, this.tv++;
+    // A whole pack loses its spell at once: that is told once.
+    if (this.T >= (breaker.quiet || 0)) breaker.quiet = this.T + BREAK_NOTICE, this.emit("broken", {c: breaker.c, r: breaker.r, ...place(creep)});
+    return true;
+  }
+  // Spells end on whoever comes near a Spell Breaker.
+  breakSpells() {
+    for (const creep of this.creeps) {
+      const under = ["haste", "shield", "ward"].filter(spell => this.has(creep, spell));
+      if (under.length && !creep.dying && !creep.gone && this.broken(creep)) for (const spell of under) creep[spell + "Until"] = 0;
     }
   }
   companions(shaman, reach = SPELL_RANGE) {
@@ -587,7 +629,7 @@ export const Field = class {
   trapUnder(creep, type, reach = TOWERS[type].lv[0].range) {
     if (this.trapTv !== this.tv || this.trapSize !== this.towers.size) {
       this.trapTv = this.tv, this.trapSize = this.towers.size;
-      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && (tower.state === TRAP.set || tower.type === "net"));
+      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && (tower.state === TRAP.set || tower.state === TRAP.used && TOWERS[tower.type].lasts));
     }
     return this.traps.find(trap => trap.type === type && Math.hypot(trap.c + .5 - creep.x, trap.r + .5 - creep.y) <= reach);
   }
@@ -981,6 +1023,7 @@ export const Field = class {
       q: this.outbox.map(entry => [...entry]),
       lw: this.lastWave.map(entry => [...entry]),
       lo: this.leftOut.map(entry => [...entry]),
+      mk: this.marks.map(mark => [...mark]),
       rs: [...this.researched],
       rn: this.researching && [...this.researching],
       tr: {...this.trained},
@@ -1051,7 +1094,7 @@ export const Field = class {
     this.removedRocks = new Set(e.rm || t.removedRocks || []);
     this.rockRemovals = e.rc ?? t.rockRemovals ?? this.removedRocks.size;
     for (const cell of this.removedRocks) this.obstacles[cell] = 0;
-    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = knownUnits(e.q), this.lastWave = knownUnits(e.lw), this.leftOut = knownUnits(e.lo), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
+    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = knownUnits(e.q), this.lastWave = knownUnits(e.lw), this.leftOut = knownUnits(e.lo), this.marks = simulationCopy(e.mk || []), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
     this.blocked.set(this.obstacles);
     for (let n of t.towers) {
       let i = cellIndex(n.c, n.r);
@@ -1095,6 +1138,7 @@ export const Field = class {
     this.outbox = knownUnits(s.q);
     this.lastWave = knownUnits(s.lw);
     this.leftOut = knownUnits(s.lo);
+    this.marks = simulationCopy(s.mk || []);
     this.researched = new Set(s.rs);
     this.researching = simulationCopy(s.rn || null);
     this.trained = {...s.tr};
@@ -1149,6 +1193,7 @@ Field.prototype.predict = function (action) {
   if (action.op === "send") return this.whyNotSend(action.k) ? false : this.putInQueue(action.k);
   if (action.op === "unsend") return this.takeFromQueue(action.k, action.i);
   if (action.op === "arrange") return !this.whyNotArrange(action) && (arrange(this.outbox, action), true);
+  if (action.op === "mark") return !this.whyNotMark(action.marks) && this.layMarks(action.marks);
   if (action.op === "repeat") return this.fillFromLastWave();
   if (action.op === "clear") return this.emptyQueue();
   if (action.op === "train") return !this.whyNotTrain(action.k) && this.learn(action.k);
