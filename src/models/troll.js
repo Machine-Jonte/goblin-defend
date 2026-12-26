@@ -64,11 +64,12 @@ export function troll() {
   k.gear("health", 3, () => { k.on("chest"); for (const a of [-75, -45, -15, 15, 45, 75]) { const way = [Math.sin(a * RAD), Math.cos(a * RAD), 0], top = k.meet(body, plus([0, .66, .16], way), way.map(v => -v)); k.spike(IVORY, plus(top, way, .005), plus(plus(top, way, .02), [0, 0, .150]), .042, { n: 5 }); } });
   k.gear("health", 9, () => k.on("hips").both(s => trophy(k, [s * .275, .415, -.30], .085, s * 70)));
   const moves = { step: .34, duty: .66, lift: .07, arms: { duty: .66, lift: .09, lead: .75 } };
-  return k.creature("gd2-troll", 1.05, rig => biped({
-    ...moves, speed: 1.1 / 1.45, bob: .016, sway: .015, lean: 0, twist: 6, roll: 5, crouch: .025, nod: 4, idle: 2.8, look: 0, arms: {}, death: topple,
+  return k.creature("gd2-troll", 1.05, rig => [...biped({
+    ...moves, speed: SPEED, bob: .016, sway: .015, lean: 0, twist: 6, roll: 5, crouch: .025, nod: 4, idle: 2.8, look: 0, arms: {}, death: topple,
     extra: (p, t, wave, still) => { swagger(p, t, wave, still); fours(rig, p, t, still, moves); }
-  })(rig));
+  })(rig), gallop(rig)]);
 }
+const SPEED = 1.1 / 1.45;
 // It rears off its hands, its knees give and it crashes down on its belly, arms flung out in
 // front of it and its cheek on the ground.
 function topple(rig, p) {
@@ -99,6 +100,26 @@ function fours(rig, p, t, still, { step, duty, lift, arms }) {
     walk(["leg", "shin", "foot"], side, phase, duty, step, lift, s * .03, u => Math.sin(Math.PI * Math.min(1, u * 1.35)) * 24 * (u < .62 ? 1 : -.4));
     walk(["arm", "fore", "hand"], side, phase + arms.lead, arms.duty, step * arms.duty / duty, arms.lift, s * -.025, u => Math.sin(Math.PI * u) * (s > 0 ? 24 : -8));
   }
+}
+// The gallop: both hind legs shove it off, one just after the other, it throws itself on to its fists
+// and rolls over them while the legs come up under it, and for a moment nothing touches the ground.
+const RUN = { step: .32, duty: .42, lands: { legL: 0, legR: .10, armL: .47, armR: .57 } };
+const ELBOW = { L: new Vector3(.52, .05, -.85), R: new Vector3(-.52, .05, -.85) };
+function gallop(rig) {
+  const { step, duty, lands } = RUN, round = (t, at, n = 1) => Math.cos((t - at) * n * TAU), pace = step / duty;
+  return rig.loop("Run", pace * rig.scale / SPEED, t => {
+    const rear = round(t, .40), fly = round(t, .95), thump = round(t, .20, 2);
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [-7 * rear, 3 * round(t, .1), 2 * round(t, .3), 0, .014 * fly - .010 * thump - .034, .045 * round(t, .97)] };
+    p.chest = [2 - 4 * round(t, .44), -7 * round(t, .44), -4 * round(t, .46), 0, -.012 * round(t, .46) - .012, .080 * round(t, .46)];
+    p.head = [11 * round(t, .47) + 4 * round(t, .80, 2), 3 * round(t, .6), 3 * round(t, .8), 0, 0, 0];
+    for (const [s, side] of [[1, "L"], [-1, "R"]]) for (const [first, second, end, on, lift] of [["leg", "shin", "foot", .42, .105], ["arm", "fore", "hand", .36, .110]]) {
+      const own = (t - lands[first + side] + 1) % 1, down = own < on, u = down ? own / on : (own - on) / (1 - on), long = pace * on;
+      const z = down ? (.5 - u) * long : (-.5 + u * u * (3 - 2 * u)) * long - pace * (1 - on) * u * (1 - u) * (1 - 2 * u) * .8, y = down ? 0 : Math.sin(Math.PI * u) ** 1.5 * lift;
+      const pitch = down ? 0 : Math.sin(Math.PI * u) ** 2 * (first === "leg" ? 22 : s > 0 ? 28 : -8), to = rig.at(end + side).clone().add(new Vector3(0, y, z).multiplyScalar(rig.scale));
+      rig.grasp(p, to, [pitch, 0, 0], [first + side, second + side, end + side], first === "leg" ? line => new Vector3(s * .3, line.z, -line.y) : () => ELBOW[side]);
+    }
+    return p;
+  }, 64);
 }
 // Where a hand holds: `x` along the grip, away from the thumb, `y` up, `z` out of its back. The left
 // one stands on its knuckles side by side, the right one is turned round the club, thumb first.

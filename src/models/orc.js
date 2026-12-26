@@ -4,6 +4,7 @@ import { biped, METAL } from "./kit.js";
 import { flip, hoop, minus, mould, plus, unit } from "./cut.js";
 import { band, boot, ear, earring, eye, figure, fingers, fitted, flesh, palm, strap, tread, TAU, TOOTH } from "./figure.js";
 import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, IVORY } from "./parts.js";
+import { Vector3 } from "../vendor/three/three.module.js";
 
 const RAD = Math.PI / 180, SKIN = 0x7e9064, LIGHT = 0xa5ac84, SHADE = 0x62734e, LEATHER = 0x5d3a24, TAN = 0x8a5a38, UMBER = 0x33211a, HIDE = 0x5a4636, FUR = 0x6d543c, TIPS = 0xa08258;
 const IRON = 0x5f6266, WORN = 0x8e9194, RUST = 0x7b4e33, EDGE = 0xc9ccca, HAIR = 0x241d1c, PAINT = 0xa83222, MANE = [0x2a1210, 0x47170f, 0x642318];
@@ -54,9 +55,11 @@ export function orc() {
   return k.creature("gd2-orc", 1.3, march);
 }
 
-// The walk; the weight falls on every step.
-const BALL = .135, STRIDE = { speed: 1.4, step: .54, duty: .58, lift: .060 };
+// The walk; the weight falls on every step. The run is a heavy jog that barely leaves the ground,
+// the axe kept close to the body and the free arm pumping.
+const BALL = .135, STRIDE = { speed: 1.4, step: .54, duty: .58, lift: .060 }, RUN = { step: .44, duty: .38, lift: .075 };
 const sole = tread({ ...STRIDE, high: JOINTS.foot[1], ball: BALL, heel: -.080, land: 20, leave: 44 });
+const stamp = tread({ ...RUN, high: JOINTS.foot[1], ball: BALL, heel: -.080, land: 8, leave: 42 });
 function march(rig) {
   const { speed, step, duty } = STRIDE, round = (t, at, n = 1) => Math.cos((t - at) * n * TAU);
   const clips = biped({
@@ -87,6 +90,27 @@ function march(rig) {
     p.knot = [-7 + 9 * round(t, .24, 2), 0, 12 * round(t, .45)];
     return p;
   }, 32);
+  clips.push(rig.loop("Run", RUN.step * rig.scale / (RUN.duty * speed), t => {
+    // Lowest in the middle of a step, highest between two.
+    const up = -round(t, RUN.duty / 2 + .01, 2), over = round(t, .18), turn = round(t, .02);
+    const p = { root: [0, 0, 0, 0, 0, 0], hips: [7, -13 * turn, 4 * over, .026 * over, -.046 + .034 * up, 0] };
+    p.chest = [15 - 5 * up, 24 * round(t, .04), -8 * over, 0, 0, 0];
+    p.head = [-19 + 5 * round(t, .32, 2), -10 * round(t, .06), 4 * round(t, .22), 0, 0, 0];
+    for (const [s, side] of [[1, "L"], [-1, "R"]]) {
+      const own = (t + (s > 0 ? 0 : .5)) % 1, f = stamp(own), to = rig.at("foot" + side).clone(), h = HOLD[side];
+      // The heel comes up behind before the knee comes through.
+      const kick = own < RUN.duty ? 0 : Math.sin(Math.PI * Math.min(1, (own - RUN.duty) / (1 - RUN.duty) * 1.35)) ** 2;
+      to.x -= s * .030 * rig.scale, to.y += (f.y + .060 * kick) * rig.scale, to.z += f.z * rig.scale;
+      rig.grasp(p, to, [f.pitch + 40 * kick, 0, 0], ["leg" + side, "shin" + side, "foot" + side], line => new Vector3(s * .3, line.z, -line.y));
+      p["toe" + side] = [-f.toe, 0, 0];
+      p["arm" + side] = [(s > 0 ? 6 : -2) + (s > 0 ? 35 : 20) * round(own, .05), h.arm[1] * s, (h.arm[2] + 4 - 3 * up) * s];
+      p["fore" + side] = [(s > 0 ? -72 : -66) - (s > 0 ? 16 : 8) * round(own, .55) + 4 * up, h.fore[1] * s, h.fore[2] * s];
+    }
+    p.flap = [Math.min(p.legL[0], p.legR[0], 0) * .6 + 9 * round(t, .26, 2), 0, -6 * round(t, .3)];
+    p.tail = [Math.max(p.legL[0], p.legR[0], 0) * .5 + 8 - 8 * round(t, .26, 2), 0, -7 * round(t, .3)];
+    p.knot = [12 + 14 * round(t, .30, 2), 0, 12 * round(t, .35)];
+    return p;
+  }, 32));
   return clips;
 }
 const HOLD = { L: { arm: [4, 0, -2], fore: [-20, 0, 0], swing: 25 }, R: { arm: [8, 0, 2], fore: [-40, 0, 0], swing: 13 } };

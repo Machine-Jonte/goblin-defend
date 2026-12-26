@@ -358,7 +358,7 @@ export const ArenaView = class {
       visual.walk.play();
     }
     if (visual.run) {
-      visual.pace = visual.fullPace = UNITS[e.key].speed;
+      visual.pace = visual.fullPace = UNITS[e.key] ? UNITS[e.key].speed : 1.4;
       visual.run.reset();
       visual.run.time = visual.walk.time / visual.walk.getClip().duration * visual.run.getClip().duration;
       visual.run.play();

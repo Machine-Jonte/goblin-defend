@@ -276,7 +276,7 @@ export class Camp {
       add(this.creature("goblin", 4.75, 1.55, 1.75, { size: 1 }));
       add(this.creature("orc", 8.15, 1.2, -1.45, { size: 1.12, look: { armor: 1 } }));
       add(this.creature("shaman", 6.5, -.15, .05, { size: 1.2, look: { spell: "ward" } }));
-      for (let i = 0; i < 2; i++) Object.assign(add(this.creature(["goblin", "orc"][i], 6.4, 1.9, .12, { clip: "Walk", size: .14, y: top })), { lane: i / 2, table: at });
+      for (let i = 0; i < 2; i++) Object.assign(add(this.creature(["goblin", "orc"][i], 6.4, 1.9, .12, { clip: ["Run", "Walk"][i], size: .14, y: top })), { lane: i / 2, table: at });
     });
   }
   muster() {
