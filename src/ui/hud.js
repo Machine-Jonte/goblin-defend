@@ -134,16 +134,16 @@ unit-face[unit=goblin] { --tone:#a3703a; } unit-face[unit=orc] { --tone:#8a3f30;
 unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 .player-portrait unit-face[unit] { --tone:var(--c); position:absolute; inset:-13%; width:auto; height:auto; border:0; border-radius:0; }
 #card-tip unit-face { align-self:center; width:104px; height:104px; flex:none; }
-.cards { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding: 6px 2px 10px; }
-.cards::-webkit-scrollbar { display:none; }
+.cards { display:flex; gap:6px; padding: 6px 2px 10px; }
 .tower-groups { display:flex; align-items:center; gap:2px; height:42px; padding:0 2px 2px; overflow-x:auto; scrollbar-width:none; touch-action:pan-x; }
 .tower-groups::-webkit-scrollbar { display:none; }
 .tower-groups[hidden] { display:none; }
 .tower-groups button { flex:1 0 auto; font-size:13px; border-left-width:5px; border-right-width:5px; padding:0; white-space:nowrap; }
-.card:not(.send) { flex:0 0 88px; max-width:88px; height:100px; }
+/* All of a group stand side by side, on the narrowest phone too. */
+.card:not(.send) { flex:1 1 0; min-width:0; max-width:88px; height:100px; }
 .card:not(.send) .nm { font-size:10px; line-height:12px; height:26px; bottom:17px; display:flex; align-items:center; justify-content:center; }
 .card:not(.send):focus-visible { outline:3px solid #fff; outline-offset:2px; }
-.cards { touch-action:pan-x; overscroll-behavior-x:contain; }
+.cards { touch-action:manipulation; }
 .card { -webkit-touch-callout:none; }
 .card { position:relative; flex:1 0 74px; max-width:96px; height:96px; padding:0; font:inherit; color:var(--paper-ink); cursor:pointer; background:none; border:2px solid transparent; border-image:var(--sheet) 14 fill / 13px / 1px stretch; overflow:visible; transition: transform .1s; }
 .card.txt { text-shadow:none; }
@@ -182,13 +182,13 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #hub-sign .bar { width:40px; margin:1px 0 0; }
 #hub-sign .bar i, #research .bar i { display:block; height:100%; background:#9ac23f; }
 /* The two panels: research and the Training Ground. */
-.study { position:absolute; z-index:4; display:flex; flex-direction:column; gap:7px; width:min(480px, calc(100% - 12px)); transform:translateX(-50%); padding:4px 4px 2px; color:var(--cream); }
+.study { position:absolute; z-index:4; display:flex; flex-direction:column; gap:7px; width:min(480px, calc(100% - 12px)); transform:translateX(-50%) scale(var(--fit,1)); transform-origin:top; padding:4px 4px 2px; color:var(--cream); touch-action:manipulation; }
 .study .sign { align-self:center; margin-top:-22px; font-size:21px; min-width:190px; }
 .study > .cross { position:absolute; z-index:2; top:-20px; right:-18px; }
 /* Selling stands across from the way out. */
 .study > .sell { position:absolute; z-index:2; top:-20px; left:-6px; min-height:40px; min-width:64px; padding:0 2px 2px; font-size:12px; }
 .study > .sell[hidden] { display:none; }
-#research .tree { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px 6px; align-items:start; padding:3px; }
+#research .tree { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px 6px; align-items:start; padding:3px; }
 #research .line { display:contents; }
 #research .levels { grid-column:1 / -1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; padding-bottom:7px; border-bottom:2px solid #6b4543; margin-bottom:3px; }
 #research .branch { grid-row:2; display:grid; gap:13px; }
@@ -210,23 +210,24 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 @media (max-width:370px) { #research .branch .node { font-size:9px; } #research .levels .node { gap:4px; font-size:11px; } }
 #training > .purse { flex:none; margin:0; display:flex; align-items:center; justify-content:center; gap:4px; font:800 12px/1.2 var(--plain); }
 #training > .purse .g { font:400 15px/1 var(--title); font-variant-numeric:tabular-nums; }
-#training .roster { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; display:grid; gap:6px; padding:3px 3px 5px; }
+#training .roster { display:grid; gap:6px; padding:3px 3px 5px; }
 #training .troop { display:grid; grid-template-columns:104px minmax(0,1fr); gap:6px; align-items:center; padding-bottom:6px; border-bottom:2px solid #6b4543; }
 #training .troop:last-child { border-bottom:0; padding-bottom:0; }
-#training .who { position:relative; height:58px; padding-left:48px; display:flex; flex-direction:column; justify-content:center; color:var(--cream); font:800 10px/1.25 var(--plain); }
-#training .who unit-face { position:absolute; left:0; top:7px; width:44px; height:44px; }
+#training .who { position:relative; height:50px; padding-left:48px; display:flex; flex-direction:column; justify-content:center; color:var(--cream); font:800 10px/1.25 var(--plain); }
+#training .who unit-face { position:absolute; left:0; top:3px; width:44px; height:44px; }
 #training .who b { font:400 14px/1.05 var(--title); }
 #training .skills { display:flex; gap:6px; }
-#training .skill { position:relative; flex:1 1 0; min-width:0; height:58px; padding:2px 1px 3px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; font:800 11px/1.1 var(--plain); color:var(--paper-ink); cursor:pointer; background:#e8cfa0; border:2px solid var(--ink); border-radius:8px; box-shadow:inset 0 -3px 0 #0002; }
+#training .skill { position:relative; flex:1 1 0; min-width:0; height:50px; padding:2px 1px 3px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; font:800 11px/1.1 var(--plain); color:var(--paper-ink); cursor:pointer; background:#e8cfa0; border:2px solid var(--ink); border-radius:8px; box-shadow:inset 0 -3px 0 #0002; }
 #training .spells + .skills { grid-column:1 / -1; }
-#training .spells .skill { height:88px; }
-#training .skill unit-face { width:46px; height:46px; flex:none; }
+#training .spells .skill { height:80px; }
+#training .skill unit-face { width:40px; height:40px; flex:none; }
 #training .looks { grid-row:1 / span 3; display:flex; align-items:center; gap:3px; }
 #training .looks img { width:52px; height:58px; object-fit:contain; }
 #training .looks i { border:6px solid transparent; border-left-color:var(--gold); border-right:0; }
 #training .about { grid-template-columns:auto minmax(0,1fr) auto; }
 #training .about p, #training .about h3 { grid-column:2; }
 #training .about .slab { grid-column:3; min-width:92px; }
+@media (max-width:430px) { #training .about { column-gap:7px; } #training .about .slab { min-width:80px; } #training .looks img { width:38px; height:50px; } #training .looks i { border-width:5px; border-right-width:0; } }
 #training .skill span { flex:1; display:flex; align-items:center; text-align:center; letter-spacing:-.2px; }
 #training .skill em { display:flex; align-items:center; gap:3px; font:400 13px/1 var(--title); }
 #training .skill .coin { transform:scale(.8); margin:-2px; }
@@ -237,7 +238,7 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #training .pips { display:flex; gap:1.5px; width:calc(100% - 8px); max-width:76px; height:5px; margin-bottom:3px; }
 #training .pips i { flex:1; border-radius:1.5px; background:#0003; }
 #training .pips i.has { background:#5d8a1e; }
-@media (max-width:370px) { #training .troop { grid-template-columns:90px minmax(0,1fr); gap:4px; } #training .who { padding-left:40px; } #training .who unit-face { top:10px; width:37px; height:37px; } #training .who b { font-size:12.5px; } #training .skills { gap:4px; } #training .skill { font-size:10px; } }
+@media (max-width:370px) { #training .troop { grid-template-columns:90px minmax(0,1fr); gap:4px; } #training .who { padding-left:40px; } #training .who unit-face { top:6px; width:37px; height:37px; } #training .who b { font-size:12.5px; } #training .skills { gap:4px; } #training .skill { font-size:10px; } }
 #research .node .mark { position:absolute; right:3px; top:3px; }
 #research .levels .node .mark { right:-5px; top:-5px; }
 #research .levels .node .mark.tick { right:-3px; top:-4px; }
@@ -249,15 +250,25 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 .study .about .locked { color:var(--gold); } .study .about .lock { margin-right:5px; }
 .study .about .price { display:flex; align-items:center; justify-content:center; gap:4px; }
 .study .about .slab small { display:block; font:800 11px/1.2 var(--plain); letter-spacing:0; }
+/* A phone on its side: what is picked stands beside the tree, and the roster in two columns. */
+@media (max-height:500px) and (min-width:600px) {
+  .study { width:min(720px, calc(100% - 12px)); }
+  #research:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) 220px; }
+  #research .sign { grid-column:1 / -1; justify-self:center; }
+  #research .about { grid-template-columns:minmax(0,1fr); align-content:center; }
+  #research .about .slab { grid-column:1; grid-row:auto; margin-top:6px; }
+  #research .node { height:50px; } #research .levels .node { height:36px; }
+  #training .roster { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 16px; align-items:start; }
+}
 /* The way to the large buildings, until they stand. */
 [data-group].call { box-shadow:0 0 0 2px var(--gold), 0 0 9px var(--gold); }
 
 /* ---- tower popup ---- */
-#popup { position:absolute; transform: translate(-50%, -100%); display:none; flex-direction:column; align-items:stretch; gap:5px; padding:4px 6px 5px; width:230px; min-width:0; max-width:calc(100% - 12px); overflow-wrap:anywhere; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; filter:drop-shadow(0 4px 6px #0008); }
+#popup { position:absolute; z-index:3; transform:translate(-50%,-100%) scale(var(--fit,1)); transform-origin:bottom; display:none; flex-direction:column; align-items:stretch; gap:5px; padding:4px 6px 5px; width:248px; min-width:0; max-width:calc(100% - 12px); overflow-wrap:anywhere; touch-action:manipulation; filter:drop-shadow(0 4px 6px #0008); }
 #popup.on { display:flex; }
 #popup .h, #card-tip .h { font-family:var(--title); font-weight:400; font-size:19px; line-height:1.15; text-align:center; text-shadow:none; }
 #popup .h { padding:0 26px; }
-#popup .cross { position:absolute; z-index:1; top:-3px; right:-3px; width:40px; height:40px; background-size:27px; }
+#popup .cross { position:absolute; z-index:1; top:-9px; right:-9px; width:48px; height:48px; background-size:29px; }
 #popup .st, #card-tip .st { font-size:12px; line-height:1.3; text-align:center; color:#5b3a35; }
 .facts { display:grid; grid-template-columns:1fr auto; gap:1px 10px; margin:0; font-size:12px; line-height:1.35; }
 .facts dt { color:#6b463c; white-space:nowrap; } .facts dd { margin:0; text-align:right; font-weight:800; font-variant-numeric:tabular-nums; }
@@ -267,7 +278,10 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #card-tip { position:absolute; z-index:6; display:none; flex-direction:column; gap:6px; width:min(250px, calc(100% - 12px)); max-height:calc(100% - 12px); padding:4px 7px 6px; pointer-events:none; filter:drop-shadow(0 5px 7px #0009); }
 #card-tip::before { content:""; position:absolute; left:50%; top:-15px; width:64px; height:16px; margin-left:-32px; background:#f0e2b8e0; box-shadow:0 1px 1px #0005; transform:rotate(-2deg); }
 #card-tip.on { display:flex; }
-#popup .slab { font-size:16px; min-height:44px; padding:0 0 2px; flex-shrink:0; display:flex; align-items:center; justify-content:center; gap:5px; }
+#popup .acts { display:flex; gap:5px; }
+#popup .slab { flex:1 1 0; min-width:0; font-size:16px; line-height:1.1; min-height:46px; padding:0 0 2px; }
+#popup .needs { flex-grow:2; font-size:14px; }
+#popup .price { display:flex; align-items:center; justify-content:center; gap:4px; }
 
 /* ---- spectate ---- */
 #watching { position:absolute; left:50%; transform:translateX(-50%); display:none; width:max-content; max-width:calc(100% - 16px); overflow-wrap:anywhere; text-align:center; font-size:12px; padding:4px 12px; border-radius:7px; color:var(--cream); background:#38222fe6; border:2px solid var(--ink); cursor:pointer; }
@@ -306,9 +320,30 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
   #tray .tab[data-tab] { flex:1; text-align:center; min-height:36px; }
   #tray .tower-groups { height:auto; flex-wrap:wrap; overflow:visible; flex:none; padding:2px 0 8px; }
   #tray .tower-groups button { flex:1 0 30%; min-width:0; }
-  #tray .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 10px; align-content:start; overflow:auto; padding:10px 5px 14px; touch-action:pan-y; scrollbar-width:thin; overscroll-behavior:contain; }
-  #tray .card, #tray .card:not(.send), #tray .card.send { width:100%; max-width:none; min-width:0; height:104px; }
+  #tray .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:minmax(0,104px); gap:16px 10px; align-content:start; min-height:0; padding:10px 5px 14px; }
+  #tray .card, #tray .card:not(.send), #tray .card.send { width:100%; max-width:none; min-width:0; height:100%; }
   #tray .hint { position:fixed; top:var(--arena-top,79px); bottom:auto; left:232px; right:12px; margin-bottom:0; }
+}
+/* On an upright phone or in a low window the picture stands beside the name and price, so six towers fit. */
+@media (max-width:599px), (min-width:1000px) and (max-height:690px) {
+  .cards:has(> .card:not(.send)) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:repeat(2,48px); gap:6px; padding:4px 2px 6px; }
+  .card:not(.send) { max-width:none; height:48px; }
+  .card:not(.send)::before { display:none; }
+  .card:not(.send) :is(img, .remover-icon) { left:3px; right:auto; top:3px; bottom:auto; width:32px; height:38px; }
+  .card:not(.send) .remover-icon { font-size:20px; line-height:38px; }
+  .card:not(.send) .nm { left:34px; right:2px; bottom:19px; height:24px; min-height:0; padding:0; line-height:11px; }
+  .card:not(.send) .cost { left:calc(50% + 16px); bottom:2px; font-size:11px; line-height:13px; padding:0 6px 0 2px; border-width:1px; }
+  .card:not(.send).locked .cost { font-size:10px; padding:0 5px; }
+  .card:not(.send) .uses { left:34px; top:1px; }
+}
+@media (max-width:340px), (min-width:1000px) and (max-height:690px) {
+  .card:not(.send) img { left:0; width:28px; }
+  .card:not(.send) .nm { left:26px; right:0; font-size:9px; }
+  .card:not(.send) .cost { left:calc(50% + 9px); }
+}
+@media (min-width:1000px) and (max-height:690px) {
+  #tray .cards:has(> .card:not(.send)) { grid-template-rows:none; grid-auto-rows:48px; gap:6px; }
+  #tray .cards:has(> .send) { grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px 5px; }
 }
 `;
 const el = (r, e, t) => {
@@ -395,6 +430,14 @@ export const Hud = class {
     });
     document.addEventListener("pointerdown", event => {
       if (gameMenu.open && !gameMenu.contains(event.target)) gameMenu.open = false;
+      this.press(event, sound);
+    }, {
+      capture: true
+    });
+    document.addEventListener("click", event => {
+      const stray = this.strayClick && event.detail > 0 && i.contains(event.target);
+      this.strayClick = false;
+      if (stray) event.stopPropagation(), event.preventDefault();
     }, {
       capture: true
     });
@@ -406,6 +449,8 @@ export const Hud = class {
           gameMenu.querySelector("summary").focus();
         } else if (this.panelOpen) {
           this.closePanels();
+        } else if (this.popupOpen) {
+          this.h.closePopup();
         } else if (this.h.clearBuild()) {
           event.preventDefault();
         } else if (!this.q("#player-maps").hidden) this.showMaps(false);
@@ -413,6 +458,18 @@ export const Hud = class {
     });
     this.mapEls = new Map();
     this.mapNextDraw = 0;
+  }
+  // A cross works as the finger lands on it: a click would be lost when the finger slides,
+  // or when the panel is drawn anew under it. So does a press on the HUD beside a panel; one
+  // on the board is the game's to judge. The click that ends a press on a cross or on the
+  // board may land on what has come up under the finger, and is not meant for it.
+  press({ target, button }, sound) {
+    const cross = target.closest("#hud .cross");
+    this.strayClick = !!cross || !this.root.contains(target);
+    if (button || !cross && (this.strayClick || target.closest("#popup, .study, .card"))) return;
+    if (cross) sound?.click();
+    this.closePanels();
+    this.h.closePopup();
   }
   maps(match, shownSeat) {
     const container = this.q("#player-maps");
@@ -542,12 +599,10 @@ export const Hud = class {
     const top = Math.max(header.bottom, watching.classList.contains("on") ? watching.getBoundingClientRect().bottom : 0) + 6;
     const bottom = wide ? 8 : window.innerHeight - this.q("#tray").getBoundingClientRect().top;
     const right = maps.hidden ? 0 : 104;
-    // On a short phone the panels need the room of the build menu too.
-    const room = window.innerHeight - bottom - top - 26;
     for (const panel of this.root.querySelectorAll(".study")) {
       panel.style.top = top + 18 + "px";
-      panel.style.maxHeight = (room < 430 ? window.innerHeight - top - 34 : room) + "px";
       panel.style.left = (left + window.innerWidth - right) / 2 + "px";
+      this.fit(panel);
     }
     maps.style.top = top + "px";
     maps.style.bottom = bottom + 8 + "px";
@@ -557,6 +612,16 @@ export const Hud = class {
       left,
       right
     };
+  }
+  // A panel shows all it has, over the build menu too: one too tall for the screen is drawn
+  // smaller instead of scrolling. While it is open it only shrinks, so that nothing jumps
+  // about as its text changes.
+  fit(panel) {
+    if (panel.hidden) return void (panel.fitted = null);
+    const room = window.innerHeight - panel.offsetTop - 8, size = `${window.innerWidth} ${room}`;
+    const scale = Math.min(panel.fitted?.size === size ? panel.fitted.scale : 1, room / panel.offsetHeight);
+    panel.fitted = { size, scale };
+    panel.style.setProperty("--fit", scale);
   }
   show(e) {
     this.root.style.display = e ? "" : "none";
@@ -795,7 +860,7 @@ export const Hud = class {
     this.studyKey = null;
     if (on) this.closePanels(), this.h.closePopup(), this.h.clearBuild();
     panel.hidden = !on;
-    if (on) this.bounds(), key && this.q(`[data-study="${key}"]`).scrollIntoView({ block: "nearest" });
+    this.bounds();
   }
   // What a large building is for, opened by tapping it or its card.
   showBuilding(type) {
@@ -826,14 +891,15 @@ export const Hud = class {
   // The Training Ground, opened from its card or that of a shaman without a spell.
   showTraining(on, key) {
     if (key) this.trainSel = key;
-    this.trainKey = this.trainShown = null;
+    this.trainKey = null;
     if (on) this.closePanels(), this.h.closePopup(), this.h.clearBuild();
     this.q("#training").hidden = !on;
-    if (on) this.bounds();
+    this.bounds();
     if (on && this.own) this.train(this.own);
   }
   get trainingOpen() { return !this.q("#training").hidden; }
   get panelOpen() { return this.researchOpen || this.trainingOpen; }
+  get popupOpen() { return this.q("#popup").classList.contains("on"); }
   closePanels() {
     if (this.researchOpen) this.showResearch(false);
     if (this.trainingOpen) this.showTraining(false);
@@ -881,13 +947,7 @@ export const Hud = class {
     this.bindBuilding("#training", "training", field);
     const begin = this.q("#training .begin");
     if (begin) begin.onclick = () => this.h.train(this.trainSel);
-    // The text below may have grown over what was picked, by picking it or by training it:
-    // show it again, with the rest of its unit when there is room.
-    const shown = this.trainSel + about.offsetHeight;
-    if (this.trainShown === shown) return;
-    this.trainShown = shown;
-    const picked = roster.querySelector(`[data-train="${this.trainSel}"]`);
-    for (const part of [picked?.closest(".troop"), picked]) part?.scrollIntoView({ block: "nearest" });
+    this.fit(this.q("#training"));
   }
   get researchOpen() { return !this.q("#research").hidden; }
   placeHubSign(point) {
@@ -935,6 +995,7 @@ export const Hud = class {
     if (begin) begin.onclick = () => this.h.research(this.studySel);
     const go = this.q("#research .go");
     if (go) go.onclick = () => this.showResearch(true, missing[0]);
+    this.fit(this.q("#research"));
     this.studyBars(busy, now);
   }
   studyBars(busy, now) {
@@ -1080,9 +1141,9 @@ export const Hud = class {
     let s = TOWERS[t.type],
       o = s.lv[t.lvl + 1],
       c = sellValue(t);
-    i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + (n.upgradeNeeds(t) ? `<button class="study slab"><i class="lock"></i> Needs ${RESEARCH[n.upgradeNeeds(t)].name}</button>` : o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade <span class="coin s"></span>${o.cost}</button>` : "") + `<button class="sell slab red">${t.type === "mine" ? "Remove mine" : `Sell +${c}`}</button>`;
-    const needs = n.upgradeNeeds(t), study = i.querySelector(".study");
-    if (study) study.onclick = f => {
+    i.innerHTML = `<button class="cross" aria-label="Close"></button><div class="h txt">${s.name}${s.lv.length > 1 ? ` \xB7 Lv ${t.lvl + 1}` : ""}</div>${t.type === "barricade" ? '<div class="st">Only blocks. Pick a tower and tap here to build on it.</div>' : factsHtml(t.type, t.lvl, !!o) + combosHtml(t.type)}` + `<div class="acts">` + (n.upgradeNeeds(t) ? `<button class="needs slab"><i class="lock"></i> Needs ${RESEARCH[n.upgradeNeeds(t)].name}</button>` : o ? `<button class="up slab green"${n.gold < o.cost ? " disabled" : ""}>Upgrade<span class="price"><span class="coin s"></span>${o.cost}</span></button>` : "") + `<button class="sell slab red">${t.type === "mine" ? "Remove mine" : `Sell<span class="price"><span class="coin s"></span>${c}</span>`}</button></div>`;
+    const needs = n.upgradeNeeds(t), research = i.querySelector(".needs");
+    if (research) research.onclick = f => {
       f.stopPropagation(), this.showResearch(true, needs);
     };
     let l = i.querySelector(".up");
@@ -1102,12 +1163,15 @@ export const Hud = class {
     const bounds = this.bounds();
     const right = window.innerWidth - bounds.right - 6;
     const top = bounds.top + 4;
-    const bottom = window.innerHeight - bounds.bottom - 8;
     const left = bounds.left + 6;
-    popup.style.width = Math.max(100, Math.min(230, right - left)) + "px";
-    popup.style.maxHeight = Math.max(44, bottom - top) + "px";
-    const width = popup.offsetWidth,
-      height = popup.offsetHeight;
+    popup.style.width = Math.max(100, Math.min(248, right - left)) + "px";
+    // On a short screen it lies over the build menu, and is drawn smaller if even that is not enough.
+    let bottom = window.innerHeight - bounds.bottom - 8;
+    if (popup.offsetHeight > bottom - top) bottom = window.innerHeight - 8;
+    const scale = Math.min(1, (bottom - top) / popup.offsetHeight);
+    popup.style.setProperty("--fit", scale);
+    const width = popup.offsetWidth * scale,
+      height = popup.offsetHeight * scale;
     popup.style.left = Math.max(left + width / 2, Math.min(right - width / 2, e.x)) + "px";
     popup.style.top = Math.max(top + height, Math.min(bottom, e.y - 10 - height >= top ? e.y - 10 : e.y + 70 + height)) + "px";
   }
