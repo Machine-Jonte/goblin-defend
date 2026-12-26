@@ -4,7 +4,7 @@
 import { BufferAttribute, BufferGeometry, Color, DataTexture, Euler, Group, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, PlaneGeometry, Quaternion, RepeatWrapping, ShaderMaterial, SRGBColorSpace, Vector3 } from "../vendor/three/three.module.js";
 import { loaded } from "../models/models.js";
 import { CASTS, SWAYS, FIRES, taken } from "../models/scenery.js";
-import { cliffFoot, cliffHeight } from "../models/cliff.js";
+import { cliffFoot } from "../models/cliff.js";
 import { seededRandom } from "../rules/grid.js";
 import { blow } from "./wind.js";
 
@@ -18,8 +18,6 @@ const EDGE = [
   ["tree-pine", -7.5, -6.6, .8], ["tree-pine", -7.6, -3.2, .74], ["tree-pine", -7.7, .7, .82], ["tree-pine", -7.55, 4.3, .72], ["tree-pine", -7.7, 7.2, .85],
   ["tree-pine", 8.1, -6, .85], ["tree-pine", 7.9, -2.3, .72], ["tree-pine", 8.2, 1.9, .86], ["tree-pine", 7.9, 5.6, .74], ["tree-pine", 7.9, 8.4, .82],
   ["tree-pine", -7.1, 10.9, .8], ["tree-pine", 7.3, 10.9, .84],
-  // Young ones that hold on to the ledges at the foot of the mountain, between the peaks.
-  ...[[-14.6, .8], [-13.3, .6], [-11, .72], [-10.4, .5], [-8, .66], [-7.4, .48], [-4.9, .6], [-4.4, .42], [-2, .4], [2.3, .42], [5.3, .58], [5.9, .42], [8.3, .66], [8.9, .46], [11.5, .7], [12.1, .5], [15.3, .8]].map(([x, size]) => ["tree-pine", x, cliffFoot(x) - .75, size, x, cliffHeight(x) - .45]),
   ["stump", -7.05, -1.2, .9], ["log", -7.4, 2.5, .72, 1.45], ["stump", 7.1, 3.8, 1], ["log", 7.35, -4.3, .75, 1.75], ["stump", 6.9, -7.9, .85], ["log", -7.3, 9.1, .7, .5], ["rock-moss", 7, -.4, .9], ["rock-moss", -7, 6, .85], ["rock-moss", 6.95, 7.2, .8], ["rock-moss", -6.9, -5, .8]
 ];
 // Low plants: how many, and how deep in the forest each starts, in cells from the kerb.
@@ -37,7 +35,7 @@ export function surroundings(world) {
   scenery.name = "forest-surroundings";
   const add = (kind, x, z, size, turn = random() * Math.PI * 2, y = world.groundHeight(x, z) - .03) => (spots.get(kind) || spots.set(kind, []).get(kind)).push([x, y, z, size, turn]);
   const clear = (x, z, r) => !(Math.abs(x) < 5.95 + r && Math.abs(z) < 7.95 + r) && Math.abs(x) > 1.45 + r;
-  for (const [kind, x, z, size, turn, y] of EDGE) add(kind, x, z, size, turn, y);
+  for (const [kind, x, z, size, turn] of EDGE) add(kind, x, z, size, turn);
   // The woods behind them, old and close together, to the edge of the widest screen.
   const FAR = world.quality === "high" ? 34 : 24, stems = EDGE.filter(([kind]) => kind.startsWith("tree")).map(([, x, z]) => [x, z]);
   for (let i = 0; i < 9000; i++) {
