@@ -3,7 +3,7 @@
 import { biped, METAL } from "./kit.js";
 import { flip, hoop, minus, mould, plus, unit } from "./cut.js";
 import { band, boot, ear, earring, eye, figure, fingers, fitted, flesh, palm, strap, TAU, TOOTH } from "./figure.js";
-import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, MOSS, LICHEN, IVORY } from "./parts.js";
+import { add, turned, trophy, PLANKS, BARK, HEARTWOOD, ROPE, IVORY } from "./parts.js";
 
 const RAD = Math.PI / 180, SKIN = 0x7e9064, LIGHT = 0xa5ac84, SHADE = 0x62734e, LEATHER = 0x5d3a24, TAN = 0x8a5a38, UMBER = 0x33211a, HIDE = 0x5a4636, FUR = 0x6d543c, TIPS = 0xa08258;
 const IRON = 0x5f6266, WORN = 0x8e9194, RUST = 0x7b4e33, EDGE = 0xc9ccca, HAIR = 0x241d1c, PAINT = 0xa83222, MANE = [0x2a1210, 0x47170f, 0x642318];
@@ -317,7 +317,6 @@ function shield(k) {
     // An iron hoop holds it together.
     k.loft(IRON, [[-.008, .396], [.022, .396]], { n: 12, ...lying, mat: METAL });
     for (let i = 0; i < 12; i += 2) { const a = (i + .5) / 6 * Math.PI; rivet(k, spot([Math.sin(a) * .392, .007, Math.cos(a) * .392]), .018); }
-    for (const [a, size] of [[-.35, .11], [.05, .13], [.4, .1]]) k.ball(MOSS, spot([Math.sin(a) * .35, .02, Math.cos(a) * -.35]), [size, size * .7, size * .6], { tip: LICHEN, detail: 0 });
   });
 }
 // Health: a fur collar, war paint, trophies.
