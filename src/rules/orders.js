@@ -1,0 +1,78 @@
+// What a player orders for the wave they are putting together: which group walks where,
+// how long one waits before it sets out, and what an orc is there for. The queue is a list
+// of groups [unit, count, orders]; orders ({job, wait}) are left out when there are none.
+import { UNITS, WAVE_GAP } from "./config.js";
+
+// A group can wait this much longer at a time, and all of a wave together no more than
+// WAVE_WAIT, so that no round drags on.
+export const WAIT_STEP = 2;
+export const WAVE_WAIT = 20;
+// An orc walks by itself, guards one unit of the wave and takes the damage for it, or brings
+// a plank to lay over a puddle.
+export const GUARDED = ["shaman", "troll", "goblin"];
+export const JOBS = [...GUARDED, "plank"];
+export const jobsOf = unit => unit === "orc" ? JOBS : [];
+// How close together, in tiles, a guard and its unit set out.
+const PAIR_GAP = .45;
+
+export const ordersOf = entry => entry?.[2] || {};
+export const waveWait = queue => queue.reduce((sum, entry) => sum + (ordersOf(entry).wait || 0), 0);
+export const queueEntry = (unit, count, { job, wait } = {}) =>
+  job || wait ? [unit, count, { ...(job && { job }), ...(wait && { wait }) }] : [unit, count];
+
+// Neighbours of a kind with the same job become one group, unless the later one waits.
+// Tells where the group at `at` is afterwards.
+export function joinGroups(queue, at = 0) {
+  for (let i = queue.length - 1; i > 0; i--) {
+    const [before, group] = [queue[i - 1], queue[i]];
+    if (before[0] !== group[0] || ordersOf(before).job !== ordersOf(group).job || ordersOf(group).wait) continue;
+    before[1] += group[1];
+    queue.splice(i, 1);
+    if (i <= at) at--;
+  }
+  return at;
+}
+// `at` is a group's place and `unit` what is expected there; `to` is where it should go
+// instead, `job` and `wait` what it should do. Only what is given changes. Jobs are given to
+// one orc at a time: it leaves its group, which walks on behind it. `arrange` returns the
+// place of the group afterwards.
+export function whyNotArrange(queue, { at, unit, to, job, wait }) {
+  if (!Number.isInteger(at) || queue[at]?.[0] !== unit) return "not in the wave";
+  if (to !== undefined && !(Number.isInteger(to) && to >= 0 && to < queue.length)) return "no such place in the wave";
+  if (job !== undefined && job !== null && !jobsOf(unit).includes(job)) return "it cannot do that";
+  if (wait !== undefined) {
+    if (!Number.isInteger(wait) || wait < 0 || wait % WAIT_STEP) return "invalid wait";
+    if (waveWait(queue) - (ordersOf(queue[at]).wait || 0) + wait > WAVE_WAIT) return `a wave can wait ${WAVE_WAIT}s in all`;
+  }
+  return null;
+}
+export function arrange(queue, { at, to = at, job, wait }) {
+  let [[unit, count, now = {}]] = queue.splice(at, 1);
+  if (job !== undefined && count > 1 && (job || undefined) !== now.job) queue.splice(at, 0, queueEntry(unit, count - 1, { job: now.job })), count = 1;
+  queue.splice(to, 0, queueEntry(unit, count, { ...now, ...(job !== undefined && { job }), ...(wait !== undefined && { wait }) }));
+  return joinGroups(queue, to);
+}
+
+// Everything in the queue in the order it comes out: [{spec, gap, wait}], where `gap` is how
+// many seconds it needs to get out of the way and `wait` what comes before it on top.
+// `specsOf(unit)` are the creatures of one unit bought. Each guard joins the first unit of
+// its kind that has none, walks out with it, and one left over walks by itself.
+export function marchingOrder(queue, specsOf, nextPair) {
+  const bought = queue.flatMap(([unit, count, { job, wait = 0 } = {}]) =>
+    Array.from({ length: count }, (_, n) => ({ unit, job, wait: n ? 0 : wait, specs: specsOf(unit) })));
+  const guards = new Set();
+  for (const orc of bought) {
+    if (orc.job === "plank") orc.specs[0].plank = true;
+    const ward = GUARDED.includes(orc.job) && bought.find(other => other.unit === orc.job && !other.guard);
+    if (ward) ward.guard = orc, ward.wait += orc.wait, guards.add(orc);
+  }
+  return bought.filter(one => !guards.has(one)).flatMap(({ unit, wait, specs, guard }) => {
+    const room = WAVE_GAP * (UNITS[unit].close ?? 1);
+    if (!guard) return specs.map((spec, i) => ({ spec, gap: room / spec.speed, wait: i ? 0 : wait }));
+    const pair = nextPair(), pace = Math.min(specs[0].speed, guard.specs[0].speed);
+    const group = specs.map(spec => ({ ...spec, ward: pair }));
+    // In front of one creature, in the middle of a pack.
+    group.splice(group.length >> 1, 0, { ...guard.specs[0], guards: pair });
+    return group.map((spec, i) => ({ spec, gap: (i < group.length - 1 ? PAIR_GAP : room) / pace, wait: i ? 0 : wait }));
+  });
+}

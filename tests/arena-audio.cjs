@@ -130,9 +130,10 @@ async function run() {
   guest.game.syncAudioView();
   assert.equal(guest.game.audioSequences.size,0,"New games reset per-arena replay history");
 
-  // Every tower that shoots and every creature has a sound, and a place in the mix.
+  // Every tower that shoots, every trap and every creature has a sound, and a place in the mix.
   for (const [type, tower] of Object.entries(TOWERS)) {
-    if (!["drum","totem","mine","barricade","hub","training"].includes(type)) assert(CLIPS[cueFor("fire",{type})],`${tower.name} is heard`);
+    if (tower.trap) assert(CLIPS[cueFor(type === "snare" ? "snare" : "plank",{c:1,r:1})],`${tower.name} is heard`);
+    else if (!["drum","totem","mine","barricade","hub","training"].includes(type)) assert(CLIPS[cueFor("fire",{type})],`${tower.name} is heard`);
   }
   for (const unit of Object.keys(UNITS)) {
     assert(CLIPS[cueFor("kill",{unit})],`${unit} is heard`);

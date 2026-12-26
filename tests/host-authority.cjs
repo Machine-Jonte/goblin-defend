@@ -183,7 +183,11 @@ function authorityChecks() {
   room.drain();
   assert.equal(authoritative.sent, UNITS.goblin.n);
   assert.equal(host.field.sent, UNITS.orc.n);
-  assert.equal(authoritative.sendGold, sendAllowance(2) + SEND_KEPT, "Little send gold carries over");
+  assert.equal(authoritative.sendGold, sendAllowance(2) + SEND_KEPT - UNITS.goblin.cost, "Little send gold carries over, and the same wave is queued out of it");
+  assert.deepEqual(guest.field.outbox, [["goblin", 1]], "Nobody has to put a wave together anew every round");
+  assert.equal(guest.clearWave(), null);
+  room.drain();
+  assert.deepEqual([authoritative.outbox, authoritative.sendGold], [[], sendAllowance(2) + SEND_KEPT]);
   assert.equal(authoritative.gold, 1000 + buildAllowance(2), "Build gold carries over");
   assert.equal(host.authoritativeFields.get(2).queue.length, UNITS.orc.n);
   assert.equal(guest.repeatWave(), null);

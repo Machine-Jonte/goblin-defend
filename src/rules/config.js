@@ -28,13 +28,13 @@ const allowance = (first, growth) => round => {
   return gold < 200 ? Math.round(gold / 5) * 5 : gold < 2000 ? Math.round(gold / 10) * 10 : Math.round(gold / 100) * 100;
 };
 const laterBuild = allowance(70, 1.1);
-export const buildAllowance = round => round <= 1 ? 240 : laterBuild(round);
+export const buildAllowance = round => round <= 1 ? 400 : laterBuild(round);
 // Every unit costs a multiple of SEND_STEP and so does what a round pays, so it can always
 // be spent to the last coin. Up to SEND_KEPT, the price of the dearest unit, waits for the
 // next round; keeping more would make saving up for one huge wave the best plan.
 export const SEND_STEP = 40;
 export const SEND_KEPT = 80;
-export const sendAllowance = round => Math.round((70 + 16 * (round - 1)) / SEND_STEP) * SEND_STEP;
+export const sendAllowance = round => Math.round((120 + 16 * (round - 1)) / SEND_STEP) * SEND_STEP;
 // The most creatures one player can have in a wave, and how long a wave may
 // take to come through the gate.
 export const WAVE_LIMIT = 40;

@@ -4,7 +4,7 @@ import { OctahedronGeometry, MeshStandardMaterial, Group, Matrix4, Vector3, Colo
 import { mergeGeometries } from "../vendor/three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "../vendor/three/addons/geometries/RoundedBoxGeometry.js";
 import { TOWERS, UNITS } from "../rules/config.js";
-import { footprint } from "../rules/towers.js";
+import { TRAP, footprint } from "../rules/towers.js";
 import { STATUS } from "../rules/field.js";
 import { SPELLS, SPELL_RANGE } from "../rules/training.js";
 import { spec, clips as modelClips, prop } from "../models/models.js";
@@ -33,7 +33,7 @@ for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
 const FOOTPRINT_TEXTURE = new DataTexture(footprintPixels, 32, 32, RGBAFormat);
 FOOTPRINT_TEXTURE.magFilter = FOOTPRINT_TEXTURE.minFilter = LinearFilter;
 FOOTPRINT_TEXTURE.needsUpdate = true;
-const STATUS_LOOKS = [[STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff]];
+const STATUS_LOOKS = [[STATUS.held, 0xd3dbe4], [STATUS.stun, 0xffe06b], [STATUS.poison, 0x7ed348], [STATUS.frost, 0x7fd6ff], [STATUS.burn, 0xff8a3c], [STATUS.curse, 0xc58bff]];
 export const ArenaView = class {
   constructor(e) {
     this.world = e, this.raid = new Raid(this), this.root = new Group(), e.scene.add(this.root), this.towers = new Map(), this.creeps = new Map(), this.pool = new Map(), this.shots = new Map(), this.color = 3900150, this.plinthMat = new MeshStandardMaterial({
@@ -125,7 +125,7 @@ export const ArenaView = class {
       let i = n.c + "," + n.r;
       t.add(i);
       let s = this.towers.get(i);
-      s && (s.type !== n.type || TOWERS[n.type].grows && s.lvl !== n.lvl) && (s.type === n.type && this.puff(s.obj.position, 16766814, 14), this.root.remove(s.obj), s = null), s || (s = this.makeTower(n), this.towers.set(i, s), s.pop = 0), s.lvl !== n.lvl && this.setLevel(s, n.lvl);
+      s && (s.type !== n.type || TOWERS[n.type].grows && s.lvl !== n.lvl || (s.state === TRAP.used) !== (n.state === TRAP.used)) && (s.type === n.type && this.puff(s.obj.position, 16766814, 14), this.root.remove(s.obj), s = null), s || (s = this.makeTower(n), this.towers.set(i, s), s.pop = 0), s.lvl !== n.lvl && this.setLevel(s, n.lvl);
     }
     for (let [n, i] of this.towers) t.has(n) || (this.root.remove(i.obj), this.towers.delete(n), this.puff(i.obj.position, 14272416, 10));
     this.shadeGround();
@@ -144,12 +144,12 @@ export const ArenaView = class {
   makeTower(e) {
     let t = new Group();
     t.name = "tower";
-    const {size = 1} = TOWERS[e.type], middle = (size - 1) / 2;
+    const {size = 1, trap} = TOWERS[e.type], middle = (size - 1) / 2, flat = trap || e.type === "barricade";
     t.position.set(colX(e.c) + middle, 0.07, rowZ(e.r) + middle);
     let n = new Mesh(TOWER_BASE_GEOMETRY, this.plinthMat);
-    size > 1 && n.scale.set(2.1, 1, 2.1), n.position.y = 0.08, n.castShadow = true, n.receiveShadow = true, e.type !== "barricade" && t.add(n);
-    let i = towerModel(e.type, e.lvl);
-    i.position.y = e.type === "barricade" ? 0 : 0.16, t.add(i);
+    size > 1 && n.scale.set(2.1, 1, 2.1), n.position.y = 0.08, n.castShadow = true, n.receiveShadow = true, flat || t.add(n);
+    let i = towerModel(e.type, e.lvl, e.state);
+    i.position.y = flat ? 0 : 0.16, t.add(i);
     let s = new Group();
     t.add(s), this.root.add(t);
     let a = {
@@ -158,6 +158,7 @@ export const ArenaView = class {
         pips: s,
         type: e.type,
         lvl: -1,
+        state: e.state,
         kick: 0,
         mixer: null,
         fire: null,

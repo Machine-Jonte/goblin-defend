@@ -76,6 +76,15 @@ export const TOWERS = {
   totem: tower("Power Totem", "Support", 0xe981ad, "Towers around it hit harder. The strongest totem counts.", {
     cost: [75, 165, 390, 1050, 2400], dmg: 0, cd: 0, range: [3, 3, 3.3, 3.6, 4], damageBoost: [.25, .3, .35, .42, .5]
   }, {role: "Support"}),
+  // Traps lie on the path and are walked over. Rivals do not see one until a creature has
+  // stepped on it. Each is set again for every wave, a new one from the next wave on, and
+  // sells for what it cost, so it can be moved between waves.
+  snare: tower("Snare", "Traps", 0xc9b27a, "Holds the first creature to step on it. Rivals cannot see it.", {
+    cost: [25], dmg: 0, range: 0, hold: 3
+  }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
+  puddle: tower("Puddle", "Traps", 0x5b8fa8, "Everyone walks slower through it. Rivals cannot see it; an orc with a plank bridges it.", {
+    cost: [30], dmg: 0, range: 1, mire: .4
+  }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
   // Kept so that games saved with a mine still load; it cannot be built.
   mine: tower("Gold Mine", "Economy", 0xf2d35e, "From older games. No resale value.", {
     cost: [120, 360, 900, 2250, 5400], dmg: 0, cd: 0, range: 0
@@ -87,6 +96,11 @@ export function footprint(type, c, r) {
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) cells.push((r + y) * 11 + c + x);
   return cells;
 }
+// The cells it blocks: none for a trap.
+export const wallCells = (type, c, r) => TOWERS[type]?.trap ? [] : footprint(type, c, r);
+// What a trap is doing: ready for the next creature, waiting for the next wave, or used
+// up in this one (a sprung snare, a bridged puddle).
+export const TRAP = {set: 0, waiting: 1, used: 2};
 export const TOWER_KEYS = Object.keys(TOWERS).filter(key => TOWERS[key].buildable !== false);
 
 // A chain never runs longer than this many jumps, however lucky.
@@ -119,6 +133,9 @@ export function towerFacts(type, lvl = 0) {
   const level = TOWERS[type].lv[lvl], { size } = TOWERS[type], facts = [];
   if (size) facts.push(["Size", `${size} by ${size} tiles`]);
   if (level.dmg) facts.push(["Damage", number(level.dmg)]);
+  if (level.hold) facts.push(["Holds for", seconds(level.hold)]);
+  if (level.mire) facts.push(["Slow", percent(level.mire)]);
+  if (TOWERS[type].limit) facts.push(["At most", String(TOWERS[type].limit)]);
   if (level.cd) facts.push(["Fires every", seconds(level.cd)]);
   if (level.range) facts.push(["Range", `${number(level.range)} tiles`]);
   if (level.splash) facts.push(["Splash", `${number(level.splash)} tiles`]);
