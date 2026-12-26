@@ -126,16 +126,17 @@ const MOVES = {
     return p;
   }, 168),
   // Stirs the pot in front of it with the long spoon in its left fist, the right one on the rim. Its body
-  // goes round with the spoon, its feet stay where they are. `reach` tells camp.js how far off the middle
-  // of the pot is.
+  // goes round with the spoon, its feet stay where they are. The spoon leans out to its left and turns about
+  // the fist, which goes round less than the bowl does and so stays clear of its cheek and its ear.
+  // `reach` tells camp.js how far off the middle of the pot is.
   brew: rig => {
-    const REACH = .56, DIP = .445, LONG = .42, way = new Vector3(.36, .80, -.42).normalize(), rim = new Vector3(-.18, .575, .355);
+    const REACH = .56, DIP = .445, LONG = .42, way = new Vector3(.70, .80, -.40).normalize(), rim = new Vector3(-.18, .575, .355);
     const clip = rig.loop("Brew", 9, t => {
       const round = t * 5 * TAU, breath = wave(t * 3);
       const p = stand(rig, .04 + .006 * breath, { lean: 10 });
       p.hips[1] = 2 * Math.sin(round); p.hips[3] = .010 * Math.sin(round); p.chest[1] = -9 + 3 * Math.sin(round); p.head = [2 + 2 * breath, 9 + 4 * Math.sin(round - .6), 4 * wave(t)];
-      const u = way.clone().add(new Vector3(.05 * Math.sin(round - .5), 0, .05 * Math.cos(round - .5))).normalize();
-      const foot = new Vector3(.03 + .08 * Math.sin(round), DIP, REACH - .07 + .08 * Math.cos(round));
+      const u = way.clone().add(new Vector3(-.14 * Math.sin(round - .5), 0, -.14 * Math.cos(round - .5))).normalize();
+      const foot = new Vector3(.01 + .08 * Math.sin(round), DIP, REACH - .05 + .08 * Math.cos(round));
       hand(rig, p, "L", FIST, [.092, 0, .034], foot.addScaledVector(u, LONG), turn("L", FIST, new Vector3(-.6, -.1, .8), u), new Vector3(.8, -.6, -.4));
       hand(rig, p, "R", FIST, [.092, 0, .034], rim, turn("R", FIST, new Vector3(.67, .15, .74), new Vector3(.74, 0, -.67)), new Vector3(-.9, .1, -.5));
       for (const [s, side] of SIDES) bend(rig, p, ["leg" + side, "shin" + side, "foot" + side], rig.at("foot" + side).clone().add(new Vector3(s * .03, 0, s * .04).multiplyScalar(rig.scale)), new Vector3(s * .25, 0, 1), 0, s * 8);
@@ -145,14 +146,15 @@ const MOVES = {
     }, 180);
     return Object.assign(clip, { reach: REACH * rig.scale });
   },
-  // Sat on the ground with its log: knocks on the earth with it, then holds it up and turns it over.
+  // Sat on the ground with its log: knocks on the earth with it, then holds it up and turns it over. The
+  // other fist stands on the ground beside its foot; both keep outside the feet.
   play: rig => rig.loop("Play", 10, t => {
     const tap = ease(t, [[0, 0], [.05, 1], [.09, 0], [.14, 0], [.19, 1], [.23, 0], [.28, 0], [.33, 1], [.37, 0], [1, 0]]), up = ease(t, [[0, 0], [.42, 0], [.54, 1], [.84, 1], [.96, 0], [1, 0]]), over = ease(t, [[0, 0], [.54, 0], [.64, 1], [.74, -1], [.84, 0], [1, 0]]), breath = wave(t * 3);
     const p = { root: [0, 0, 0, 0, 0, 0], hips: [-46, 0, 1.5 * wave(t), 0, -.25, .06], chest: [12 + 1.5 * breath - 4 * up, -6 - 4 * up, 0], head: [64 - 6 * up + 3 * tap, -12 + 4 * over, 8 * over] };
     for (const [s, side] of SIDES) bend(rig, p, ["leg" + side, "shin" + side, "foot" + side], new Vector3(s * .34, .10, .04).multiplyScalar(rig.scale), new Vector3(s * .5, 1, .1), -38, s * 24);
     const s3 = (x, y, z) => new Vector3(x, y, z).multiplyScalar(rig.scale);
-    rig.grasp(p, s3(-.36 + .10 * up, .30 + .05 * tap + .22 * up, .24 + .04 * up), [-24 * tap - 40 * up + 6, 16 * up, 75 * over], ["armR", "foreR", "handR"], out(-1));
-    rig.grasp(p, s3(.46, .30, .14 + .01 * breath), [20, -12, 0], ["armL", "foreL", "handL"], out(1));
+    rig.grasp(p, s3(-.70, .29 + .05 * tap + .09 * up, .18 + .22 * up), [-24 * tap - 40 * up + 6, 16 * up, 75 * over], ["armR", "foreR", "handR"], out(-1));
+    rig.grasp(p, s3(.66, .215, -.06), [0, 20, 0], ["armL", "foreL", "handL"], out(1));
     return p;
   }, 160),
   // ---- won ----

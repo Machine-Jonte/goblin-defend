@@ -50,5 +50,29 @@ const flip = ([x, y, z]) => [-x, y, z];
   assert(wide > .3, "the orc never holds its hands out");
 }
 
+// How close the points of the model on some joints come to those on others, in model units, over a whole move.
+function gap(name, what, from, to) {
+  const {root, rig, dress} = CREATURES[name](true), mixer = new THREE.AnimationMixer(root), clip = move(name, what, rig), a = new THREE.Vector3();
+  let mesh, least = Infinity;
+  root.traverse(o => { if (o.isSkinnedMesh) mesh = o; });
+  mesh.geometry = dress({camp: 1});
+  mixer.clipAction(clip).play();
+  const {skinIndex, skinWeight, position} = mesh.geometry.attributes, on = joints => Array.from({length: position.count}, (_, i) => i).filter(i => [0, 1, 2, 3].some(k => skinWeight.getComponent(i, k) > .5 && joints.test(mesh.skeleton.bones[skinIndex.getComponent(i, k)].name)));
+  const [near, far] = [on(from), on(to)];
+  assert(near.length && far.length, `${name}: no points on ${from} or ${to}`);
+  for (let i = 0; i < 50; i++) {
+    mixer.setTime(i / 50 * clip.duration), root.updateMatrixWorld(true);
+    const others = far.map(k => mesh.getVertexPosition(k, new THREE.Vector3()));
+    for (const k of near) { mesh.getVertexPosition(k, a); for (const b of others) least = Math.min(least, a.distanceToSquared(b)); }
+  }
+  return Math.sqrt(least) / rig.scale;
+}
+// Nothing goes through anything: the shaman's stirring arm and its head, the sitting troll's fists and its feet.
+for (const [name, what, from, to] of [["shaman", "brew", /^(fore|hand)L$/, /^(head|ear[LR])$/], ["troll", "play", /^handL$/, /^(leg|shin|foot)L$/], ["troll", "play", /^handR$/, /^(leg|shin|foot)R$/]]) {
+  const least = gap(name, what, from, to);
+  if (process.env.SHOW) console.log(name, from, least);
+  assert(least > .02, `the ${name}'s ${from} comes within ${least} of its ${to}`);
+}
+
 // Only by the camp fire: in a match the shaman has its staff, and neither has wrists.
 for (const name of ["shaman", "orc"]) assert(!CREATURES[name]().root.getObjectByName("handL"), `the ${name} of a match has the camp's hands`);

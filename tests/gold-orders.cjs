@@ -178,31 +178,30 @@ class Node {
   sync(panel, node("DIV", {}, node("P"), node("BUTTON", {class: "begin"}, node("#text", "1")), node("I")));
   assert.deepEqual(panel.childNodes.map(child => child.nodeName), ["P", "BUTTON", "I"]);
 }
-// The Training Ground's own panel: what is picked stays in sight when training it makes
-// the text below grow, and nothing scrolls while the player looks around.
+// The Training Ground's own panel shows everything at once: it is drawn smaller when it
+// would not fit, and does not jump about while the player looks around.
 {
   const path = require("node:path"), loaded = {exports: {}};
   const {outputFiles: [{text}]} = require("esbuild").buildSync({entryPoints: [path.join(__dirname, "../src/ui/hud.js")], bundle: true, format: "cjs",
     write: false, platform: "node", loader: {".txt": "text"}, external: ["../../index.jsx"], jsx: "automatic"});
   const part = more => ({hidden: false, dataset: {}, childNodes: [], querySelectorAll: () => [], setAttribute() {}, ...more});
-  const shown = [], about = part({offsetHeight: 90}), begin = part();
-  const pick = key => part({closest: () => part({scrollIntoView: () => shown.push("shaman")}), scrollIntoView: () => shown.push(key)});
-  const parts = {"#training .about": about, "#training .begin": begin, "#training .place": null,
-    "#training .roster": part({querySelector: query => pick(query.match(/"(.*)"/)[1])})};
+  let scale;
+  const begin = part(), panel = part({offsetTop: 92, offsetHeight: 400, style: {setProperty: (name, value) => scale = value}});
+  const parts = {"#training": panel, "#training .begin": begin, "#training .place": null};
   const page = {createElement: () => ({content: {childNodes: []}, getContext: () => null})};
-  new Function("module", "exports", "require", "document", text.replace(/function unitPicture\(.*\{/, "$& return key;"))(loaded, loaded.exports, name => name.endsWith("index.jsx") ? {} : require(name), page);
+  new Function("module", "exports", "require", "document", "window", text.replace(/function unitPicture\(.*\{/, "$& return key;"))(loaded, loaded.exports, name => name.endsWith("index.jsx") ? {} : require(name), page, {innerWidth: 360, innerHeight: 600});
   const field = new Field(1), orders = [];
   field.gold = 1e4;
   field.build(9, 12, "training");
   const hud = Object.assign(Object.create(loaded.exports.Hud.prototype), {own: field, army: {round: 1}, trainSel: "shaman.power",
     h: {train: key => orders.push(key)}, q: query => query in parts ? parts[query] : parts[query] = part({querySelector: () => part()})});
   hud.train(field);
-  assert.deepEqual(shown.splice(0), ["shaman", "shaman.power"]);
-  field.gold += 5, hud.train(field);
-  assert.deepEqual(shown, [], "More gold moves nothing");
+  assert.equal(scale, 1);
   begin.onclick();
   assert.deepEqual(orders, ["shaman.power"]);
-  field.train("shaman.power"), about.offsetHeight = 118, hud.train(field);
-  assert.deepEqual(shown, ["shaman", "shaman.power"], "Trained, it is still in sight");
+  field.train("shaman.power"), panel.offsetHeight = 625, hud.train(field);
+  assert.equal(scale, .8, "Grown past the screen, it is drawn smaller");
+  field.gold += 5, panel.offsetHeight = 510, hud.train(field);
+  assert.equal(scale, .8, "It does not grow back under the finger");
 }
 console.log("PASS: two purses, orders shown and refused at once for player 2, steady numbers, steady buttons, every lesson paid once over a bad connection.");

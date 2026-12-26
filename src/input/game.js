@@ -243,9 +243,9 @@ export const Game = class {
     } else this.hud.hint("");
   }
   openPopup(e) {
-    this.popupTower = e;
     // A large building opens what is done in it.
-    if (TOWERS[e.type].single) return this.popupTower = null, void this.hud.showBuilding(e.type);
+    if (TOWERS[e.type].single) return this.closePopup(), void this.hud.showBuilding(e.type);
+    this.popupTower = e;
     let t = this.world.toScreen(new Vector3(colX(e.c), 1.2, rowZ(e.r)));
     this.hud.popup(t, e, this.match.field), this.view.showGhost({
       c: e.c,
@@ -253,7 +253,9 @@ export const Game = class {
     }, null, true, TOWERS[e.type].lv[e.lvl].range);
   }
   closePopup() {
-    this.popupTower && (this.popupTower = null, this.hud.popup(null), this.view.showGhost(null));
+    if (this.popupTower) this.popupTower = null, this.view.showGhost(null);
+    // Even with no tower on record: a pop-up left behind could never be closed.
+    if (this.hud?.popupOpen) this.hud.popup(null);
   }
   input() {
     let e = {
@@ -310,9 +312,9 @@ export const Game = class {
   }
   tap(e, t, spot = e) {
     let n = this.match;
-    if (!n || !this.mineShown()) return;
     // A tap beside an open panel closes it.
     if (this.hud.panelOpen) return void this.hud.closePanels();
+    if (!n || !this.mineShown()) return;
     let i = n.field,
       s = e && i.towerAt(e.c, e.r);
     if (s && !i.canReplace(s.i, this.buildType)) {
