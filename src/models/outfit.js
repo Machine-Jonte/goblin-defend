@@ -2,7 +2,7 @@
 // robes and wings. Left is drawn and mirrored, as in figure.js.
 import { METAL, GLOW } from "./kit.js";
 import { between, corners, cross, flip, hoops, minus, plus, unit } from "./cut.js";
-import { TAU, brow, fingers, flesh, foot, mirrored, palm } from "./figure.js";
+import { TAU, TOOTH, brow, ear, fingers, flesh, foot, mirrored, palm } from "./figure.js";
 
 const DARK = 0x1c1016, RAD = Math.PI / 180;
 
@@ -78,7 +78,7 @@ export function spine(k, color, path, r) {
 export function rock(k, color, at, [w, h, d], o = {}) {
   const n = o.n || 14, bumps = o.bumps ?? .07, seed = k.random() * 9, rows = o.rows || [[-.5, .55], [-.44, .80], [-.26, .97], [.02, 1], [.28, .95], [.44, .78], [.5, .52]];
   return k.skin(color, rows.map(([y, r], j) => Array.from({ length: n }, (_, i) => {
-    const a = (i + .5) / n * TAU, c = Math.cos(a), s = Math.sin(a), q = (Math.abs(c) ** 3.2 + Math.abs(s) ** 3.2) ** (-1 / 3.2), k = 1 + bumps * (Math.sin(a * 2 + seed + j * .7) + .7 * Math.sin(a * 3 - seed * 2 + j)), top = 1 + ((o.top ?? 1) - 1) * (y + .5);
+    const a = (i + .5) / n * TAU, c = Math.cos(a), s = Math.sin(a), q = (Math.abs(c) ** 2.7 + Math.abs(s) ** 2.7) ** (-1 / 2.7), k = 1 + bumps * (Math.sin(a * 2 + seed + j * .7) + .7 * Math.sin(a * 3 - seed * 2 + j)), top = 1 + ((o.top ?? 1) - 1) * (y + .5);
     return [c * q * r * k * top * w / 2, (y + bumps * .5 * Math.sin(a * 2 + seed * 3)) * h, s * q * r * k * top * d / 2];
   })), { at, rot: o.rot, mat: o.mat, jitter: o.jitter ?? .08, tip: o.tip });
 }
@@ -96,10 +96,10 @@ export function sheet(k, color, rows, back, o = {}) {
 // Hangs from a belt and ends ragged: `long` down from `at`, turned `turn` degrees.
 export function flap(k, color, [x, y, z], turn, w, long, o = {}) {
   const n = 7, ragged = o.ragged || [.04, -.05, .02, -.10, .03, -.04, .05], a = turn * RAD, lean = o.lean ?? .16, hem = o.hem;
-  sheet(k, (c, m, i) => hem != null && c[1] < y - long * .80 ? hem : color, [0, .3, .6, .84, 1].map((t, r) => Array.from({ length: n }, (_, i) => {
+  sheet(k, hem == null ? color : (c, m, i) => i >= 6 * n ? hem : color, [0, .3, .6, .84, 1].map((t, r) => Array.from({ length: n }, (_, i) => {
     const u = i / (n - 1) * 2 - 1, side = u * w * (1 + (o.flare ?? .1) * t), out = lean * long * t + .014 * Math.cos(u * 5) * t - .10 * w * u * u;
     return [x + side * Math.cos(a) + out * Math.sin(a), y - long * t - (r === 4 ? ragged[i] * long : 0), z - side * Math.sin(a) + out * Math.cos(a)];
-  })), [-.014 * Math.sin(a), 0, -.014 * Math.cos(a)], { edge: 80 });
+  })), [-.014 * Math.sin(a), 0, -.014 * Math.cos(a)], { edge: 80, crisp: hem != null });
 }
 // A cloak that bends over two hinges, so it swings without a cloth simulation.
 export function cape(k, color, tip, [y, z], w, h, lining) {
@@ -118,7 +118,7 @@ export const swing = (p, t, wave, still, a = 1) => {
 // A robe down to the ground in folds: rows of [height, half width, depth] from the waist to the hem.
 export function robe(k, color, tip, rows, o = {}) {
   const n = 32, last = rows.length - 1, ring = ([y, x, z], i, inside = 0) => Array.from({ length: n }, (_, j) => {
-    const a = j / n * TAU, r = 1 + (o.folds ?? .045) * (i / last) * Math.cos(a * 8) - inside;
+    const a = j / n * TAU, r = 1 + (o.folds ?? .045) * (i / last) * Math.cos(a * 8) * (o.flat ? 1 - Math.max(0, Math.cos(a)) ** 8 : 1) - inside;
     return [Math.sin(a) * x * r, y + (i === last && !inside ? o.hem?.(j) || 0 : 0), Math.cos(a) * z * r];
   });
   k.skin((c, m) => c[1] < rows[last][0] + (rows[0][0] - rows[last][0]) * .38 ? color : tip, rows.map((r, i) => ring(r, i)), { ends: [true, false] });
@@ -200,19 +200,26 @@ export function forged(k, build, tip) {
 }
 // A cord, a crack or a rim lying on the front of `part`, through points in x and y.
 export const line = (k, part, color, path, r, o = {}) => k.limb(color, path.map(([x, y]) => face(k, part, x, y, o.lift || 0)), path.map((_, i) => o.taper && (!i || i === path.length - 1) ? r * .3 : r), { n: 6, soft: 1, ...o });
+// A plate hanging from [x, y, z], turned `turn` about the body and `lean` out from it.
+export function tasset(k, color, [x, y, z], turn, lean, w, l, o = {}) {
+  const c = Math.cos(turn * RAD), v = Math.sin(turn * RAD), at = (u, t, d) => { const out = lean * t * l + d - .22 * w * u * u; return [x + u * w * c + out * v, y - t * l, z - u * w * v + out * c]; };
+  const half = [[1, 0], [1.08, .35], [1.04, .72], [.55, .90]], outline = corners([[0, 0], ...half, [0, 1.08], ...half.slice().reverse().map(([u, t]) => [-u, t])], 16);
+  k.skin(color, [[.94, -.010], [1, .002], [.93, .013], [.45, .022]].map(([q, d]) => outline.map(([u, t]) => at(u * q, .5 + (t - .5) * q, d))), { mat: METAL, edge: 60, ...o });
+}
 export const crystal = (k, color, a, b, r, o = {}) => k.limb(color, [between(a, b, -.1), between(a, b, .62), b], [r * .78, r, 0], { n: 6, mat: GLOW, jitter: .12, edge: 30, ...o });
 export const horn = (k, color, path, r, tip) => k.limb(color, path, path.map((_, i) => i === path.length - 1 ? 0 : r * (1 - .75 * (i / (path.length - 1)) ** 1.3)), { n: 9, soft: 1, tip });
 // A greave from the knee to the ankle with a cop over the knee, and a shoe of plates.
-export function greave(k, s, side, color, tip, cop, r, [w, h, l], edge = color) {
+export function greave(k, s, side, color, tip, cop, r, [w, h, l], edge = color, o = {}) {
   const { leg, shin, foot: ankle } = k.b, at = p => flip(p, s);
   forged(k, () => {
     flesh(k.on("shin" + side), color, [leg, shin, ankle], [[.94, .92], [1.0, 1.02], [1.3, 1.06], [1.7, .88], [1.98, .92], [2.0, .78]].map(([t, q]) => [t, r * q]), s, { n: 14 });
-    k.limb(cop, [plus(at(shin), [0, .012, r * .62]), plus(at(shin), [0, .012, r * 1.0]), plus(at(shin), [0, .012, r * 1.22])], [r * .78, r * .62, r * .16], { n: 10 });
+    k.limb(cop, [plus(at(shin), [0, .012, r * .62]), plus(at(shin), [0, .012, r * 1.0]), plus(at(shin), [0, .012, r * 1.22])], [r * .78, r * .62, r * .16], { n: 10, tip: cop });
     k.on("foot" + side);
     const [x, , z] = at(ankle), slice = (d, wide, high) => Array.from({ length: 14 }, (_, i) => { const a = i / 14 * TAU, c = Math.cos(a), v = Math.sin(a); return [x + Math.sign(c) * Math.abs(c) ** .8 * w * wide / 2, Math.max(.004, h * high * (.5 + .5 * v) * 1.08), z + d * l]; });
     k.skin(color, [slice(-.36, .55, .7), slice(-.30, .82, 1), slice(-.08, .92, 1.25), slice(.06, .96, 1.05)], { edge: 60 });
     k.skin(edge, [slice(.02, 1.0, 1.04), slice(.05, 1.06, 1.04), slice(.22, 1.08, .84), slice(.24, 1.0, .78)], { edge: 60 });
     k.skin(color, [slice(.20, .98, .80), slice(.36, 1.0, .66), slice(.50, .86, .52), slice(.60, .54, .36), slice(.63, .2, .2)], { edge: 60 });
+    if (o.spike) k.limb(edge, [[x, h * .28, z + l * .52], [x, h * .34, z + l * .66], [x, h * .62, z + l * .92]], [w * .30, w * .22, 0], { n: 8, soft: 1 });
   }, tip);
 }
 // A cape over the shoulders: rows of [height, half width, depth] from its hem to the neck.
@@ -231,4 +238,18 @@ export function littleSkull(k, color, glow, at, size, dark = DARK) {
   patch(k, bone, dark, [[0, .955], [.028, .905], [-.028, .905]], .012);
   k.both(s => { patch(k, bone, dark, oval(s * .090, .995, .058, .044, s * 12, 9), .010); k.ball(glow, face(k, bone, s * .090, .993, .010), [.034, .026, .016], { mat: GLOW, detail: 1 }); });
   return k.placed(from, plus(at, [0, -1.0 * size, -.05 * size]), [0, 0, 0], size);
+}
+// A long ear of the goblins' kind with its root at `at`, `q` times the Ghoul's.
+const EAR = [[[0, 0, 0], [0, 1, -.25], .046, .018], [[.054, .020, -.012], [-.12, 1, -.52], .076, .022], [[.114, .042, -.028], [-.22, 1, -.75], .094, .023], [[.180, .075, -.048], [-.24, 1, -.78], .084, .021], [[.250, .118, -.072], [-.25, 1, -.80], .058, .016], [[.319, .164, -.098], [-.25, 1, -.80], .028, .009]];
+export const longEar = (k, s, at, q, skin, inner) => ear(k, s, EAR.map(([p, up, h, d]) => [plus(at, p, q), up, h * q, d * q]), plus(at, [.386, .206, -.124], q), skin, inner);
+// A mouth open across the front of `part`: `teeth` are [where from -1 to 1, half width, height],
+// which hang down where the height is below nought.
+export function mouth(k, part, { y, wide, bend, up, down, color, lip, teeth, tooth = TOOTH, r = .013 }) {
+  const steps = [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1], fall = u => 1 - Math.abs(u) ** 2.6, at = (u, h) => [u * wide, y + bend * u * u + h * fall(u)];
+  patch(k, part, color, [...steps.map(u => at(u, up)), ...steps.slice(1, -1).reverse().map(u => at(u, -down))], .004);
+  if (lip != null) k.limb(lip, steps.map(u => face(k, part, ...at(u * .98, -down - .004), .001)), steps.map(u => r * (1 - .54 * u * u)), { n: 6 });
+  for (const [u, w, h] of teeth) {
+    const [x, v] = at(u, h > 0 ? -down : up);
+    k.limb(tooth, [face(k, part, x, v, .004), face(k, part, x, v + h * .5, .013), face(k, part, x, v + h, .014)], [w, w * .8, 0], { n: 5, jitter: .02 });
+  }
 }

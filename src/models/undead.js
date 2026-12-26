@@ -2,7 +2,7 @@
 import { biped, floater, METAL, GLOW } from "./kit.js";
 import { Cut, between, corners, flip, hoop, hoops, levels, minus, plus, unit } from "./cut.js";
 import { TAU, TOOTH, band, boot, brow, ear, eye, figure, fingers, flesh, fold, foot, mirrored, palm } from "./figure.js";
-import { blade, bone, cape, crystal, face, flap, forged, greave, grip, horn, limbs, line, littleSkull, mantle, oval, patch, pauldron, ribs, robe, skull, sleeve, spine, swing, trunk } from "./outfit.js";
+import { blade, bone, cape, crystal, face, flap, forged, greave, grip, horn, limbs, line, littleSkull, longEar, mantle, mouth, oval, patch, pauldron, ribs, robe, skull, sleeve, spine, swing, tasset, trunk } from "./outfit.js";
 
 const IVORY = 0xd9cfae, PALE = 0xf5eccd;
 
@@ -77,7 +77,7 @@ function sword(k, at, leather, guard, steel) {
   blade(k, steel, at, [[-w, .075], [w, .075], [w * 1.04, .20], [w * 1.0, .255], [w * .62, .272], [w * 1.0, .30], [w * .98, .40], [w * .58, .418], [w * .92, .44], [w * .50, L + .03], [-w * .10, L + .085], [-w * .70, L], [-w * .98, .40], [-w * .72, .345], [-w * 1.02, .32], [-w, .20]], .013);
 }
 
-const GHOUL = mirrored([
+export const GHOUL = mirrored([
   [.790, [[0, .100], [.046, .092], [.076, .06], [.084, .01], [.070, -.05], [.042, -.09], [0, -.105]]],
   [.835, [[0, .235], [.070, .215], [.135, .15], [.155, .06], [.140, -.05], [.09, -.13], [0, -.155]]],
   [.885, [[0, .256], [.090, .234], [.175, .162], [.195, .06], [.180, -.07], [.115, -.16], [0, -.185]]],
@@ -100,19 +100,13 @@ export function ghoul() {
   k.on("head").skin((c, n) => c[1] < .87 && n[2] > .5 ? pale : skin, head);
   const skull = k.parts.at(-1);
   k.limb((c, n) => c[2] > .33 && n[1] > -.2 ? pale : skin, [[0, 1.020, .190], [0, 1.012, .250], [0, .990, .306], [0, .958, .338], [0, .930, .330]], [[.030, .028], [.040, .038], [.050, .044], [.045, .036], 0], { n: 12, ref: [1, 0, 0], soft: 1 });
-  const grin = (u, h) => { const y = .872 + .050 * u * u, t = h * (1 - Math.abs(u) ** 2.6); return [u * .150, y + t]; }, steps = [-1, -.75, -.5, -.25, 0, .25, .5, .75, 1];
-  patch(k, skull, 0x35101a, [...steps.map(u => grin(u, .024)), ...steps.slice(1, -1).reverse().map(u => grin(u, -.030))], .004);
-  k.limb(dark, steps.map(u => face(k, skull, u * .146, .872 + .050 * u * u - .034 * (1 - Math.abs(u) ** 2.6), .001)), steps.map(u => .013 - .007 * u * u), { n: 6 });
-  for (const [u, w, h] of [[-.72, .013, .036], [-.36, .012, .030], [.10, .011, .026], [.50, .012, .032], [.80, .012, .036], [-.52, .011, -.028], [-.16, .011, -.026], [.30, .011, -.028], [.66, .011, -.026]]) {
-    const [x, y] = grin(u, h > 0 ? -.030 : .024), a = face(k, skull, x, y, .004), b = face(k, skull, x, y + h * .5, .013);
-    k.limb(TOOTH, [a, b, face(k, skull, x, y + h, .014)], [w, w * .8, 0], { n: 5, jitter: .02 });
-  }
+  mouth(k, skull, { y: .872, wide: .150, bend: .050, up: .024, down: .030, color: 0x35101a, lip: dark, teeth: [[-.72, .013, .036], [-.36, .012, .030], [.10, .011, .026], [.50, .012, .032], [.80, .012, .036], [-.52, .011, -.028], [-.16, .011, -.026], [.30, .011, -.028], [.66, .011, -.026]] });
   k.both((s, side) => {
     eye(k, s, [.098, .992, .182], [.40, .05, 1], 1.16, 0xffe6a0, { blank: true, ink: 0x141c10, lid: [[-.052, -.022], [-.034, .010], [.010, .024], [.038, .032], [.054, .034], [.050, .006], [.020, -.020], [-.022, -.030]] });
     brow(k, s, dark, [[.010, .240, 1.006, .014, .022], [.048, .236, 1.020, .021, .032], [.092, .218, 1.040, .025, .034], [.144, .172, 1.060, .022, .026], [.204, .092, 1.076, .008, .008]]);
     fold(k, s, dark, [[.044, .960, .206], [.086, .952, .206], [.130, .962, .184], [.168, .984, .146]], .010);
     k.ball(skin, [s * .150, .915, .150], [.058, .036, .040], { tip: pale });
-    ear(k.on("head", "ear" + side, .1), s, [[[.186, .970, .010], [0, 1, -.25], .046, .018], [[.240, .990, -.002], [-.12, 1, -.52], .076, .022], [[.300, 1.012, -.018], [-.22, 1, -.75], .094, .023], [[.366, 1.045, -.038], [-.24, 1, -.78], .084, .021], [[.436, 1.088, -.062], [-.25, 1, -.80], .058, .016], [[.505, 1.134, -.088], [-.25, 1, -.80], .028, .009]], [.572, 1.176, -.114], skin, 0xb0563c);
+    longEar(k.on("head", "ear" + side, .1), s, [.186, .970, .010], 1, skin, 0xb0563c);
     k.on("head").ball(dark, [s * .10, 1.120 - (s > 0 ? 0 : .02), .085], [.024, .012, .024]);
   });
   // A rag round the neck, its knot behind.
@@ -128,7 +122,10 @@ export function ghoul() {
   band(k.on("hips"), 0xb08a54, [0, .432, .008], .156, .020, 24, 5, { deep: .92, uneven: .12 });
   k.limb(0x5b3218, [[.110, .446, .125], [.112, .436, .140], [.114, .395, .152], [.112, .375, .140]], [0, .030, .032, 0], { n: 7 });
   k.both((s, side) => {
-    const joints = [k.b.arm, k.b.fore, k.b.hand];
+    const joints = [k.b.arm, k.b.fore, k.b.hand], { leg, shin } = k.b;
+    flesh(k.on("chest", "arm" + side, "fore" + side, .09), dark, joints, [[-.1, .070], [.3, .092], [.7, .080], [1, .074], [1.3, .078]], s, { n: 12 });
+    flesh(k.on("hips", "leg" + side, "shin" + side, .08), dark, [leg, shin], [[-.2, .086], [.15, .108], [.6, .100], [1.02, .080]], s, { n: 12 });
+    fingers(k.on("fore" + side), s, s > 0 ? palm(k.b.fore, k.b.hand, 1.30) : palm(k.b.fore, k.b.hand, 1.30, [.05, .45, 1]), dark, false);
     flesh(k.on("fore" + side), wrap, joints, [[1.56, .056], [1.58, .066], [1.70, .068], [1.72, .060], [1.74, .066], [1.86, .062], [1.90, .052]], s, { n: 12 });
   });
   return k.creature("gd2-ghoul", 1.3, biped({
@@ -190,9 +187,9 @@ export function necromancer() {
   const cloth = 0x55278a, light = 0x8a4fc0, dark = 0x2f1450, gold = 0xe0a83a, glow = 0xc97bff, ivory = 0xeadfc0, red = 0xa22b38, wood = 0x5a3a22;
   k.joint("robe", "hips", [0, .42, 0]).joint("orb", "foreL", [.36, .74, .2]);
   k.both((s, side) => boot(k.on("foot" + side), s, k.b.foot, 0x3a2030, 0x1c1016, [1.0, .9, 1.05]));
-  robe(k.on("robe"), light, cloth, [[.475, .150, .135], [.40, .178, .165], [.30, .215, .204], [.19, .250, .243], [.10, .270, .268], [.055, .275, .274]], { trim: gold, folds: .035 });
-  flap(k, dark, [0, .465, .136], 0, .044, .375, { lean: .385, flare: .5, ragged: [0, 0, 0, 0, 0, 0, 0] });
-  for (const y of [.17, .26, .35]) k.ball(glow, [0, y, .316 - (y - .1) * .40], [.022, .022, .014], { mat: GLOW });
+  robe(k.on("robe"), light, cloth, [[.475, .150, .135], [.40, .178, .165], [.30, .215, .204], [.19, .250, .243], [.10, .270, .268], [.055, .275, .274]], { trim: gold, folds: .035, flat: true });
+  flap(k, dark, [0, .465, .150], 0, .046, .37, { lean: .415, flare: .5, ragged: [0, 0, 0, 0, 0, 0, 0] });
+  for (const y of [.17, .26, .35]) k.ball(glow, [0, y, .164 + (.465 - y) * .415], [.022, .022, .014], { mat: GLOW });
   band(k.on("hips"), 0x7a1f2c, [0, .468, 0], .160, .028, 24, 6, { deep: .90 });
   k.limb(gold, [[0, .468, .150], [0, .468, .178]], [.038, .030], { n: 10, mat: METAL });
   flap(k, red, [.092, .475, .130], 24, .040, .27, { lean: .34, ragged: [0, .03, .06, .10, .06, .03, 0], hem: gold });
@@ -241,10 +238,12 @@ export function necromancer() {
 export function deathknight() {
   const k = figure({ hips: [0, .4, 0], chest: [0, .55, 0], head: [0, .87, .05], arm: [.3, .83, 0], fore: [.41, .61, 0], hand: [.42, .42, .1], leg: [.13, .4, 0], shin: [.145, .23, .02], foot: [.15, .06, -.01] });
   const steel = 0x46536f, light = 0x8092b5, dark = 0x262c40, gold = 0xd9a03a, fire = 0xff5340, hot = 0xffa07a, cloth = 0x8c1d2e, bright = 0xc23440, black = 0x0d0a12;
-  cape(k, cloth, bright, [.90, -.17], .37, .76, 0x5c1220);
-  limbs(k, dark, null, { arm: 1.55, leg: 1.42, feet: false, hand: 1.30, loose: () => false });
+  cape(k, cloth, bright, [.90, -.20], .37, .76, 0x5c1220);
   k.both((s, side) => {
-    const joints = [k.b.arm, k.b.fore, k.b.hand];
+    const joints = [k.b.arm, k.b.fore, k.b.hand], { leg, shin } = k.b;
+    flesh(k.on("chest", "arm" + side, "fore" + side, .09), dark, joints, [[-.1, .070], [.3, .092], [.7, .080], [1, .074], [1.3, .078]], s, { n: 12 });
+    flesh(k.on("hips", "leg" + side, "shin" + side, .08), dark, [leg, shin], [[-.2, .086], [.15, .108], [.6, .100], [1.02, .080]], s, { n: 12 });
+    fingers(k.on("fore" + side), s, s > 0 ? palm(k.b.fore, k.b.hand, 1.30) : palm(k.b.fore, k.b.hand, 1.30, [.05, .45, 1]), dark, false);
     greave(k, s, side, steel, light, gold, .092, [.170, .100, .275]);
     forged(k, () => {
       k.on("fore" + side);
@@ -259,7 +258,7 @@ export function deathknight() {
     for (const [from, to, r] of [[[.36, .92, 0], [.505, 1.125, -.03], .050], [[.43, .885, .08], [.565, .985, .115], .036], [[.43, .885, -.08], [.565, .985, -.125], .036]]) k.limb(light, [between(from, to, -.1), between(from, to, .12), plus(between(from, to, .55), [.012, -.012, 0]), to].map(p => flip(p, s)), [r * 1.1, r, r * .55, 0], { n: 9, mat: METAL, soft: 1 });
   });
   k.on("hips").limb(dark, [[0, .31, 0], [0, .36, 0], [0, .45, 0], [0, .52, 0]], [[.150, .125], [.182, .155], [.186, .152], [.168, .140]], { n: 18, ref: [1, 0, 0], soft: 1 });
-  forged(k, () => { for (const [x, a, z] of [[.082, 12, .150], [.182, 62, .060], [.168, 122, -.080], [.070, 168, -.135]]) k.both(s => flap(k, steel, [s * x, .470, z], s * a, .080, .21, { lean: .30, hem: gold, ragged: [-.26, -.10, 0, .05, 0, -.10, -.26] })); }, light);
+  for (const [x, a, z] of [[.092, 18, .158], [.182, 66, .062], [.168, 122, -.070], [.070, 166, -.130]]) k.both(s => tasset(k, steel, [s * x, .478, z], s * a, .32, .078, .20, { tip: light }));
   flap(k, cloth, [0, .470, .172], 0, .052, .30, { lean: .16, hem: bright, ragged: [-.16, -.06, .02, .08, .02, -.06, -.16] });
   k.skin(gold, [[-.030, 1], [-.022, 1.09], [.022, 1.09], [.030, 1]].map(([y, q]) => hoop([0, .478 + y, 0], [0, 1, 0], .192 * q, .160 * q, 24, [1, 0, 0])), { wrap: false, ends: [false, false], mat: METAL });
   k.limb(gold, [[0, .478, .150], [0, .478, .188], [0, .478, .196]], [.044, .044, .034], { n: 6, mat: METAL, ref: [0, 1, 0], turn: 0 });
@@ -310,11 +309,11 @@ export function deathknight() {
 export function revenant() {
   const k = figure({ hips: [0, .44, 0], chest: [0, .58, 0], head: [0, .87, .06], arm: [.26, .82, 0], fore: [.37, .62, -.01], hand: [.39, .45, .1], leg: [.11, .44, 0], shin: [.125, .25, .03], foot: [.13, .06, -.01] });
   const ice = 0x4db9e6, frost = 0xc4f0ff, pale = 0xe4f6fb, steel = 0x4a6f8c, light = 0x86b3cc, dark = 0x223c54, glow = 0x7df0ff, cloth = 0x24557a, bright = 0x4d95bd;
-  cape(k, cloth, bright, [.88, -.16], .37, .78, 0x173a56);
+  cape(k, cloth, bright, [.90, -.19], .37, .78, 0x173a56);
   bones(k, pale, 0xffffff, { r: 1.35, foot: null, hands: false });
   k.both((s, side) => {
     const { arm, fore, hand, leg, shin, foot: ankle } = k.b;
-    greave(k, s, side, steel, light, light, .080, [.155, .095, .270]);
+    greave(k, s, side, steel, light, light, .080, [.155, .095, .250], steel, { spike: true });
     crystal(k.on("shin" + side), glow, [s * .127, .285, .100], [s * .140, .400, .175], .034);
     forged(k, () => {
       flesh(k.on("leg" + side), steel, [leg, shin, ankle], [[.12, .068], [.14, .084], [.40, .088], [.66, .070], [.68, .058]], s, { n: 14 });
