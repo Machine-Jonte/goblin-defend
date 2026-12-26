@@ -1,61 +1,46 @@
-// The two gates: the horned skull the goblins come out of, and the arch
-// of boughs they must not reach. Both are built round the same opening, which
-// stays clear: .84 to each side, straight to 1.62 and a half circle above that.
+// The two ends of the board: the cave the goblins come out of, and the arch of
+// boughs they must not reach. The arch is built round an opening that stays clear:
+// .84 to each side, straight to 1.62 and a half circle above that. The cave's is
+// 1.1 to each side and 2.5 high, for the biggest of them.
 import { Group, Mesh } from "../vendor/three/three.module.js";
-import { Kit, unitMaterial, METAL, GLOW } from "./kit.js";
+import { Kit, unitMaterial } from "./kit.js";
 import { rope, MOSS } from "./parts.js";
 import { group, skull } from "./scenery.js";
 
-const TAU = Math.PI * 2, DEG = 180 / Math.PI;
-const BONE = 0xe9dcbb, BONEDARK = 0x7a5a45, LAVA = 0xff5a1c, HOT = 0xffb84a, BASALT = 0x34283f, BASALTTIP = 0x6d5878;
-const GOLD = 0xe8b13c;
+const DEG = 180 / Math.PI;
+const ROCK = 0x57564f, ROCKDARK = 0x43443f, ROCKTIP = 0x98968a, MOSSDEEP = 0x33502c, MOSSLIGHT = 0x63803f;
 
-export function skullGate() {
+// A mossy outcrop, open at the front. Seen from high above, so the brow over the
+// mouth sits back from its sides and the dark between them shows.
+export function caveMouth() {
   const k = new Kit();
   k.seed = 19;
-  // Rough basalt legs, and seven leaning stones over the opening with fire between them.
+  const rock = (x, y, z, w, h, d, o = {}) => k.ball(o.dark ? ROCKDARK : ROCK, [x, y, z], [w, h, d], { rough: .3, tip: ROCKTIP, jitter: .1, rot: [0, k.random() * 90, 0], ...o });
+  const moss = (x, y, z, r, flat = .3) => k.ball(MOSSDEEP, [x, y, z], [r, r * flat, r * .8], { rough: .5, detail: 2, tip: MOSSLIGHT, jitter: .14 });
   k.both(s => {
-    k.loft(BASALT, [[-.25, .62, .56], [.35, .5, .44], [1, .46, .42], [1.72, .47, .42]], { at: [s * 1.35, 0, 0], n: 7, turn: s * .3, tip: BASALTTIP, jitter: .13 });
-    k.ball(BASALT, [s * 1.72, .12, .12], [.4, .42, .4], { rough: .35, tip: BASALTTIP, jitter: .12 });
-    k.ball(0x2a2034, [s * 1.5, .2, -.42], [.46, .62, .4], { rough: .35, tip: BASALTTIP, jitter: .12 });
-    // Cracks down the legs.
-    k.tube(LAVA, [[s * 1.5, .1, .5], [s * 1.36, .5, .46], [s * 1.5, .86, .44], [s * 1.34, 1.3, .43], [s * 1.42, 1.66, .42]], [.05, .035, .045, .03, .012], { n: 4, mat: GLOW, jitter: 0, tip: HOT });
-    k.tube(LAVA, [[s * 1.36, .5, .46], [s * 1.18, .74, .44], [s * 1.1, .98, .42]], [.028, .024, 0], { n: 4, mat: GLOW, jitter: 0 });
+    // The cheeks of the mouth: stacked slabs, straight on the inside.
+    for (const [y, x, w, d, turn] of [[.35, 1.72, 1.15, 1.7, 4], [1.08, 1.68, 1.05, 1.5, -5], [1.78, 1.66, 1.1, 1.35, 6], [2.42, 1.62, 1.1, 1.05, -4]]) k.box(y > 1 ? ROCK : ROCKDARK, [s * x, y, -.98 + (1.7 - d) * -.3], [w, .82, d], { rot: [0, s * turn, (k.random() - .5) * 5], chamfer: .16, top: [.92, .9], tip: ROCKTIP, jitter: .12 });
+    // The outcrop falling away to the side.
+    rock(s * 2.6, .8, -1.25, .85, 1.35, .8); rock(s * 3.45, .45, -1.15, .8, .95, .7); rock(s * 4.25, .15, -1.35, .7, .65, .6, { dark: true });
+    rock(s * 3.2, 1.35, -2.3, 1.1, 1.3, 1); rock(s * 4.4, .7, -2.5, .95, .95, .9); rock(s * 2.2, 2.2, -2.2, 1, 1, .95, { dark: true });
+    rock(s * 2.55, .02, -.32, .32, .26, .28); rock(s * 3.05, 0, -.42, .22, .18, .2, { dark: true }); rock(s * 1.42, .02, -.02, .2, .2, .2);
+    moss(s * 2.6, 2.02, -1.2, .56); moss(s * 3.45, 1.28, -1.1, .5); moss(s * 3.25, 2.52, -2.25, .75); moss(s * 4.35, 1.5, -2.45, .62); moss(s * 1.75, 2.86, -.85, .42); moss(s * 4.2, .7, -1.3, .4);
+    // Teeth of stone hanging in the dark.
+    for (const [x, h] of [[.36, .3], [.72, .46], [1.0, .3]]) k.spike(ROCKDARK, [s * x, 2.62, -1.02], [s * x, 2.62 - h, -.98], .11, { n: 5, tip: ROCK });
   });
-  for (let i = 0; i < 7; i++) {
-    const a = (i + .5) / 7 * Math.PI, R = 1.23 + (i % 2) * .05, tilt = (k.random() - .5) * 9;
-    k.box(i % 2 ? BASALT : 0x3d2f49, [Math.cos(a) * R, 1.62 + Math.sin(a) * R, -.02], [.56, .7, .82 + k.random() * .16], { rot: [0, tilt * .4, a * DEG - 90 + tilt], top: [1.12, .92], chamfer: .1, tip: BASALTTIP, jitter: .12 });
+  // The brow, and the hill going up behind it.
+  k.box(ROCK, [-.62, 2.92, -1.45], [1.75, .82, 1.15], { rot: [6, 5, 5], chamfer: .2, top: [.9, .82], tip: ROCKTIP, jitter: .12 });
+  k.box(ROCKDARK, [.82, 2.9, -1.42], [1.6, .76, 1.05], { rot: [5, -7, -6], chamfer: .2, top: [.9, .82], tip: ROCKTIP, jitter: .12 });
+  rock(-.9, 3.05, -2.45, 1.15, .95, .9); rock(.75, 3.1, -2.6, 1.2, .9, .95, { dark: true }); rock(.1, 3.3, -1.95, .55, .4, .45);
+  moss(-.75, 3.4, -1.55, .62); moss(.95, 3.36, -1.5, .5); moss(-.95, 3.95, -2.45, .8); moss(.8, 3.96, -2.55, .85); moss(.12, 3.68, -1.95, .35);
+  // Ivy over the edge.
+  for (const [x, l] of [[-1.25, .75], [-.88, .5], [-.3, .3], [.45, .42], [1.05, .85], [1.35, .55]]) {
+    k.tube(0x3c5229, [[x, 3.28, -1.2], [x + .03, 3.1, -.82], [x - .02, 3.02 - l * .5, -.72], [x + .04, 3 - l, -.74]], [.03, .03, .025, 0], { n: 4, tip: 0x5f7a3c });
+    for (let i = 0; i < 7; i++) k.ball(i % 2 ? 0x3f5f30 : 0x4c7036, [x + (k.random() - .5) * .22, 3.2 - i / 6 * l, -.72 + (i ? 0 : -.14)], [.09, .07, .05], { detail: 0, rot: [30, k.random() * 90, 0], tip: 0x7a9a4c });
   }
-  for (let i = 1; i < 7; i++) { const a = i / 7 * Math.PI; k.box(i % 2 ? LAVA : 0xff7a26, [Math.cos(a) * 1.2, 1.62 + Math.sin(a) * 1.2, -.02], [.09, .66, .76], { rot: [0, 0, a * DEG - 90], mat: GLOW, jitter: 0, chamfer: .01 }); }
-  // The glowing lip of the opening.
-  const lip = [[-.9, 0, .36], [-.9, 1.62, .36]];
-  for (let i = 1; i < 10; i++) { const a = Math.PI - i / 10 * Math.PI; lip.push([Math.cos(a) * .9, 1.62 + Math.sin(a) * .9, .36]); }
-  lip.push([.9, 1.62, .36], [.9, 0, .36]);
-  k.tube(HOT, lip, .045, { n: 4, mat: GLOW, jitter: 0 });
-  // Obsidian behind, like a crown of thorns.
-  for (let i = 0; i < 11; i++) {
-    const a = (i + .5) / 11 * Math.PI, L = 1 + (i % 2) * .4 + k.random() * .2, x = Math.cos(a), y = Math.sin(a);
-    k.spike(0x2c1f38, [x * 1.35, 1.35 + y * 1.25, -.3], [x * (1.45 + L * .7), 1.4 + y * (1.3 + L * .45), -.55 - L * .55], .17, { n: 5, bend: [x * .1, .12, 0], tip: i % 2 ? 0xa8323c : 0x7d4a8c, jitter: .1 });
-  }
-  // The beast's skull over the arch, tipped back so it faces the player.
-  skull(k, [0, 2.72, .3], .62, { tilt: -34, eyes: 0xff4a18, jaw: false });
-  // Its horns sweep out over the legs and forward: the gate's outline from above.
-  k.both(s => {
-    const path = [[s * .4, 2.95, .02], [s * .98, 3.2, -.12], [s * 1.7, 3.2, -.08], [s * 2.34, 3.0, .18], [s * 2.66, 2.86, .62], [s * 2.6, 2.86, 1.06]];
-    k.tube(BONE, path, [.27, .29, .25, .19, .11, 0], { n: 8, tip: 0xfff3d6, jitter: .06 });
-    k.tube(BONEDARK, path.slice(3).map(([x, y, z], i) => [x, y + .012, z]), [.2, .122, 0], { n: 8, tip: 0x4a3230, jitter: .06 });
-    for (let i = 0; i < 6; i++) {
-      const t = i / 6 * 2.7, j = Math.floor(t), f = t - j, at = path[j].map((v, n) => v + (path[j + 1][n] - v) * f), way = [path[j + 1][0] - path[j][0], path[j + 1][2] - path[j][2]];
-      k.ring(i % 2 ? 0xc9b48c : 0xb39a72, at, .275 - i * .012, .035, { rot: [0, Math.atan2(way[0], way[1]) * DEG, 0], n: 9, m: 4 });
-    }
-    k.ring(GOLD, [s * .8, 3.13, -.06], .31, .055, { rot: [0, 90, 0], n: 9, m: 4, mat: METAL });
-  });
-  // Offerings: crystals, small skulls and candles at its feet.
-  k.both(s => {
-    for (const [x, z, r, h, turn] of [[2.0, .2, .15, .95, 14], [2.22, .02, .1, .62, 30], [1.86, -.1, .12, .72, -4]]) k.gem(0xff3d2a, [s * x, h * .3, z], r, h, { rot: [8, 0, -s * turn], tip: 0xffa07a, jitter: .1 });
-    skull(k, [s * 1.36, .14, .62], .17, { tilt: -20, turn: s * 14 }); skull(k, [s * 1.7, .1, .66], .14, { tilt: -10, turn: s * 40 }); skull(k, [s * 1.53, .36, .56], .13, { tilt: -30, turn: -s * 20 });
-    for (const [x, z, h] of [[1.1, .58, .2], [1.95, .52, .16]]) { k.tube(0xe8d8b0, [[s * x, -.1, z], [s * x, h, z]], [.065, .055], { n: 6, tip: 0xfff1cc }); k.gem(HOT, [s * x, h + .07, z], .035, .15); }
-  });
+  // What they left lying about.
+  skull(k, [-2.5, .12, -.1], .17, { tilt: -25, turn: 24 }); skull(k, [2.42, .1, .05], .14, { tilt: -20, turn: -30 });
+  for (const [x, z, turn] of [[-2.7, .1, 30], [2.7, .16, -50]]) k.tube(0xe6d9b8, [[x - Math.cos(turn / DEG) * .2, .05, z - Math.sin(turn / DEG) * .2], [x + Math.cos(turn / DEG) * .2, .07, z + Math.sin(turn / DEG) * .2]], [.045, .045], { n: 5, tip: 0xfff6dc });
   return k;
 }
 
@@ -78,11 +63,29 @@ export function boughGate() {
   });
   for (const z of [.13, -.21]) k.tube(LOGS[z > 0 ? 1 : 0][0], Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (1 - i / 8), R = 1.085; return [Math.cos(a) * R, 1.6 + Math.sin(a) * R, z]; }), .165, { sides: 9, edgy: true, tip: LOGS[1][1], jitter: .08, paint: bark });
   for (const a of [22, 58, 90, 122, 158]) { const x = Math.cos(a / DEG), y = Math.sin(a / DEG); for (const d of [-2.4, 2.4]) cord([Math.cos((a + d) / DEG) * 1.085, 1.6 + Math.sin((a + d) / DEG) * 1.085, -.01], .27, .036, { sides: 14, rot: [0, 90, a - 90], scale: [1.32, .72, 1] }); moss([x * 1.27, 1.62 + y * 1.27, .1], .1 + a % 4 * .015, .6); }
+  // Grown into the forest: roots running out from the trunks, moss on them, ivy up one side.
+  k.both(s => {
+    for (const [x, z, bend] of [[1.25, .5, .2], [1.05, 1.0, -.15], [1.35, -.05, .1], [.35, 1.15, .2]]) {
+      k.tube(LOGS[0][0], [[s * 1.2, .2, .1], [s * (1.2 + x * .45), .1, z * .45 + bend], [s * (1.2 + x * .8), .02, z * .8], [s * (1.2 + x), -.1, z]], [.12, .1, .07, .02], { sides: 7, tip: 0x7a5836 });
+      moss([s * (1.2 + x * .5), .14, z * .5 + bend], .12, .4);
+    }
+    for (let i = 0; i < 9; i++) k.ball(i % 2 ? 0x3f5f30 : 0x4c7036, [s * (1.14 + Math.sin(i * 1.9) * .26), .3 + i * .17, .24 + Math.cos(i * 1.9) * .05], [.1, .07, .05], { fine: 0, rot: [20, i * 40, 0], tip: 0x86a84f });
+  });
   return k;
+}
+
+// All of the arch that casts a shadow: two stubs hidden in its trunks. The whole
+// arch would darken the last rows of the board.
+function stubs() {
+  const k = new Kit();
+  k.both(s => k.box(0x3a2413, [s * 1.14, .45, 0], [.3, .9, .3], { chamfer: .02 }));
+  const mesh = new Mesh(k.still(), unitMaterial());
+  mesh.name = "gate-shadow";
+  return mesh;
 }
 
 export function portals() {
   const root = new Group();
-  root.add(group("gate-entrance", new Mesh(skullGate().still(), unitMaterial())), group("gate-exit", new Mesh(boughGate().still(), unitMaterial())));
+  root.add(group("gate-entrance", new Mesh(caveMouth().still(), unitMaterial())), group("gate-exit", new Mesh(boughGate().still(), unitMaterial()), stubs()));
   return { root, clips: [], skinned: false };
 }

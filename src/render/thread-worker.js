@@ -14,7 +14,7 @@ const objects = new Map(), ids = new Map();
 const loader = new ObjectLoader();
 const libraries = {geometries: {}, materials: {}, textures: {}, images: {}, shapes: {}, skeletons: {}, animations: {}};
 const skeletonRecords = new Map();
-const waterWorld = {seaTime: {value: 0}, windTime: {value: 0}};
+const windTime = {value: 0};
 let shadowCache, sceneryCache, profileReference;
 let floatLinear;
 let dynamic = new Set();
@@ -46,9 +46,7 @@ function simplify(material) {
 }
 function configureMaterial(material) {
   delete material.userData.portalLight;
-  if ("seaWave" in material.userData && quality === "high")
-    World.prototype.seaWaves.call(waterWorld, material, material.userData.seaWave ? {setAttribute() {}} : null, []);
-  blow(material, waterWorld.windTime);
+  blow(material, windTime);
   if (material.isMeshStandardMaterial && !material.isMeshPhysicalMaterial && !material.roughnessMap && !material.metalnessMap) {
     const previous = material.onBeforeCompile, key = material.customProgramCacheKey(), fullyRough = material.roughness === 1;
     material.onBeforeCompile = (shader, renderer) => {
@@ -80,13 +78,6 @@ function applyTier(next, dynamic) {
           for (const node of objects.values()) if (node.material) node.material = Array.isArray(node.material)
             ? node.material.map(m => m === material ? simple : m) : node.material === material ? simple : node.material;
           material.dispose();
-        }
-        if ("seaWave" in material.userData) {
-          const m = libraries.materials[id];
-          m.onBeforeCompile = () => {};
-          m.customProgramCacheKey = () => "phone-water";
-          m.needsUpdate = true;
-          delete m.userData.portalLight;
         }
       }
     }
@@ -257,8 +248,7 @@ self.onmessage = event => {
       }
     }
     if (data.camera) applyCamera(data.camera);
-    waterWorld.seaTime.value = data.seaTime || 0;
-    waterWorld.windTime.value = data.windTime || 0;
+    windTime.value = data.windTime || 0;
     if (size.width !== data.width || size.height !== data.height || size.ratio !== data.ratio) resize(data);
     if (data.dynamic) dynamic = new Set(data.dynamic);
     if (data.quality !== quality || spawns.length || data.removes?.length)

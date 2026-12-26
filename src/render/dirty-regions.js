@@ -34,8 +34,7 @@ export class DirtyRegions {
       for (let parent = node; parent; parent = parent.parent) visible &&= parent.visible;
       if (!visible) continue;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
-      if (materials.some(material => "seaWave" in material.userData) ||
-          node.name.includes("portal-veil") || node.name.includes("ground-light")) continue;
+      if (node.name.includes("portal-veil") || node.name.includes("ground-light")) continue;
       staticState.push(node.uuid, node.visible, node.matrixWorld.elements, node.count,
         this.revision(node.uuid, node.instanceMatrix),
         this.revision(node.geometry.uuid, node.geometry?.attributes.position),
@@ -72,9 +71,9 @@ export class DirtyRegions {
       if (!visible) continue;
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       // Plants and flags stir all the time; their small shadows may stand still.
-      const water = materials.some(material => "seaWave" in material.userData || material.userData.sway);
-      if (!includeAmbient && (water || !node.castShadow)) continue;
-      if (!dynamic.has(node.uuid) && !water &&
+      const sways = materials.some(material => material.userData.sway);
+      if (!includeAmbient && (sways || !node.castShadow)) continue;
+      if (!dynamic.has(node.uuid) && !sways &&
           !node.name.includes("portal-veil") && !node.name.includes("ground-light")) continue;
       if (!includeAmbient) {
         const signature = JSON.stringify([node.matrixWorld.elements,node.count,

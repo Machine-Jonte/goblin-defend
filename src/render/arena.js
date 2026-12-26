@@ -413,7 +413,7 @@ export const ArenaView = class {
       }), 24);
       this.passageSparks = new InstancedMesh(new IcosahedronGeometry(.055, 4, 3), new MeshBasicMaterial({
         color: 0xffffff
-      }), 96);
+      }), 144);
       this.passageRings.frustumCulled = this.passageSparks.frustumCulled = false;
       this.passageRings.count = this.passageSparks.count = 0;
       this.root.add(this.passageRings, this.passageSparks);
@@ -426,10 +426,12 @@ export const ArenaView = class {
     effect.visual = visual;
     effect.generation = visual.passageGeneration;
     effect.height = Math.max(.7, visual.height);
-    effect.color = exit ? 0x45baff : 0xff503b;
+    effect.dust = !exit;
+    effect.color = exit ? 0x45baff : 0xa88a64;
     effect.tint = effect.tint || new Color();
     effect.tint.set(effect.color);
     effect.position.copy(visual.obj.position);
+    effect.from = (effect.from || new Vector3()).copy(effect.position);
   }
   framePassages(dt, camera) {
     if (!this.passagePool) return;
@@ -445,6 +447,17 @@ export const ArenaView = class {
       const fade = 1 - effect.age / .9,
         height = effect.height,
         radius = height * (.6 + effect.age * .4);
+      if (effect.dust) {
+        // Dust kicked up at its feet, rolling out along the ground.
+        for (let j = 0; j < 6; j++) {
+          const angle = j * Math.PI / 3 + .4, out = height * .25 + (1 - fade * fade) * .55;
+          position.set(effect.from.x + Math.cos(angle) * out, effect.from.y + .08 + effect.age * (.15 + j % 3 * .12), effect.from.z + Math.sin(angle) * out * .7);
+          matrix.compose(position, camera.quaternion, scale.setScalar(Math.sin(Math.min(1, effect.age * 5 + .25) * Math.PI / 2) * fade * (1.7 + j % 2 * .8) * (height > 1.6 ? 1.5 : 1)));
+          this.passageSparks.setMatrixAt(sparks, matrix);
+          this.passageSparks.setColorAt(sparks++, effect.tint);
+        }
+        continue;
+      }
       position.copy(effect.position);
       position.y += height * .5;
       matrix.compose(position, camera.quaternion, scale.set(radius, height * fade, 1));

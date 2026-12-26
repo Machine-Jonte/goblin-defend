@@ -84,7 +84,7 @@ export class RenderThread {
         camera: {matrix: world.camera.matrix.elements, projection: world.camera.projectionMatrix.elements,
           near: world.camera.near, far: world.camera.far},
         width: world.w, height: world.h, ratio: world.pixelRatio(), quality: world.quality,
-        seaTime: world.seaTime?.value, windTime: world.portalTime?.value, exitZ: world.exitPortal.position.z + .7}, transfers);
+        windTime: world.portalTime?.value, exitZ: world.exitPortal.position.z + .7}, transfers);
       this.watchdog = setTimeout(() => { if (this.busy) { this.error = "Render worker draw timed out"; this.fallback(); } }, 15000);
       return true;
     } catch (error) { this.error = String(error); this.fallback(); return false; }
