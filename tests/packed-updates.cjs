@@ -80,7 +80,9 @@ function text() {
 const run = (room, seconds) => { for (let i = 0; i < seconds / STEP; i++) room.advance(STEP); };
 const same = (match, host, seat) => {
   const shown = match.snaps.get(seat).cur, real = host.authoritativeFields.get(seat);
-  assert.equal(shown.g, real.snapshot(true).g);
+  // Lives and creatures of everyone, gold only of the player's own arena.
+  assert.equal(shown.g, seat === match.mySeat ? real.snapshot(true).g : undefined);
+  assert.equal(shown.l, real.lives);
   assert.equal(shown.tw.length, real.towers.size);
 };
 
@@ -218,7 +220,7 @@ async function recovery() {
   assert(field.creeps.length > 0);
   // A kill between two updates is not shown yet: compare at the same moment.
   const third = room.peers.get(3).match;
-  for (let i = 0; i < 1 / STEP && third.snaps.get(2).cur.g !== field.snapshot(true).g; i++) room.advance(STEP);
+  for (let i = 0; i < 1 / STEP && third.snaps.get(2).cur.l !== field.lives; i++) room.advance(STEP);
   same(third, next, 2);
   run(room, 3);
   assert(next.peers.has(3), "The other player goes on with packed updates");

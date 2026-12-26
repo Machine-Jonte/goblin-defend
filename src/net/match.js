@@ -7,7 +7,7 @@ import { packSize } from "../rules/training.js";
 import { Rounds } from "../rules/rounds.js";
 import { obstacleCoverageDefault, safeObstacleCoverage, matchObstacles, checkpointsDefault, safeCheckpointCount, matchCheckpoints, buildSpec, simulationCopy } from "../rules/catalog.js";
 import { soloWave } from "../rules/waves.js";
-import { Field } from "../rules/field.js";
+import { Field, publicSnapshot } from "../rules/field.js";
 import { Bot, BOT_LEVELS, botLevel } from "../rules/bot.js";
 import { VERSION } from "../version.js";
 export const SEAT_COLORS = [3900150, 15680580, 2278750, 16102145];
@@ -590,6 +590,7 @@ export const Match = class {
       return field.whyNotSend(action.k);
     }
     if (action.op === "unsend") return field.outbox.some(([key]) => key === action.k) ? null : "not in the wave";
+    if (action.op === "arrange") return field.whyNotArrange(action);
     if (action.op === "repeat") return field.lastWave.length ? field.lastWave.every(([key]) => field.whyNotSend(key)) ? field.whyNotSend(field.lastWave[0][0]) : null : "no wave sent yet";
     if (action.op === "train") return field.whyNotTrain(action.k);
     if (action.op === "research") return field.whyNotResearch(action.k);
@@ -612,6 +613,7 @@ export const Match = class {
     const field = this.authoritativeFields.get(seat);
     if (action.op === "send") field.queueUnit(action.k);
     else if (action.op === "unsend") field.unqueueUnit(action.k, action.i);
+    else if (action.op === "arrange") field.arrangeWave(action);
     else if (action.op === "repeat") field.repeatWave();
     else if (action.op === "train") field.train(action.k);
     else if (action.op === "research") field.research(action.k, Math.min(this.T, 0) || field.T);
@@ -697,10 +699,10 @@ export const Match = class {
   // What you build or send shows at once, when the host's rules allow it on what this
   // player last saw. The host still decides.
   predict(action) {
-    if (!["build", "upgrade", "sell", "send", "unsend", "repeat", "train", "research"].includes(action.op) || !this.field?.readOnly) return;
+    if (!["build", "upgrade", "sell", "send", "unsend", "arrange", "repeat", "train", "research"].includes(action.op) || !this.field?.readOnly) return;
     if (this.actionError(this.mySeat, action, this.field)) return;
     const tower = this.field.towers.get(action.r * 11 + action.c);
-    const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, type: tower?.type, lvl: tower?.lvl, now: this.T, at: this.now(), T: null};
+    const prediction = {op: action.op, c: action.c, r: action.r, k: action.k, i: action.i, at: action.at, unit: action.unit, to: action.to, job: action.job, wait: action.wait, type: tower?.type, lvl: tower?.lvl, now: this.T, since: this.now(), T: null};
     if (this.field.predict(prediction)) this.predictions.set(action.id, prediction);
   }
   // The snapshot holding the result normally comes just before the answer; until
@@ -709,7 +711,7 @@ export const Match = class {
     const prediction = this.predictions.get(message.id);
     if (!prediction) return;
     if (message.error) this.predictions.delete(message.id);
-    else { prediction.T = message.T; prediction.after = message.n ?? null; prediction.at = this.now(); }
+    else { prediction.T = message.T; prediction.after = message.n ?? null; prediction.since = this.now(); }
     this.mirrorOwn();
   }
   mirrorOwn() {
@@ -717,7 +719,7 @@ export const Match = class {
     if (!stored || !this.field?.readOnly) return;
     this.field.applySnapshot(stored.cur, stored.towers);
     for (const [id, prediction] of this.predictions) {
-      if (prediction.T !== null && (prediction.after === null ? stored.cur.T >= prediction.T : stored.seq > prediction.after) || !this.pendingIntents.has(id) && this.now() - prediction.at > 8) this.predictions.delete(id);
+      if (prediction.T !== null && (prediction.after === null ? stored.cur.T >= prediction.T : stored.seq > prediction.after) || !this.pendingIntents.has(id) && this.now() - prediction.since > 8) this.predictions.delete(id);
       else this.field.predict(prediction);
     }
   }
@@ -736,6 +738,7 @@ export const Match = class {
   sell(c, r) { return this.submit("sell", {c, r}); }
   send(k) { return this.submit("send", {k}); }
   unsend(k, i) { return this.submit("unsend", {k, i}); }
+  arrangeWave(at, unit, change) { return this.submit("arrange", {...change, at, unit}); }
   repeatWave() { return this.submit("repeat", {}); }
   setReady(value) { return this.submit("ready", {value, rd: this.field?.round}); }
   receiveIntent(action, sender) {
@@ -807,7 +810,8 @@ export const Match = class {
   // see. The transport is ordered and reliable, so what was sent will arrive,
   // or a missing update shows as a gap and the player asks for a whole one.
   // Queueing more than the connection carries only makes everything later, so
-  // the answers decide how often to send.
+  // the answers decide how often to send. `arenas` holds each arena twice: as its own
+  // player sees it, and as everyone else does.
   updatePeer(id, arenas, complete = false) {
     const now = this.now(), peer = this.peers.get(id);
     if (!complete && (now < peer.nextAt - .005 || this.outbox.some(group => group.target === id && group.type === "P"))) return;
@@ -820,7 +824,8 @@ export const Match = class {
     const own = this.seats.find(seat => seat.pid === id && !seat.bot)?.seat;
     const away = complete || now - peer.awayAt >= AWAY_INTERVAL;
     const sequence = ++this.sequence, updates = [], next = new Map(bases);
-    for (const [seat, snapshot] of arenas) {
+    for (const [seat, views] of arenas) {
+      const snapshot = seat === own ? views.own : views.others;
       const seen = seat === own || seat === (peer.watched ?? own) || own === undefined;
       const base = bases.get(seat);
       if (!seen && !away && base) continue;
@@ -943,11 +948,12 @@ export const Match = class {
     const everyone = this.net.players.filter(player => player.id !== this.net.me && (target === "all" || player.id === target));
     const recipients = everyone.filter(player => !this.peers.has(player.id)), arenas = new Map();
     for (const [seat, field] of this.authoritativeFields) {
-      const snapshot = field.snapshot(true);
-      this.takeSnap(seat, snapshot, ++this.sequence);
-      arenas.set(seat, snapshot);
-      const full = {t: "F", gen: this.gen, epoch: this.epoch, seq: this.sequence, seat, s: snapshot};
+      const own = field.snapshot(true), others = publicSnapshot(own);
+      this.takeSnap(seat, seat === this.mySeat ? own : others, ++this.sequence);
+      arenas.set(seat, {own, others});
       for (const recipient of recipients) {
+        const snapshot = this.seatOf(seat)?.pid === recipient.id ? own : others;
+        const full = {t: "F", gen: this.gen, epoch: this.epoch, seq: this.sequence, seat, s: snapshot};
         let bases = this.snapshotBases.get(recipient.id);
         if (!bases) { bases = new Map(); this.snapshotBases.set(recipient.id, bases); }
         const base = bases.get(seat), key = "F:" + seat;
@@ -1309,7 +1315,7 @@ export const Match = class {
       this.wire({t: "B", gen: this.gen, epoch: this.epoch, seq: message.seq}, "host", "B");
       for (const reply of [...this.pendingReplies.values()]) if (reply.checkpoint <= message.seq) this.onMessage(reply, sender, true);
       if (this.seats.some(seat => !this.displayBases.has(seat.seat))) this.requestBaseline();
-      else if (message.phase === "end" && !message.packed && message.fields.some(([seat, {full, ...snapshot}]) => !equal(this.snaps.get(seat)?.cur, snapshot))) this.requestBaseline();
+      else if (message.phase === "end" && !message.packed && message.fields.some(([seat, {full, ...snapshot}]) => !equal(this.snaps.get(seat)?.cur, seat === this.mySeat ? snapshot : publicSnapshot(snapshot)))) this.requestBaseline();
     }
   }
   receiveUpdate(message, sender) {

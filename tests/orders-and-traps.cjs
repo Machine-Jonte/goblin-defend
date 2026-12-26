@@ -39,6 +39,13 @@ const only = (field, unit) => field.creeps.filter(c => c.unit === unit);
   assert.equal(field.outbox.length, 4, "An orc with a job stays apart from one without");
   assert(field.arrangeWave({at: 1, unit: "orc", job: null}));
   assert.deepEqual(field.outbox[0], ["orc", 2]);
+  // A job is for one orc, and the next one bought has none.
+  assert(field.arrangeWave({at: 0, unit: "orc", job: "plank", wait: 2}));
+  assert.deepEqual(field.outbox.slice(0, 2), [["orc", 1, {job: "plank", wait: 2}], ["orc", 1]]);
+  assert(field.arrangeWave({at: 1, unit: "orc", job: "plank"}));
+  assert.deepEqual(field.outbox[0], ["orc", 2, {job: "plank", wait: 2}]);
+  assert(field.arrangeWave({at: 0, unit: "orc", job: null}) && field.arrangeWave({at: 1, unit: "orc", job: null}) && field.arrangeWave({at: 0, unit: "orc", wait: 0}));
+  assert.deepEqual(field.outbox[0], ["orc", 2]);
   const gold = field.sendGold;
   assert(field.unqueueUnit("shaman", 2));
   assert.equal(field.sendGold, gold + UNITS.shaman.cost);

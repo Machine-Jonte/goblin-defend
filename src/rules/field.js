@@ -6,7 +6,7 @@ import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } fro
 import { buildSpec, simulationCopy } from "./catalog.js";
 import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
 import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, lookOf, packSize, teach, trainingCost, trainingGrowth, unitStats } from "./training.js";
-import { arrange, joinGroups, marchingOrder, queueEntry, waveWait, whyNotArrange, WAVE_WAIT } from "./orders.js";
+import { arrange, joinGroups, marchingOrder, ordersOf, queueEntry, waveWait, whyNotArrange, WAVE_WAIT } from "./orders.js";
 import { comboOf, footprint, wallCells, TRAP, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
@@ -369,10 +369,10 @@ export const Field = class {
     return true;
   }
   // The queue keeps the order units were bought in, until the player moves a group
-  // (orders.js). One more of the last kind joins that group and does what it does.
+  // (orders.js). One more of the last kind joins that group, unless that has a job.
   putInQueue(key, orders) {
     const entry = this.outbox.at(-1);
-    if (entry?.[0] === key && !orders) entry[1]++;
+    if (entry?.[0] === key && !orders && !ordersOf(entry).job) entry[1]++;
     else this.outbox.push(queueEntry(key, 1, orders));
     this.sendGold -= UNITS[key].cost;
     return true;
@@ -389,7 +389,7 @@ export const Field = class {
   fillFromLastWave() {
     let added = false;
     const spare = WAVE_WAIT - waveWait(this.outbox) - waveWait(this.lastWave);
-    for (const [key, count, {job, wait} = {}] of this.lastWave) for (let i = 0; i < count && !this.whyNotSend(key); i++) added = this.putInQueue(key, i ? null : {job, wait: spare < 0 ? 0 : wait});
+    for (const [key, count, {job, wait} = {}] of this.lastWave) for (let i = 0; i < count && !this.whyNotSend(key); i++) added = this.putInQueue(key, i && !job ? null : {job, wait: i || spare < 0 ? 0 : wait});
     joinGroups(this.outbox);
     return added;
   }

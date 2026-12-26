@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const {createPeers} = require("./host-authority.cjs");
 const {UNITS} = require("../src/rules/config.js");
+const {publicSnapshot} = require("../src/rules/field.js");
 const size = value => Buffer.byteLength(JSON.stringify(value), "utf8");
 
 const room = createPeers([1, 2, 3]);
@@ -118,7 +119,7 @@ room.settle();
 const joined = room.sent.slice(joinedStart).filter(packet => packet.message.t === "D" && packet.message.seat === 2);
 assert.equal(joined.find(packet => packet.to === 2).message.base, beforeJoin);
 assert.equal(joined.find(packet => packet.to === 4).message.base, spectator.displayBases.get(2).seq);
-assert.deepEqual(spectator.snaps.get(2).cur, field.snapshot(true));
+assert.deepEqual(spectator.snaps.get(2).cur, publicSnapshot(field.snapshot(true)));
 
 // Every part of a chunked baseline can be lost; lack of its ACK forces retry.
 const drop = host.net.to;

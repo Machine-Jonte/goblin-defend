@@ -30,7 +30,8 @@ export function joinGroups(queue) {
   }
 }
 // `at` is a group's place and `unit` what is expected there; `to` is where it should go
-// instead, `job` and `wait` what it should do. Only what is given changes.
+// instead, `job` and `wait` what it should do. Only what is given changes. Jobs are given to
+// one orc at a time: it leaves its group, which walks on behind it.
 export function whyNotArrange(queue, { at, unit, to, job, wait }) {
   if (!Number.isInteger(at) || queue[at]?.[0] !== unit) return "not in the wave";
   if (to !== undefined && !(Number.isInteger(to) && to >= 0 && to < queue.length)) return "no such place in the wave";
@@ -42,7 +43,8 @@ export function whyNotArrange(queue, { at, unit, to, job, wait }) {
   return null;
 }
 export function arrange(queue, { at, to = at, job, wait }) {
-  const [[unit, count, now]] = queue.splice(at, 1);
+  let [[unit, count, now = {}]] = queue.splice(at, 1);
+  if (job !== undefined && count > 1 && (job || undefined) !== now.job) queue.splice(at, 0, queueEntry(unit, count - 1, { job: now.job })), count = 1;
   queue.splice(to, 0, queueEntry(unit, count, { ...now, ...(job !== undefined && { job }), ...(wait !== undefined && { wait }) }));
   joinGroups(queue);
 }

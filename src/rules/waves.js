@@ -1,19 +1,20 @@
 // The waves of a solo game: wave n is what one opponent could send in round n,
 // out of the same gold. Every solo game gets the same waves, so scores compare.
 import { UNITS, WAVE_LIMIT, buildAllowance, sendAllowance } from "./config.js";
+import { arrange } from "./orders.js";
 import { SPELL_COST, TRAINING_KEYS, teach, trainingCost, packSize } from "./training.js";
 
 // They take turns. `units` are bought over and over in this order, and what is
 // left buys goblins; `trains` is what is trained before it. A shaman
-// walks in the middle.
+// walks in the middle, and one orc guards the unit of `guards`.
 const THEMES = [
   { name: "Goblins", tip: "Splash and slows stop them.", units: ["goblin"], trains: ["goblin"] },
   { name: "Orcs", tip: "Strong single shots stop them.", units: ["orc"], trains: ["orc"] },
   { name: "Goblins and orcs", tip: "The quick ones come first.", units: ["goblin", "goblin", "orc"], trains: ["goblin", "orc"] },
   { name: "Trolls", tip: "They heal all the time; poison halves it.", units: ["troll"], trains: ["troll"] },
   { name: "Goblins around a shaman", tip: "Bring down the shaman.", units: ["goblin"], shaman: true, trains: ["spell", "goblin"] },
-  { name: "The whole camp", tip: "A bit of everything stops it.", units: ["goblin", "orc", "troll"], trains: ["shaman"] },
-  { name: "Orcs with a shaman", tip: "Bring down the shaman.", units: ["orc"], shaman: true, trains: ["orc"] },
+  { name: "The whole camp", tip: "An orc takes the damage for a troll.", units: ["goblin", "orc", "troll"], guards: "troll", trains: ["shaman"] },
+  { name: "Orcs with a shaman", tip: "Bring down the shaman's guard first.", units: ["orc"], shaman: true, guards: "shaman", trains: ["orc"] },
   { name: "Trolls with a shaman", tip: "Bring down the shaman.", units: ["troll", "goblin"], shaman: true, trains: ["shaman", "troll"] }
 ];
 // The shaman of each turn through the themes knows another spell.
@@ -41,7 +42,7 @@ function train(trained, units, gold, round) {
   }
 }
 function nextWave(round, { trained: before, purse } = { trained: {}, purse: 0 }) {
-  const { name, tip, units, shaman, trains } = THEMES[(round - 1) % THEMES.length], trained = {...before};
+  const { name, tip, units, shaman, guards, trains } = THEMES[(round - 1) % THEMES.length], trained = {...before};
   let gold = sendAllowance(round);
   if (shaman) gold -= UNITS.shaman.cost;
   purse += buildAllowance(round) * TRAINING_SHARE;
@@ -62,6 +63,8 @@ function nextWave(round, { trained: before, purse } = { trained: {}, purse: 0 })
     if (groups.at(-1)?.[0] === unit) groups.at(-1)[1]++;
     else groups.push([unit, 1]);
   }
+  const at = groups.findIndex(([unit]) => unit === "orc");
+  if (guards && at >= 0) arrange(groups, { at, job: guards });
   return { name, tip, units: groups, trained, purse };
 }
 // The wave that sets out when round `round` ends: `units` as [unit, how many] in

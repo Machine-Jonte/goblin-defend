@@ -20,13 +20,15 @@ export const BOT_LEVEL_NAMES = {easy: "Easy", normal: "Normal", hard: "Hard"};
 // chance a decision is a random affordable one rather than the best. studies and
 // trains: the most of all its build gold so far that goes into research and into the
 // Training Ground. spread: how much less each
-// further tower of a kind is worth to it.
+// further tower of a kind is worth to it. jobs: how often it gives its orcs something to do.
+// traps: how many of each trap it lays, from round trapsFrom on. sly: whether it moves them
+// about, and sends a goblin ahead into a rival's snare.
 const LEVELS = {
-  easy: {think: 2, sends: 0.6, trains: 0.05, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85,
+  easy: {think: 2, sends: 0.6, trains: 0.05, answers: 0, scouts: false, actions: 1, slip: 0.35, barricades: false, swaps: 0.5, studies: 0.35, spread: 0.85, jobs: .3, traps: 0, sly: false,
     roster: ["archer", "mage", "siege", "poison"]},
-  normal: {think: 1, sends: 0.9, trains: 0.2, answers: 0.5, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85,
+  normal: {think: 1, sends: 0.9, trains: 0.2, answers: 0.5, scouts: false, actions: 1, slip: 0.08, barricades: true, swaps: 0.8, studies: 0.35, spread: 0.85, jobs: .7, traps: 1, trapsFrom: 4, sly: false,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum"]},
-  hard: {think: 0.6, sends: 1, trains: 0.25, answers: 1, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85,
+  hard: {think: 0.6, sends: 1, trains: 0.25, answers: 1, scouts: true, actions: 2, slip: 0, barricades: true, swaps: 1, studies: 0.2, spread: 0.85, jobs: 1, traps: 2, trapsFrom: 3, sly: true,
     roster: ["archer", "mage", "siege", "poison", "cannon", "chain", "sniper", "flame", "curse", "drum", "totem", "quake", "executioner", "prism"]}
 };
 // What to research, in order; a bot settles on one of these for the match and
@@ -97,6 +99,9 @@ export const Bot = class {
     // Build gold it has put into research and into training.
     this.studied = 0;
     this.drilled = 0;
+    // The round it last saw to its traps, and those it last met each kind at a rival's.
+    this.trapRound = 0;
+    this.met = {snare: -1, puddle: -1};
     // What has been sent at it, by gold; the last rounds count most.
     this.faced = {goblin: 0, orc: 0, troll: 0, shaman: 0};
   }
@@ -107,15 +112,16 @@ export const Bot = class {
   get walls() { return WALLS; }
   // What a checkpoint keeps, so a new host carries the same bot on.
   state() {
-    const {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip, plan, studied, style, drilled, faced} = this;
-    return {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip: [...skip], plan, studied, style, drilled, faced: {...faced}};
+    const {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip, plan, studied, style, drilled, faced, trapRound, met} = this;
+    return {level, seed, nextThink, lastLives, sentRound, facedRound, leakAt, skip: [...skip], plan, studied, style, drilled, faced: {...faced}, trapRound, met: {...met}};
   }
   restore(saved) {
-    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "facedRound", "leakAt", "studied", "drilled"]) if (typeof saved[key] === "number") this[key] = saved[key];
+    for (const key of ["seed", "nextThink", "lastLives", "sentRound", "facedRound", "leakAt", "studied", "drilled", "trapRound"]) if (typeof saved[key] === "number") this[key] = saved[key];
     if (saved.level) this.level = botLevel(saved.level);
     if (PLANS[saved.plan]) this.plan = saved.plan;
     if (SEND_STYLES[saved.style]) this.style = saved.style;
     for (const unit in this.faced) if (saved.faced?.[unit] > 0) this.faced[unit] = saved.faced[unit];
+    for (const type in this.met) if (typeof saved.met?.[type] === "number") this.met[type] = saved.met[type];
     if (Array.isArray(saved.skip)) this.skip = saved.skip.filter(Number.isInteger);
   }
   rand() {
@@ -127,6 +133,7 @@ export const Bot = class {
     this.nextThink = f.T + L.think * (0.8 + this.rand() * 0.4);
     if (f.lives < this.lastLives) this.leakAt = f.T;
     this.lastLives = f.lives;
+    if (L.jobs) this.watch(rivals);
     if (f.round !== this.facedRound) this.facedRound = f.round, this.look();
     this.fillWave(send, rivals);
     this.defend();
@@ -172,7 +179,22 @@ export const Bot = class {
     // The slow ones first, so that the quick ones catch up with them among the towers.
     wave.sort((a, b) => UNITS[a].speed - UNITS[b].speed);
     if (shaman) wave.splice(Math.ceil(wave.length / 2), 0, "shaman");
+    const goblin = L.sly && this.lately("snare") ? wave.indexOf("goblin") : -1;
+    if (goblin > 0) wave.unshift(...wave.splice(goblin, 1));
     for (const key of wave) send(key);
+    if (this.rand() < L.jobs) this.command();
+  }
+  // Rivals' traps are secret until they have acted; it remembers those that did.
+  watch(rivals = []) {
+    for (const field of rivals) for (const tower of field.towers.values()) if (tower.seen) this.met[tower.type] = this.f.round;
+  }
+  lately(trap) { return this.met[trap] >= this.f.round - 1; }
+  // Gives its orcs their jobs: one looks after the shaman, or else a troll, and one brings
+  // a plank when a rival had a puddle.
+  command() {
+    const f = this.f, sent = unit => f.outbox.some(([key]) => key === unit);
+    const jobs = [sent("shaman") ? "shaman" : sent("troll") && "troll", this.lately("puddle") && "plank"].filter(Boolean);
+    for (const job of jobs) f.arrangeWave({at: f.outbox.findIndex(([unit, , orders]) => unit === "orc" && !orders?.job), unit: "orc", job});
   }
   // Takes in the wave that has just set out against it.
   look() {
@@ -220,6 +242,7 @@ export const Bot = class {
     if (f.gold === this.seenGold && f.tv === this.seenTv && second === this.seenT) return;
     const setup = f.T === 0;
     if (f.round > 1 && f.building("hub") && !f.building("training")) this.buildLarge("training");
+    if (!setup) this.layTraps();
     if (this.learn(now) || this.drill()) return;
     for (let n = 0; n < (setup ? 8 : L.actions); n++) if (!this.act(setup)) break;
     this.seenGold = f.gold, this.seenTv = f.tv, this.seenT = second;
@@ -279,6 +302,25 @@ export const Bot = class {
       choice = near;
     }
     return choice.run();
+  }
+  // Once a round, when the maze stands: traps on the stretches with the most towers around.
+  // Which of the best places it takes is up to chance, or rivals would soon know them all.
+  layTraps() {
+    const f = this.f, L = this.skill;
+    if (!L.traps || f.round < L.trapsFrom || this.trapRound === f.round) return;
+    if (this.walls.some(cell => !f.blocked[cell] && !this.skip.includes(cell))) return;
+    this.trapRound = f.round;
+    const laid = type => [...f.towers.values()].filter(tower => tower.type === type), guns = [...f.towers.values()].filter(tower => TOWERS[tower.type].lv[tower.lvl].cd);
+    if (L.sly && this.rand() < .3) for (const type of ["snare", "puddle"]) for (const trap of laid(type)) f.sell(trap.c, trap.r);
+    const fire = ([c, r]) => guns.reduce((sum, {type, lvl, c: x, r: y}) => {
+      const {dmg, cd, range} = TOWERS[type].lv[lvl];
+      return sum + (Math.hypot(x - c, y - r) <= range ? dmg / cd : 0);
+    }, 0);
+    const places = this.routeCells().filter(([c, r]) => !f.whyNot(c, r, "snare") || !f.whyNot(c, r, "puddle")).map(cell => ({cell, fire: fire(cell)})).sort((a, b) => b.fire - a.fire).slice(0, 10);
+    for (const type of ["snare", "puddle"]) while (places.length && laid(type).length < L.traps) {
+      const [{cell}] = places.splice(Math.floor(this.rand() * places.length), 1);
+      if (!f.build(...cell, type)) break;
+    }
   }
   // Next wall cell; null when the maze is complete, false when it is waiting
   // for gold or for a creep to move.
