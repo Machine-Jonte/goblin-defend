@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 const source = fs.readFileSync(require("node:path").join(__dirname, "../src/render/portraits.js"), "utf8");
 const start = source.indexOf("const THUMB_SIZE");
-const end = source.indexOf("const playerPortraitCache");
+const end = source.length;
 let saved;
 const renderedThumbnails = {signature:"", value:null};
 const context = vm.createContext({
@@ -12,9 +12,9 @@ const context = vm.createContext({
   renderedThumbnails,
 });
 vm.runInContext(source.slice(start,end).replace("export function", "function"), context);
-const args = {towers:["watch"], portraits:[[1,1]]};
-const signature = JSON.stringify([args.towers,args.portraits]);
-const value = {towers:{watch:"data:image/png;base64,exact"},portraits:{1:"portrait"}};
+const args = {towers:["watch"]};
+const signature = JSON.stringify(args.towers);
+const value = {towers:{watch:"data:image/png;base64,exact"}};
 saved = JSON.stringify({signature,value});
 const world = {renderer:{getSize() {throw Error("GPU thumbnail readback");}}};
 assert.deepEqual(JSON.parse(JSON.stringify(context.renderThumbnails(world,args))), value, "Reload reuses identical full-resolution PNGs without GPU access");

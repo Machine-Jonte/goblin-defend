@@ -1,16 +1,19 @@
 // Pictures of the units for the HUD, drawn without WebGL: during a match the arena's
 // context lives in a worker, and the pictures must follow what the player trains.
 import { AnimationMixer, Matrix4, Vector3 } from "../vendor/three/three.module.js";
-import { clips, spec } from "../models/models.js";
+import { clips, loaded, make, spec } from "../models/models.js";
 import { MATTE, METAL, GLOW } from "../models/kit.js";
+import { readLook } from "../rules/training.js";
 import { creatureModel, unitLook } from "./looks.js";
+import { Face, FACES } from "./face-rig.js";
 
 const SIZE = 112, SAMPLES = 2;
 const SUN = new Vector3(-.5, .75, .65).normalize(), SHINE = new Vector3(-.25, .5, .85).normalize();
 const is = (alpha, surface) => Math.abs(alpha - surface) < .1;
 
-// `mesh` as it stands, seen a little from above, as `size` by `size` RGBA pixels.
-export function drawMesh(mesh, size = SIZE, yaw = -.45, pitch = .16) {
+// `mesh` as it stands, seen a little from above, as `size` by `size` RGBA pixels: all of it,
+// or what is within `half` of the point `middle`.
+export function drawMesh(mesh, size = SIZE, yaw = -.45, pitch = .16, { middle, half } = {}) {
   const { position, normal, color, skinIndex } = mesh.geometry.attributes, count = position.count, index = mesh.geometry.index;
   const view = new Matrix4().makeRotationX(pitch).multiply(new Matrix4().makeRotationY(yaw));
   const bones = mesh.skeleton.bones.map((bone, i) => new Matrix4().multiplyMatrices(bone.matrixWorld, mesh.skeleton.boneInverses[i]).premultiply(view));
@@ -25,6 +28,7 @@ export function drawMesh(mesh, size = SIZE, yaw = -.45, pitch = .16) {
     const shine = surface < MATTE - .1 && !is(surface, GLOW) ? Math.max(0, n.dot(SHINE)) ** 12 * (is(surface, METAL) ? .5 : .25) : 0;
     lit[i * 3] = color.getX(i) * light + shine, lit[i * 3 + 1] = color.getY(i) * light + shine, lit[i * 3 + 2] = color.getZ(i) * light + shine;
   }
+  if (middle) p.copy(middle).applyMatrix4(view), left = p.x - half * .95, right = p.x + half * .95, low = p.y - half * .95, high = p.y + half * .95;
   const wide = size * SAMPLES, scale = wide * .95 / Math.max(right - left, high - low);
   const x0 = wide / 2 - (left + right) / 2 * scale, y0 = wide / 2 + (low + high) / 2 * scale;
   const depth = new Float32Array(wide * wide).fill(-Infinity), shade = new Float32Array(wide * wide * 3);
@@ -84,4 +88,25 @@ export function unitPicture(key, look = 0) {
     pictures.set(name, canvas.toDataURL());
   }
   return pictures.get(name);
+}
+
+const faces = new Map(), stills = new Map();
+// The face alone, as it is at rest: what the live portraits (face-thread.js) begin with, and
+// all there is where they cannot be drawn. A canvas, drawn once for each look.
+export function drawFace(key, look, size) {
+  const { model } = unitLook(key);
+  if (!faces.has(key)) faces.set(key, new Face({ ...loaded.get(model), root: make(model) }, key));
+  const face = faces.get(key), { yaw, pitch } = FACES[key];
+  face.mesh.geometry = loaded.get(model).dress(readLook(key, look));
+  return drawMesh(face.mesh, size, -yaw, pitch, face);
+}
+export function facePicture(key, look = 0) {
+  const name = key + "." + look;
+  if (!stills.has(name)) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = SIZE;
+    canvas.getContext("2d").putImageData(new ImageData(drawFace(key, look, SIZE), SIZE), 0, 0);
+    stills.set(name, canvas);
+  }
+  return stills.get(name);
 }

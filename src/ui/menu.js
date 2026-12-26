@@ -1,5 +1,5 @@
 // The main menu: solo, create and join rooms, the lobby and seat picking.
-import { playerPortrait, playerPortraitMarkup } from "../render/portraits.js";
+import { playerPortrait } from "../render/face-thread.js";
 import { escapeHtml } from "./hud.js";
 import { bestRounds, keepBest } from "./best.js";
 import { checkpointsDefault, checkpointsMax, obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
@@ -45,7 +45,6 @@ const MENU_CSS = `${SOUND_CSS}
 #menu .err:empty { min-height:0; }
 #menu .seat { display:flex; flex-direction:row; align-items:center; gap:9px; padding:0 4px; margin:5px 0; }
 #menu .seat .pf { flex:none; width:40px; height:40px; box-sizing:border-box; border-radius:7px; border:3px solid var(--ink); background:var(--c); }
-#menu .seat .pf img { width:100%; height:100%; object-fit:cover; display:block; transform:none; }
 #menu .seat .n { flex:1; min-width:0; overflow-wrap:anywhere; font-size:16px; }
 #menu .seat .lvl { flex:0 0 auto; min-width:88px; min-height:40px; padding:0 4px 2px; font-size:15px; }
 #menu .seat .k { flex:0 0 auto; max-width:90px; text-align:right; overflow-wrap:anywhere; font-size:12px; color:#6b3f38; }
@@ -227,19 +226,8 @@ export const Menu = class {
     this.el.classList.toggle("demo-home", this.mode === "title");
     this.el.classList.toggle("camp-scene", this.mode !== "title");
     clearTimeout(this.pollT), this.menuVersion = (this.menuVersion || 0) + 1;
-    const portraits = new Map();
-    for (const box of this.el.querySelectorAll("[data-portrait]")) {
-      const source = box.dataset.portrait;
-      if (!portraits.has(source)) portraits.set(source, []);
-      portraits.get(source).push(box);
-    }
     while (this.el.lastChild !== this.scenery) this.el.lastChild.remove();
     this.el.insertAdjacentHTML("beforeend", `<div class="box wood-frame"><h1 class="box-title sign${painted ? " painted" : ""}">${title}</h1>${close ? `<button class="cross" id="${close}" aria-label="Back"></button>` : '<i class="vine top right"></i>'}<i class="vine top"></i><i class="vine side"></i><i class="potion ${this.mode === "title" ? "lime" : this.mode === "lobby" ? "blue" : this.mode === "end" ? "amber" : "rosy"}"></i><div class="box-in">${e}</div></div>`);
-    for (const box of this.el.querySelectorAll("[data-portrait]")) {
-      const source = box.dataset.portrait,
-        retained = portraits.get(source)?.shift();
-      if (retained) box.replaceWith(retained);else playerPortrait(box, source, this.sdk);
-    }
     this.layoutScenery();
     this.el.classList.add("on");
     this.boxWatch?.disconnect();
@@ -380,7 +368,7 @@ export const Menu = class {
   lobby(e) {
     this.mode = "lobby";
     let t = e.net.isHost,
-      n = e.seats.map(a => `<div class="seat paper" style="--c:${hexColor(a.color)}">${playerPortraitMarkup(this.thumbs.portraits[a.color])}<div class="n txt">${escapeHtml(a.name)}${a.pid === e.net.me && !a.bot ? " (you)" : ""}</div>${a.bot && t ? `<button class="lvl slab" data-bot="${a.seat}" aria-label="Bot difficulty: ${BOT_LEVEL_NAMES[botLevel(a.level)]}. Tap to change.">${BOT_LEVEL_NAMES[botLevel(a.level)]}</button>` : `<div class="k txt">${a.bot ? "bot " + BOT_LEVEL_NAMES[botLevel(a.level)].toLowerCase() : a.pid === e.net.hostId || t && a.pid === e.net.me ? "host" : ""}</div>`}</div>`).join(""),
+      n = e.seats.map(a => `<div class="seat paper" style="--c:${hexColor(a.color)}">${playerPortrait(a.seat)}<div class="n txt">${escapeHtml(a.name)}${a.pid === e.net.me && !a.bot ? " (you)" : ""}</div>${a.bot && t ? `<button class="lvl slab" data-bot="${a.seat}" aria-label="Bot difficulty: ${BOT_LEVEL_NAMES[botLevel(a.level)]}. Tap to change.">${BOT_LEVEL_NAMES[botLevel(a.level)]}</button>` : `<div class="k txt">${a.bot ? "bot " + BOT_LEVEL_NAMES[botLevel(a.level)].toLowerCase() : a.pid === e.net.hostId || t && a.pid === e.net.me ? "host" : ""}</div>`}</div>`).join(""),
       i = 4 - e.seats.length,
       s = this.show("Game lobby", `
       <div class="sub txt">Friends select this game from the main menu.<br>2 to 4 seats; bots fill in.</div>
@@ -401,7 +389,7 @@ export const Menu = class {
     if (e.solo) return this.soloEnd(e);
     let t = e.mySeat,
       n = t && e.winner === t,
-      i = [...e.seats].sort((c, l) => (c.place || 9) - (l.place || 9)).map(c => `<div class="seat paper" style="--c:${hexColor(c.color)}"><div class="place txt">${c.place || "-"}</div>${playerPortraitMarkup(this.thumbs.portraits[c.color])}<div class="n txt">${escapeHtml(c.name)}</div><div class="k txt">${c.place === 1 ? "winner" : c.out !== null ? "out at " + clock(c.out) : ""}</div></div>`).join(""),
+      i = [...e.seats].sort((c, l) => (c.place || 9) - (l.place || 9)).map(c => `<div class="seat paper" style="--c:${hexColor(c.color)}"><div class="place txt">${c.place || "-"}</div>${playerPortrait(c.seat)}<div class="n txt">${escapeHtml(c.name)}</div><div class="k txt">${c.place === 1 ? "winner" : c.out !== null ? "out at " + clock(c.out) : ""}</div></div>`).join(""),
       s = e.net.local || e.net.isHost,
       a = Math.max(e.T, ...e.seats.map(c => c.out || 0)),
       o = this.show(n ? "Victory!" : t ? "Defeat" : "Game over", `

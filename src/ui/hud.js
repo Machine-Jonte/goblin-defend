@@ -1,7 +1,7 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
 import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue, sendAllowance, roundThatPays } from "../rules/config.js";
-import { playerPortrait } from "../render/portraits.js";
+import { playerPortrait, unitFace } from "../render/face-thread.js";
 import { unitPicture } from "../render/unit-portrait.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
@@ -27,11 +27,7 @@ const HUD_CSS = `
 .seat { position:relative; display:flex; flex-direction:column; align-items:center; flex:0 1 66px; min-width:0; cursor:pointer; }
 .seat .pf { position:relative; width:min(44px, calc(100% - 2px)); aspect-ratio:1; border-radius:9px; border:3px solid #7d524c; background: var(--c);
   box-shadow: 0 0 0 2px var(--ink), 0 4px 0 1px #0006; overflow:hidden; }
-.seat .pf img { width:100%; height:100%; object-fit:cover; display:block; transform: scale(1.1) translateY(3%); }
 .player-portrait { position:relative; overflow:hidden; background:var(--c,#385342); }
-.player-portrait::before { content:""; position:absolute; width:31%; height:31%; left:34.5%; top:15%; border-radius:50%; background:#e8ce8e; opacity:.75; }
-.player-portrait::after { content:""; position:absolute; width:66%; height:52%; left:17%; top:52%; border-radius:45% 45% 0 0; background:#c9ac69; opacity:.7; }
-.player-portrait[data-portrait-state="ready"]::before,.player-portrait[data-portrait-state="ready"]::after { display:none; }
 .seat .hp { position:relative; width:calc(100% - 4px); height:15px; margin-top:-4px; border-radius:8px; background:var(--plum2); border:2px solid var(--ink); overflow:hidden; box-shadow: 0 2px 0 #0006; }
 .seat .hp i { position:absolute; left:0; top:0; bottom:0; background: linear-gradient(#b9d674, #6f9a35); transition: width .3s; }
 .seat .hp b { position:absolute; inset:0; font-size:10px; line-height:11px; text-align:center; font-weight:900; text-shadow:0 1px 0 #000; }
@@ -126,11 +122,17 @@ const HUD_CSS = `
 .wave .units::-webkit-scrollbar { display:none; }
 .wave .units p { margin:0; font-size:12px; line-height:13px; white-space:normal; color:var(--cream); }
 .wave .unit { flex:none; display:flex; align-items:center; gap:2px; height:36px; padding:0 7px 0 2px; font:inherit; font-size:14px; color:#fff; cursor:pointer; border-radius:9px; background:var(--plum2); border:2px solid #8b5d52; box-shadow:0 0 0 1.5px var(--ink); }
-.wave .unit img { width:30px; height:30px; object-fit:contain; }
+.wave .unit unit-face { width:30px; height:30px; flex:none; border-width:1px; }
 .wave .unit i { font-style:normal; font-size:15px; line-height:1; color:#ff9a86; margin-left:3px; }
 .wave .again { flex:none; font-size:13px; min-height:36px; padding:0 4px 1px; border-width:5px 9px; border-image-width:10px 18px; }
 .wave .again[hidden] { display:none; }
 .wave .again:disabled { opacity:.5; cursor:default; }
+/* A creature's face, alive in its frame (render/face-thread.js). */
+unit-face { --tone:#5d5a3a; position:relative; display:block; box-sizing:border-box; overflow:hidden; border:2px solid var(--ink); border-radius:9px; background:radial-gradient(circle at 50% 38%, var(--tone), #2a1a26 100%); }
+unit-face[unit=goblin] { --tone:#a3703a; } unit-face[unit=orc] { --tone:#8a3f30; } unit-face[unit=shaman] { --tone:#5b4a8c; } unit-face[unit=troll] { --tone:#3f7072; }
+unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
+.player-portrait unit-face[unit] { --tone:var(--c); position:absolute; inset:-13%; width:auto; height:auto; border:0; border-radius:0; }
+#card-tip unit-face { align-self:center; width:104px; height:104px; flex:none; }
 .cards { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding: 6px 2px 10px; }
 .cards::-webkit-scrollbar { display:none; }
 .tower-groups { display:flex; align-items:center; gap:2px; height:42px; padding:0 2px 2px; overflow-x:auto; scrollbar-width:none; touch-action:pan-x; }
@@ -156,7 +158,8 @@ const HUD_CSS = `
 .card .n { position:absolute; z-index:2; left:-4px; top:-6px; font-size:10px; padding:1px 5px; border-radius:8px; color:#fff; background:var(--plum); border:2px solid var(--ink); }
 .card.on { transform:translateY(-5px); filter:brightness(1.08) drop-shadow(0 0 3px var(--gold)) drop-shadow(0 0 5px var(--gold)); }
 .card.poor .cost { color:#ff7b6b; }
-.card.poor img { filter: saturate(.5) brightness(.8); }
+.card unit-face { position:absolute; left:50%; top:2px; bottom:37px; aspect-ratio:1; transform:translateX(-50%); pointer-events:none; }
+.card.poor img, .card.poor unit-face { filter: saturate(.5) brightness(.8); }
 .card .uses { position:absolute; top:4px; left:2px; right:2px; font-size:11px; line-height:15px; text-align:center; }
 .card .remover-icon { position:absolute; top:25px; left:0; right:0; font-size:25px; line-height:30px; text-align:center; }
 .hint { position:absolute; left:10px; right:10px; bottom:100%; margin-bottom:6px; font-size:12px; text-align:center; pointer-events:none; }
@@ -165,7 +168,7 @@ const HUD_CSS = `
 
 /* The four units and the Training Ground fit side by side. */
 .card.send.train { border-image-source:var(--sheet); }
-.card.locked img { filter:grayscale(1) brightness(.62); opacity:.75; }
+.card.locked :is(img, unit-face) { filter:grayscale(1) brightness(.62); opacity:.75; }
 .card.locked .cost { color:#e9d9c3; font-size:11px; padding:1px 8px; }
 .lock { display:inline-block; position:relative; width:11px; height:9px; margin:5px 2px 0 0; border-radius:2px; background:var(--gold); box-shadow:0 0 0 1px var(--ink); vertical-align:-1px; }
 .lock::before { content:""; position:absolute; left:1.5px; top:-6px; width:8px; height:7px; box-sizing:border-box; border:2px solid var(--gold); border-bottom:0; border-radius:5px 5px 0 0; }
@@ -208,13 +211,13 @@ const HUD_CSS = `
 #training .troop { display:grid; grid-template-columns:104px minmax(0,1fr); gap:6px; align-items:center; padding-bottom:6px; border-bottom:2px solid #6b4543; }
 #training .troop:last-child { border-bottom:0; padding-bottom:0; }
 #training .who { position:relative; height:58px; padding-left:48px; display:flex; flex-direction:column; justify-content:center; color:var(--cream); font:800 10px/1.25 var(--plain); }
-#training .who img { position:absolute; left:0; top:4px; width:46px; height:50px; object-fit:contain; }
+#training .who unit-face { position:absolute; left:0; top:7px; width:44px; height:44px; }
 #training .who b { font:400 14px/1.05 var(--title); }
 #training .skills { display:flex; gap:6px; }
 #training .skill { position:relative; flex:1 1 0; min-width:0; height:58px; padding:2px 1px 3px; display:flex; flex-direction:column; align-items:center; justify-content:space-between; font:800 11px/1.1 var(--plain); color:var(--paper-ink); cursor:pointer; background:#e8cfa0; border:2px solid var(--ink); border-radius:8px; box-shadow:inset 0 -3px 0 #0002; }
 #training .spells + .skills { grid-column:1 / -1; }
 #training .spells .skill { height:88px; }
-#training .skill img { width:100%; height:42px; flex:none; object-fit:contain; }
+#training .skill unit-face { width:46px; height:46px; flex:none; }
 #training .looks { grid-row:1 / span 3; display:flex; align-items:center; gap:3px; }
 #training .looks img { width:52px; height:58px; object-fit:contain; }
 #training .looks i { border:6px solid transparent; border-left-color:var(--gold); border-right:0; }
@@ -231,7 +234,7 @@ const HUD_CSS = `
 #training .pips { display:flex; gap:1.5px; width:calc(100% - 8px); max-width:76px; height:5px; margin-bottom:3px; }
 #training .pips i { flex:1; border-radius:1.5px; background:#0003; }
 #training .pips i.has { background:#5d8a1e; }
-@media (max-width:370px) { #training .troop { grid-template-columns:90px minmax(0,1fr); gap:4px; } #training .who { padding-left:40px; } #training .who img { width:38px; } #training .who b { font-size:12.5px; } #training .skills { gap:4px; } #training .skill { font-size:10px; } }
+@media (max-width:370px) { #training .troop { grid-template-columns:90px minmax(0,1fr); gap:4px; } #training .who { padding-left:40px; } #training .who unit-face { top:10px; width:37px; height:37px; } #training .who b { font-size:12.5px; } #training .skills { gap:4px; } #training .skill { font-size:10px; } }
 #research .node .mark { position:absolute; right:3px; top:3px; }
 #research .levels .node .mark { right:-5px; top:-5px; }
 #research .levels .node .mark.tick { right:-3px; top:-4px; }
@@ -605,11 +608,11 @@ export const Hud = class {
         i.classList.add("train");
         i.innerHTML = `<img src="${this.thumbs.towers.training}"><div class="nm">Training Ground</div><div class="cost"></div>`;
       } else if (this.solo) {
-        i.innerHTML = `<img alt=""><div class="nm">${UNITS[n].name}</div><div class="cost"></div><div class="n"></div>`;
+        i.innerHTML = `${unitFace(n, 0)}<div class="nm">${UNITS[n].name}</div><div class="cost"></div><div class="n"></div>`;
       } else {
         let s = UNITS[n];
         i.setAttribute("aria-label", `${s.name}: ${s.cost} send gold. ${s.description}`);
-        i.innerHTML = `<img alt=""><div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div><div class="n"></div>`;
+        i.innerHTML = `${unitFace(n, 0)}<div class="nm">${s.name}</div><div class="cost"><span class="coin s"></span>${s.cost}</div><div class="n"></div>`;
       }
       if (n !== "training") this.bindTip(i, n);
       i.onclick = s => {
@@ -714,7 +717,7 @@ export const Hud = class {
         const text = t.building(d) ? "Open" : "Build";
         if (f.dataset.text !== text) f.dataset.text = f.querySelector(".cost").textContent = text;
       } else {
-        picture(f.querySelector("img"), d, t.trained);
+        wear(f, d, t.trained);
         const locked = d === "shaman" && !t.trained.spell, count = packSize(d, t.trained);
         f.classList.toggle("locked", locked);
         f.classList.toggle("poor", !locked && (t.left > 0 || t.sendGold < UNITS[d].cost));
@@ -755,7 +758,7 @@ export const Hud = class {
   waveCard(unit, card, round) {
     if (card.dataset.round === String(round)) return;
     card.dataset.round = round;
-    picture(card.querySelector("img"), unit, this.army.trained);
+    wear(card, unit, this.army.trained);
     const count = waveCounts(soloWave(round)).get(unit), health = shortNumber(unitStats(unit, this.army.trained, this.army.round).hp);
     card.hidden = !count;
     card.querySelector(".n").textContent = "\xD7" + count;
@@ -830,6 +833,8 @@ export const Hud = class {
     const key = JSON.stringify([trained, sendGold, field.dead, field.round, this.trainSel, !!field.building("training"), field.gold < TOWERS.training.lv[0].cost]);
     if (key === this.trainKey) return;
     this.trainKey = key;
+    const face = (unit, change) => unitFace(unit, lookOf(unit, { ...trained, ...change }));
+    // What a step of training adds may be on its feet: those are shown whole.
     const wearing = (unit, change) => `<img src="${unitPicture(unit, lookOf(unit, { ...trained, ...change }))}" alt="">`;
     const skill = (id, name, level, most, image = "") => {
       const cost = trainingCost(trained, id), full = cost === null;
@@ -841,8 +846,8 @@ export const Hud = class {
     roster.innerHTML = SEND_KEYS.map(unit => {
       const { hp } = unitStats(unit, trained, round);
       const about = unit === "shaman" ? trained.spell ? SPELLS[trained.spell].name : "Needs a spell" : `${packSize(unit, trained) > 1 ? packSize(unit, trained) + " \xD7 " : ""}${shortNumber(hp)} health`;
-      return `<div class="troop"><div class="who">${wearing(unit)}<b>${UNITS[unit].name}</b>${about}</div>` +
-        (unit === "shaman" ? `<div class="skills spells">${SPELL_KEYS.map(spell => skill(`spell.${spell}`, SPELLS[spell].name, 0, 0, wearing(unit, { spell }))).join("")}</div>` : "") +
+      return `<div class="troop"><div class="who">${face(unit)}<b>${UNITS[unit].name}</b>${about}</div>` +
+        (unit === "shaman" ? `<div class="skills spells">${SPELL_KEYS.map(spell => skill(`spell.${spell}`, SPELLS[spell].name, 0, 0, face(unit, { spell }))).join("")}</div>` : "") +
         `<div class="skills">${Object.entries(TRAINING[unit]).map(([what, { name, costs }]) => skill(`${unit}.${what}`, name, trainedLevel(trained, `${unit}.${what}`), costs.length)).join("")}</div></div>`;
     }).join("");
     for (const button of roster.querySelectorAll("[data-train]")) button.onclick = () => {
@@ -934,7 +939,7 @@ export const Hud = class {
     this.waveKey = key;
     const units = this.q(".wave .units");
     if (!field.outbox.length) return this.waveCount = 0, void (units.innerHTML = closed ? "<p>Opens once every creature on your board is gone. Then pick units for the next wave.</p>" : "<p>Pick units: when the wave sets out they walk in the order you picked. Send gold you do not use is lost.</p>");
-    units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back."><img src="${unitPicture(unit, lookOf(unit, field.trained))}" alt="">\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join("");
+    units.innerHTML = field.outbox.map(([unit, count], at) => `<button type="button" class="unit" data-queued="${unit}" data-at="${at}" title="Take one back" aria-label="${UNITS[unit].name}, ${count * packSize(unit, field.trained)} in the next wave. Take one back.">${unitFace(unit, lookOf(unit, field.trained))}\xD7${count * packSize(unit, field.trained)}<i aria-hidden="true">\u2212</i></button>`).join("");
     for (const button of units.querySelectorAll("[data-queued]")) button.onclick = () => this.h.unsend(button.dataset.queued, +button.dataset.at);
     // The newest is at the end; keep it in view.
     const count = field.outboxCount;
@@ -948,7 +953,7 @@ export const Hud = class {
     this.q(".wave .again").hidden = true;
     this.q(".wave .units").innerHTML = `<p><b>${name}</b><br>${tip}</p>`;
   }
-  seats(e, t) {
+  seats(e) {
     let n = e.mySeat,
       i = [...e.seats];
     if (n) {
@@ -970,12 +975,11 @@ export const Hud = class {
       let d = this.seatEls.get(l.seat);
       if (!d) {
         d = el("div", "seat hx");
-        d.innerHTML = '<div class="pf player-portrait" role="img" aria-label="Player portrait"></div><div class="hp"><i></i><b></b></div><div class="nm txt"></div>';
+        d.innerHTML = playerPortrait(l.seat) + '<div class="hp"><i></i><b></b></div><div class="nm txt"></div>';
         d.onclick = () => this.h.watch(l.seat);
         this.seatEls.set(l.seat, d);
       }
       d.style.setProperty("--c", hexColor(l.color));
-      playerPortrait(d.querySelector(".pf"), t[l.seat] || "");
       const name = d.querySelector(".nm");
       if (name.textContent !== l.name) name.textContent = l.name;
       d.title = l.name;
@@ -1105,14 +1109,12 @@ function unitTip(key, trained, round) {
   if (regrowth) facts.push(["Heals", `${+(regrowth * 100).toFixed(2)}% a second`]);
   if (spell) facts.push(["Casts", `every ${spell.every.toFixed(1)}s`]);
   const words = [unit.description, spell && `${SPELLS[spell.key].name}: ${SPELLS[spell.key].blurb(spell.amount)}`].filter(Boolean);
-  return `<div class="h txt">${unit.name}</div>${words.map(line => `<div class="st">${escapeHtml(line)}</div>`).join("")}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;
+  return `${unitFace(key, lookOf(key, trained))}<div class="h txt">${unit.name}</div>${words.map(line => `<div class="st">${escapeHtml(line)}</div>`).join("")}<dl class="facts">${facts.map(([label, value]) => `<dt>${label}</dt><dd>${value}</dd>`).join("")}</dl>`;
 }
 // A unit in what its training gives it to wear.
-function picture(image, unit, trained) {
-  const look = String(lookOf(unit, trained));
-  if (image.dataset.look === look) return;
-  image.dataset.look = look;
-  image.src = unitPicture(unit, +look);
+function wear(card, unit, trained) {
+  const face = card.querySelector("unit-face"), look = String(lookOf(unit, trained));
+  if (face.getAttribute("look") !== look) face.setAttribute("look", look);
 }
 export function escapeHtml(r) {
   return String(r).replace(/[&<>"']/g, e => ({
