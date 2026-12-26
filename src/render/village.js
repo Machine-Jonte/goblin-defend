@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, Mesh, ShaderMaterial } f
 import { loaded } from "../models/models.js";
 import { PLOTS, STATES, TOLL } from "../models/village.js";
 import { seededRandom } from "../rules/grid.js";
+import { Missiles } from "./missiles.js";
 
 // How hard a hut burns in each state, and how high above the ground.
 const HEAT = [0, .3, 1, .8, .42], HEIGHT = [1, 1, 1, .45, .22];
@@ -24,18 +25,24 @@ export class Village extends Group {
       return mesh;
     }));
     this.fires = fires(world);
-    this.add(this.fires);
+    this.missiles = new Missiles(world.quality);
+    this.add(this.fires, this.missiles);
+    this.states = PLOTS.map(() => 0);
     this.toll = 0;
   }
   // Which hut the coming blow falls on, with `ahead` others on their way.
   target(ahead = 0) {
     return PLOTS[TOLL[Math.min(TOLL.length - 1, this.toll + ahead)]];
   }
+  // Where a thing thrown at that hut comes down: on the roof, or on what is left of it.
+  roof(plot, at) {
+    return at.set(plot.x, .25 + HEIGHT[this.states[PLOTS.indexOf(plot)]] * .85, plot.z + .1);
+  }
   // `toll`: how many lives have been paid, from 0 to 20.
   setToll(toll) {
     if (toll === this.toll) return;
     this.toll = toll;
-    const states = PLOTS.map(() => 0), burning = this.fires.material.uniforms.burning;
+    const states = this.states = PLOTS.map(() => 0), burning = this.fires.material.uniforms.burning;
     for (const hut of TOLL.slice(0, toll)) states[hut]++;
     this.huts.forEach((meshes, hut) => meshes.forEach((mesh, state) => mesh.visible = state === states[hut]));
     // At first only every other hut is alight; the rest smoulder.

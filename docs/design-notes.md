@@ -114,21 +114,27 @@ sides. The earlier third-party models and their credits are gone.
 
 ## The cave and the village
 
-src/models/portals.js builds the cave the creatures come out of: a mossy outcrop,
-1.1 to each side and 2.5 high, so that the biggest troll fits. It is seen from
+src/models/portals.js builds the cave the creatures come out of, 1.1 to each side
+and 2.5 high, so that the biggest troll fits. It is the mouth of a tunnel into a
+cliff (src/models/cliff.js) that runs across the top of the map and into the mist
+on both sides; the ground behind it lies as high as its edge (`cliffRise`), with
+pines on top. It is lower at the sides, so that they are in the picture. It is seen from
 high above, so the brow over the mouth sits back from its sides and the dark
 between them shows. Behind the mouth is only a glow. Creatures are cut off by one
 clip plane a little inside it (CAVE in world.js), and dust comes off the floor as
 one steps out. Keep the mouth and the first row clear.
 
 Below the board stands a village (src/models/village.js, src/render/village.js):
-five huts, a well, hay and a fence. A creature that gets through runs in, strikes
-twice at a hut and is gone (src/render/raid.js). Its feet stay put for the blows:
-the arms and a little of the chest do it, without a lunge. It is only for show: the lives,
+five huts, a well, hay and a fence. A creature that gets through runs in, attacks
+a hut and is gone (src/render/raid.js). Goblins throw a bomb or a torch, orcs a torch
+or a pot of fire, shamans a spell from the staff, and the troll rears up and bangs the
+roof twice with its club. Their feet stay put: the arms and a little of the chest do
+it, without a lunge. What flies, burns and bursts there is one mesh with room for ten at a time
+(src/render/missiles.js), not drawn while nobody attacks. It is only for show: the lives,
 the clock and what goes over the network know nothing of it. How far the village
 has fallen follows from the lives of the arena on screen, twenty steps from whole
 to all in ruins (TOLL), so every player who looks at an arena sees the same. A step
-falls due with a creature's last blow, and after 1.2 seconds without one all the
+falls due with a creature's last blow, or when what it threw comes down, and after 1.2 seconds without one all the
 same, for lives lost out of sight. Another arena or a new match stands at once
 as its lives say. Each hut has five states, swapped whole: standing, scorched, roof
 alight, fallen in, burnt out. All the fire and smoke is one mesh of quads, 26 to
