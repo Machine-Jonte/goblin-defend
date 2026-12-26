@@ -1,12 +1,13 @@
 // One player's arena: towers, creatures, gold, lives, sends and combat. It is
 // pure (no three.js, no DOM, no clock of its own), so the host runs every
 // arena, clients replay snapshots of it, and tests/ drive it directly.
-import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, SEND_KEPT, SEND_SPACING, TICK, WAVE_LIMIT, WAVE_SPREAD, WAVE_GAP, buildAllowance, sendAllowance } from "./config.js";
+import { START_LIVES, TOWERS, START, GOAL, sellValue, UNITS, SEND_KEPT, SEND_SPACING, TICK, WAVE_LIMIT, WAVE_SPREAD, buildAllowance, sendAllowance } from "./config.js";
 import { distanceField, cellIndex, FAR, mazeAStar, ENTRY_POINT, EXIT_POINT } from "./path.js";
 import { buildSpec, simulationCopy } from "./catalog.js";
 import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
 import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, lookOf, packSize, teach, trainingCost, trainingGrowth, unitStats } from "./training.js";
-import { comboOf, footprint, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
+import { arrange, joinGroups, marchingOrder, queueEntry, waveWait, whyNotArrange, WAVE_WAIT } from "./orders.js";
+import { comboOf, footprint, wallCells, TRAP, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
 // only what drawing and sound read, for only as long as either still uses it.
 // Whole towers and shots kept for ~24 s once made up over 90% of each snapshot
@@ -19,13 +20,32 @@ const EVENT_FIELDS = {
   cast: ["spell", "x", "y", "reach"],
   kill: ["id", "unit", "x", "y"],
   leak: ["id", "unit", "x", "y", "lives"],
-  incoming: ["kind", "from", "n"]
+  incoming: ["kind", "from", "n"],
+  snare: ["c", "r"],
+  plank: ["c", "r"]
 };
 // Combat effects are only worth sending while they can still be shown.
-export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "cast"].includes(kind) ? .4 : 2;
-// What towers and shamans have done to a creature, as bits in its snapshot row
-// (which holds one byte of them).
-export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256};
+export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "cast", "snare", "plank"].includes(kind) ? .4 : 2;
+// What towers, traps and shamans have done to a creature, as bits in its snapshot row.
+export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256, held: 512};
+// What an orc is doing, in the same row: `guarded` is on the creature it covers.
+export const DUTY = {guarded: 1024, guarding: 2048, plank: 4096};
+// How near, in tiles, a guard must be to take the damage for its unit.
+export const GUARD_REACH = 1.6;
+// Whoever of the two gets this far ahead slows down for the other, but never stands
+// still, so nobody can hold up a round.
+const GUARD_LEAD = 1, GUARD_LAG = .5;
+const SNARE_REACH = .3;
+// What rivals are not shown of a player's arena: their gold, the wave they put together,
+// what they train and research, and traps nobody has stepped on yet.
+const SECRETS = ["g", "sg", "q", "lw", "tr", "rs", "rn"], SECRET_EVENTS = ["train", "research"];
+export function publicSnapshot(snapshot) {
+  const shown = {...snapshot};
+  for (const key of SECRETS) delete shown[key];
+  if (shown.tw) shown.tw = shown.tw.filter(row => !TOWERS[row[2]]?.trap || row[9]);
+  if (shown.ev) shown.ev = shown.ev.filter(([, , kind]) => !SECRET_EVENTS.includes(kind));
+  return shown;
+}
 // The groups of a wave [unit, count] from a snapshot, without units the game no longer has.
 const knownUnits = (wave = []) => simulationCopy(wave.filter(([unit]) => UNITS[unit]));
 const COMBO_NOTICE = .6;
@@ -111,12 +131,13 @@ export const Field = class {
     if (!Number.isInteger(e) || !Number.isInteger(t) || e < 0 || t < 0 || e >= 11 || t >= 15) return "off the field";
     if (n && n !== "rockRemover" && !Object.prototype.hasOwnProperty.call(TOWERS, n)) return "unknown tower";
     if (TOWERS[n]?.buildable === false) return "that tower is no longer available";
-    const { size = 1, single } = n && TOWERS[n] || {};
+    const { size = 1, single, trap, limit } = n && TOWERS[n] || {};
     if (e + size > 11 || t + size > 15) return "off the field";
     const cells = footprint(n, e, t);
     if (cells.includes(cellIndex(START.c, START.r)) || cells.includes(cellIndex(GOAL.c, GOAL.r))) return "keep the gate clear";
     if (n && !towerUnlocked(this.researched, n)) return "research it in the Engineering Hub first";
     if (single && this.building(n)) return `you can have only one ${TOWERS[n].name}`;
+    if (limit && [...this.towers.values()].filter(tower => tower.type === n).length >= limit) return `you can have only ${limit} ${TOWERS[n].name}s`;
     let i = cells[0];
     if (cells.some(cell => this.checkpoints.includes(cell))) return "keep the checkpoint clear";
     if (n === "rockRemover") {
@@ -127,6 +148,8 @@ export const Field = class {
       return null;
     }
     if (cells.some(cell => this.obstacles[cell])) return "a rock is there";
+    if (cells.some(cell => TOWERS[this.towers.get(cell)?.type]?.trap)) return "a trap is there";
+    if (trap) return cells.some(cell => this.blocked[cell]) ? "already built" : this.gold < buildSpec(n).lv[0].cost ? "not enough gold" : null;
     // What is walled already may be built over only where a barricade stands.
     const open = cells.filter(cell => !this.canReplace(cell, n));
     if (open.some(cell => this.blocked[cell])) return "already built";
@@ -145,7 +168,7 @@ export const Field = class {
   }
   // A tower may go straight onto a barricade: the maze stays as it is.
   canReplace(cell, type) {
-    return !!type && type !== "rockRemover" && type !== "barricade" && this.towers.get(cell)?.type === "barricade";
+    return !!type && type !== "rockRemover" && type !== "barricade" && !TOWERS[type]?.trap && this.towers.get(cell)?.type === "barricade";
   }
   replaceValue(cells, type) {
     return cells.reduce((sum, cell) => sum + (this.canReplace(cell, type) ? sellValue(this.towers.get(cell)) : 0), 0);
@@ -175,7 +198,9 @@ export const Field = class {
   place(tower) {
     const cells = footprint(tower.type, tower.c, tower.r);
     this.gold += this.replaceValue(cells, tower.type) - tower.spent;
-    for (const cell of cells) this.towers.delete(cell), this.blocked[cell] = 1;
+    for (const cell of cells) this.towers.delete(cell);
+    for (const cell of wallCells(tower.type, tower.c, tower.r)) this.blocked[cell] = 1;
+    if (TOWERS[tower.type].trap) tower.state = TRAP.waiting;
     if (TOWERS[tower.type].grows) tower.lvl = this.growth(tower.type);
     this.towers.set(tower.i, tower);
   }
@@ -183,7 +208,7 @@ export const Field = class {
   remove(tower) {
     this.gold += sellValue(tower);
     this.towers.delete(tower.i);
-    for (const cell of footprint(tower.type, tower.c, tower.r)) this.blocked[cell] = 0;
+    for (const cell of wallCells(tower.type, tower.c, tower.r)) this.blocked[cell] = 0;
     if (tower.type === "hub" && this.researching) this.gold += RESEARCH[this.researching[0]].cost, this.researching = null;
   }
   build(e, t, n) {
@@ -343,11 +368,12 @@ export const Field = class {
     this.grow("training");
     return true;
   }
-  // The queue keeps the order units were bought in: [unit, how many in a row].
-  putInQueue(key) {
+  // The queue keeps the order units were bought in, until the player moves a group
+  // (orders.js). One more of the last kind joins that group and does what it does.
+  putInQueue(key, orders) {
     const entry = this.outbox.at(-1);
-    if (entry?.[0] === key) entry[1]++;
-    else this.outbox.push([key, 1]);
+    if (entry?.[0] === key && !orders) entry[1]++;
+    else this.outbox.push(queueEntry(key, 1, orders));
     this.sendGold -= UNITS[key].cost;
     return true;
   }
@@ -355,26 +381,32 @@ export const Field = class {
   takeFromQueue(key, index) {
     if (this.outbox[index]?.[0] !== key) index = this.outbox.findLastIndex(([unit]) => unit === key);
     if (index < 0) return false;
-    if (!--this.outbox[index][1]) {
-      this.outbox.splice(index, 1);
-      const before = this.outbox[index - 1], after = this.outbox[index];
-      if (before && before[0] === after?.[0]) before[1] += after[1], this.outbox.splice(index, 1);
-    }
+    if (!--this.outbox[index][1]) this.outbox.splice(index, 1), joinGroups(this.outbox);
     this.sendGold += UNITS[key].cost;
     return true;
   }
   // As much of the last wave again as the send gold allows.
   fillFromLastWave() {
     let added = false;
-    for (const [key, count] of this.lastWave) for (let i = 0; i < count && !this.whyNotSend(key); i++) added = this.putInQueue(key);
+    const spare = WAVE_WAIT - waveWait(this.outbox) - waveWait(this.lastWave);
+    for (const [key, count, {job, wait} = {}] of this.lastWave) for (let i = 0; i < count && !this.whyNotSend(key); i++) added = this.putInQueue(key, i ? null : {job, wait: spare < 0 ? 0 : wait});
+    joinGroups(this.outbox);
     return added;
   }
   queueUnit(key) { return !this.readOnly && !this.whyNotSend(key) && this.putInQueue(key); }
   unqueueUnit(key, index) { return !this.readOnly && !this.dead && this.takeFromQueue(key, index); }
+  // Moves a group of the queue, or changes what it does.
+  whyNotArrange(order) { return this.dead ? "you are out" : whyNotArrange(this.outbox, order); }
+  arrangeWave(order) {
+    if (this.readOnly || this.whyNotArrange(order)) return false;
+    arrange(this.outbox, order);
+    return true;
+  }
   repeatWave() { return !this.readOnly && !this.dead && this.fillFromLastWave(); }
-  // Everything queued leaves together, and the next round pays.
+  // Everything queued leaves together, the next round pays, and every trap is set again.
   endRound() {
     this.round++;
+    for (const tower of this.towers.values()) if (TOWERS[tower.type].trap) tower.state = TRAP.set, tower.seen = false, this.tv++;
     if (this.outbox.length) {
       this.sent += this.outboxCount;
       this.lastWave = this.outbox;
@@ -396,22 +428,22 @@ export const Field = class {
     for (const spec of this.unitSpecs(key, from, round, trained)) this.enqueue(spec);
     this.emit("incoming", {kind: key, from, n: packSize(key, trained)});
   }
-  // A whole wave from one player, in the order it was bought. Each creature gets
+  // A whole wave from one player, in the order and with the waits they chose. Each creature gets
   // a little way ahead before the next comes out; a big wave closes up, so that it
   // is through the gate in time. Several players' waves come in between each other.
   receiveWave(units, from, round = this.round - 1, trained = {}) {
     if (this.readOnly || this.dead) return;
     units = knownUnits(units);
-    const specs = units.flatMap(([key, count]) => Array.from({length: count}, () => this.unitSpecs(key, from, round, trained)).flat());
-    if (!specs.length) return;
-    const gaps = specs.map(spec => WAVE_GAP * (UNITS[spec.unit].close ?? 1) / spec.speed);
-    const squeeze = Math.min(1, WAVE_SPREAD / gaps.reduce((sum, gap) => sum + gap, 0));
+    const line = marchingOrder(units, key => this.unitSpecs(key, from, round, trained), () => this.nextId++);
+    if (!line.length) return;
+    const squeeze = Math.min(1, WAVE_SPREAD / line.reduce((sum, {gap}) => sum + gap, 0));
     const others = new Set(this.queue.map(({spec}) => spec.from)).size;
-    let at = this.T + gaps[0] * squeeze * others / (others + 1);
-    specs.forEach((spec, i) => {
+    let at = this.T + line[0].gap * squeeze * others / (others + 1);
+    for (const {spec, gap, wait} of line) {
+      at += wait;
       this.queue.push({at, spec});
-      at += gaps[i] * squeeze;
-    });
+      at += gap * squeeze;
+    }
     this.queue.sort((a, b) => a.at - b.at);
     for (const [key, count] of units) this.emit("incoming", {kind: key, from, n: count * packSize(key, trained)});
   }
@@ -497,6 +529,57 @@ export const Field = class {
     if (!creep.spell) return creep.speed;
     return this.companions(creep).reduce((pace, other) => Math.max(pace, other.speed), creep.speed);
   }
+  // Whoever guards this creature and is near enough to take its damage.
+  guardOf(creep) {
+    if (!creep.ward) return null;
+    const guard = this.creeps.find(c => c.guards === creep.ward && !c.dying && !c.gone);
+    return guard && Math.hypot(guard.x - creep.x, guard.y - creep.y) <= GUARD_REACH ? guard : null;
+  }
+  // The last of the creatures this one guards, as long as they are together.
+  wardOf(guard) {
+    if (!guard.guards) return null;
+    let last = null;
+    for (const c of this.creeps) if (c.ward === guard.guards && !c.dying && !c.gone && (!last || c.left > last.left) && this.guardOf(c)) last = c;
+    return last;
+  }
+  stuck(creep) { return this.has(creep, "stun") || this.has(creep, "held"); }
+  strideOf(creep) {
+    return this.paceOf(creep) * (1 - this.slowOf(creep)) * (this.has(creep, "haste") ? 1 + creep.haste : 1);
+  }
+  // A guard and its unit walk at the pace of the slower one, and whoever is ahead lets the
+  // other catch up. A unit does not wait for a guard that is held.
+  paceTogether(creep) {
+    const own = this.strideOf(creep), other = this.guardOf(creep) || this.wardOf(creep);
+    if (!other) return own;
+    const stuck = this.stuck(other);
+    if (stuck && creep.ward) return own;
+    const pace = stuck ? own : Math.min(own, this.strideOf(other));
+    return creep.left < other.left - (stuck ? 0 : GUARD_LEAD) ? pace * GUARD_LAG : pace;
+  }
+  // The trap of this type, set and not used up, that a creature is on.
+  trapUnder(creep, type, reach = TOWERS[type].lv[0].range) {
+    if (this.trapTv !== this.tv || this.trapSize !== this.towers.size) {
+      this.trapTv = this.tv, this.trapSize = this.towers.size;
+      this.traps = [...this.towers.values()].filter(tower => TOWERS[tower.type].trap && tower.state === TRAP.set);
+    }
+    return this.traps.find(trap => trap.type === type && Math.hypot(trap.c + .5 - creep.x, trap.r + .5 - creep.y) <= reach);
+  }
+  // What a step sets off. A trap that has shown itself is seen by everyone for the rest of
+  // the wave.
+  tread(creep) {
+    const show = (trap, state) => { trap.seen = true, trap.state = state, this.tv++; };
+    const snare = this.trapUnder(creep, "snare", SNARE_REACH), puddle = this.trapUnder(creep, "puddle");
+    if (snare) {
+      creep.heldUntil = this.T + TOWERS.snare.lv[0].hold;
+      show(snare, TRAP.used);
+      this.emit("snare", snare);
+    }
+    if (puddle && creep.plank) {
+      creep.plank = false;
+      show(puddle, TRAP.used);
+      this.emit("plank", puddle);
+    } else if (puddle && !puddle.seen) show(puddle, TRAP.set);
+  }
   moveCreeps(e) {
     for (let t of this.creeps) {
       if (t.gone) continue;
@@ -504,8 +587,8 @@ export const Field = class {
         t.dying += e, t.dying > 1.4 && (t.gone = true);
         continue;
       }
-      if (this.T < (t.stunUntil || 0)) continue;
-      let i = this.paceOf(t) * (1 - this.slowOf(t)) * (this.has(t, "haste") ? 1 + t.haste : 1) * e;
+      if (this.stuck(t)) continue;
+      let i = this.paceTogether(t) * e;
       for (; i > 0;) {
         let s = t.tr >= 15 ? EXIT_POINT.x : t.tc + 0.5,
           a = t.tr >= 15 ? EXIT_POINT.y : t.tr + 0.5,
@@ -531,21 +614,26 @@ export const Field = class {
         }
         t.dc = h[0] - t.tc, t.dr = h[1] - t.tr, t.tc = h[0], t.tr = h[1];
       }
+      if (!t.gone) this.tread(t);
     }
   }
   // Slows do not add up: the strongest one counts. Some creatures feel them more.
   slowOf(creep) {
-    const slow = Math.max(this.T < creep.slowUntil ? creep.slow : 0, this.T < (creep.poisonSlowUntil || 0) ? creep.poisonSlow : 0);
+    const mire = !this.has(creep, "ward") && this.trapUnder(creep, "puddle") ? TOWERS.puddle.lv[0].mire : 0;
+    const slow = Math.max(this.T < creep.slowUntil ? creep.slow : 0, this.T < (creep.poisonSlowUntil || 0) ? creep.poisonSlow : 0, mire);
     return Math.min(Math.max(slow, .9), slow * (creep.slowed || 1));
   }
   has(creep, status) {
     const until = {frost: creep.slowUntil, poison: creep.poisonUntil, burn: creep.burnUntil, curse: creep.curseUntil, stun: creep.stunUntil,
-      haste: creep.hasteUntil, shield: creep.shieldUntil, ward: creep.wardUntil, heal: creep.mendUntil}[status];
+      haste: creep.hasteUntil, shield: creep.shieldUntil, ward: creep.wardUntil, heal: creep.mendUntil, held: creep.heldUntil}[status];
     return this.T < (until || 0);
   }
   statusBits(creep) {
     let bits = 0;
     for (const status in STATUS) if (this.has(creep, status)) bits |= STATUS[status];
+    if (this.guardOf(creep)) bits |= DUTY.guarded;
+    if (this.wardOf(creep)) bits |= DUTY.guarding;
+    if (creep.plank) bits |= DUTY.plank;
     return bits;
   }
   remaining(e) {
@@ -560,7 +648,7 @@ export const Field = class {
         i = n.lv[t.lvl],
         s = t.c + 0.5,
         a = t.r + 0.5;
-      if (n.role === "Support" || n.role === "Economy" || n.role === "Wall") continue;
+      if (n.role === "Support" || n.role === "Economy" || n.role === "Wall" || n.trap) continue;
       const aura = this.aura(t);
       t.cd -= e * (1 + aura.speed);
       if (t.cd > 0 && !i.ramp) continue;
@@ -713,17 +801,20 @@ export const Field = class {
     this.comboAt[key] = this.T;
     this.emit("combo", {key, ...place(creep)});
   }
+  // Whatever a hit does to a creature stays with it, but a guard takes the damage: on its
+  // own health, armour and shield.
   hurt(e, t, n) {
     if (e.dying || e.gone) return;
+    const body = this.guardOf(e) || e;
     const combo = comboOf[n.type], matched = combo && this.has(e, combo.on) ? combo : null;
     if (matched?.damage) t *= matched.damage, this.notice(matched.key, e);
-    if (n.bonus && e.hp <= e.maxHp * (matched?.threshold || n.threshold)) {
-      if (matched && e.hp > e.maxHp * n.threshold) this.notice(matched.key, e);
+    if (n.bonus && body.hp <= body.maxHp * (matched?.threshold || n.threshold)) {
+      if (matched && body.hp > body.maxHp * n.threshold) this.notice(matched.key, e);
       t *= n.bonus;
     }
     t *= this.T < (e.curseUntil || 0) ? 1 + (e.vulnerability || 0) : 1;
-    if (e.resist && (n.splash || n.pierce || n.area)) t *= 1 - e.resist;
-    let s = n.kind === "bolt" || n.kind === "frost" ? t : Math.max(t * 0.25, t - e.armor);
+    if (body.resist && (n.splash || n.pierce || n.area)) t *= 1 - body.resist;
+    let s = n.kind === "bolt" || n.kind === "frost" ? t : Math.max(t * 0.25, t - body.armor);
     if (matched?.radius && e.id === n.target) this.combust(e, matched);
     for (const type of ["poison", "burn"]) if (n[type + "Dps"]) {
       e[type + "Dps"] = Math.max(this.T < (e[type + "Until"] || 0) ? e[type + "Dps"] || 0 : 0, n[type + "Dps"]);
@@ -739,12 +830,12 @@ export const Field = class {
       e.curseUntil = this.T + n.curseT;
     }
     if (n.stunT) e.stunUntil = Math.max(e.stunUntil || 0, this.T + n.stunT);
-    if (e.shield && this.has(e, "shield")) {
-      const taken = Math.min(e.shield, s);
-      e.shield -= taken, s -= taken;
-      if (!e.shield) e.shieldUntil = 0;
+    if (body.shield && this.has(body, "shield")) {
+      const taken = Math.min(body.shield, s);
+      body.shield -= taken, s -= taken;
+      if (!body.shield) body.shieldUntil = 0;
     }
-    e.hp -= s, n.slow && !warded && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), e.hp <= 0 && !e.dying && (e.hp = 0, e.dying = 1e-6, this.kills++, this.emit("kill", e));
+    body.hp -= s, n.slow && !warded && (e.slow = Math.max(this.T < e.slowUntil ? e.slow : 0, n.slow), e.slowUntil = this.T + n.slowT), body.hp <= 0 && !body.dying && (body.hp = 0, body.dying = 1e-6, this.kills++, this.emit("kill", body));
   }
   // The poison still to come goes off at once, over everyone close by. The slow
   // it brought stays.
@@ -807,7 +898,7 @@ export const Field = class {
       tv: this.tv,
       w: this.waves
     };
-    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent])), n.c = this.creepRows(), t && (n.full = {
+    return e && (n.tw = [...this.towers.values()].map(i => [i.c, i.r, i.type, i.lvl, i.aim, i.fired, i.id, i.spent, ...(TOWERS[i.type].trap ? [i.state, i.seen ? 1 : 0] : [])])), n.c = this.creepRows(), t && (n.full = {
       gold: this.gold,
       waves: this.waves,
       nextId: this.nextId,
@@ -880,7 +971,7 @@ export const Field = class {
         ...simulationCopy(n),
         i
       });
-      for (const cell of footprint(n.type, n.c, n.r)) this.blocked[cell] = 1;
+      for (const cell of wallCells(n.type, n.c, n.r)) this.blocked[cell] = 1;
     }
     this.reroute(), this.creeps = t.creeps.map(n => ({
       slowUntil: 0,
@@ -933,15 +1024,15 @@ export const Field = class {
       if (towers) {
         this.mirrorTowers = towers;
         this.towers.clear();
-        for (const [c, r, type, lvl, aim = 0, fired = -9, id, spent] of towers) {
+        for (const [c, r, type, lvl, aim = 0, fired = -9, id, spent, state, seen] of towers) {
           if (!TOWERS[type]) continue;
           const i = cellIndex(c, r);
-          this.towers.set(i, {c, r, type, lvl, aim, fired, id: id ?? i, i,
+          this.towers.set(i, {c, r, type, lvl, aim, fired, id: id ?? i, i, ...(TOWERS[type].trap && {state, seen: !!seen}),
             spent: spent ?? TOWERS[type].lv.slice(0, lvl + 1).reduce((sum, spec) => sum + spec.cost, 0)});
         }
       }
       this.blocked.set(this.obstacles);
-      for (const {type, c, r} of this.towers.values()) for (const cell of footprint(type, c, r)) this.blocked[cell] = 1;
+      for (const {type, c, r} of this.towers.values()) for (const cell of wallCells(type, c, r)) this.blocked[cell] = 1;
       this.reroute();
     }
     this.creeps = (s.c || []).map(c => ({
@@ -964,6 +1055,7 @@ Field.prototype.predict = function (action) {
   if (!this.readOnly) return false;
   if (action.op === "send") return this.whyNotSend(action.k) ? false : this.putInQueue(action.k);
   if (action.op === "unsend") return this.takeFromQueue(action.k, action.i);
+  if (action.op === "arrange") return !this.whyNotArrange(action) && (arrange(this.outbox, action), true);
   if (action.op === "repeat") return this.fillFromLastWave();
   if (action.op === "train") return !this.whyNotTrain(action.k) && this.learn(action.k);
   if (action.op === "research") return !this.whyNotResearch(action.k) && this.beginResearch(action.k, action.now);
@@ -975,7 +1067,7 @@ Field.prototype.predict = function (action) {
     if (this.initialObstacles.includes(i)) this.removedRocks.add(i);
     this.obstacles[i] = this.blocked[i] = 0;
   } else if (action.op === "build") {
-    if (footprint(action.k, action.c, action.r).some(cell => this.blocked[cell] && !this.canReplace(cell, action.k))) return false;
+    if (footprint(action.k, action.c, action.r).some(cell => (this.blocked[cell] || this.towers.has(cell)) && !this.canReplace(cell, action.k))) return false;
     this.place({c: action.c, r: action.r, i, id: i, type: action.k, lvl: 0, aim: 0, fired: -9, spent: buildSpec(action.k).lv[0].cost});
   } else if (action.op === "upgrade") {
     if (!tower || tower.type !== action.type || tower.lvl !== action.lvl) return false;
@@ -997,7 +1089,7 @@ Field.prototype.predict = function (action) {
 };
 // Equal for equal mazes and buildings, whatever produced them.
 Field.prototype.layoutKey = function () {
-  return "own:" + [...this.towers.values()].map(tower => [tower.i, tower.type, tower.lvl].join()).sort().join(";") +
+  return "own:" + [...this.towers.values()].map(tower => [tower.i, tower.type, tower.lvl, tower.state].join()).sort().join(";") +
     "/" + [...this.removedRocks].sort();
 };
 Field.prototype.shotRows = function () { return this.shots.map(shotRow); };
