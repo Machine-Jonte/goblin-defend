@@ -55,6 +55,12 @@ every frame.
   trained 8,000-10,000 (the troll 8,600 and 11,600; the orc 9,500 and 14,900; the shaman, dressed anew for
   each spell, 11,200-12,000 and up to 13,600, 1,800 of it for the paint on its skin); the others are 4,900-12,500. Rings along a path have to
   go forward all the time, or the part turns inside out.
+- How big a creature is in a match is its `scale` in rules/catalog.js, not its model:
+  goblin, then the shaman a little bigger, the orc, and the troll by far the biggest.
+  Lanes are one cell wide and the troll already reaches over the towers beside it, so
+  make the others smaller rather than the troll bigger. A smaller scale means quicker
+  steps; lengthen `step` in the model if the feet start to whirr. The camp behind the
+  menus has sizes of its own.
 - The troll walks on all fours (troll.js). Its fists and feet are set on the ground
   by `rig.plant` after the hips and chest have moved, so the rump can swing without
   anything sliding; a change to `step` or `duty` needs no other number changed.
