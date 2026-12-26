@@ -123,7 +123,8 @@ one steps out. Keep the mouth and the first row clear.
 
 Below the board stands a village (src/models/village.js, src/render/village.js):
 five huts, a well, hay and a fence. A creature that gets through runs in, strikes
-twice at a hut and is gone (src/render/raid.js). It is only for show: the lives,
+twice at a hut and is gone (src/render/raid.js). Its feet stay put for the blows:
+the arms and a little of the chest do it, without a lunge. It is only for show: the lives,
 the clock and what goes over the network know nothing of it. How far the village
 has fallen follows from the lives of the arena on screen, twenty steps from whole
 to all in ruins (TOLL), so every player who looks at an arena sees the same. A step

@@ -6,7 +6,7 @@ import { START_LIVES } from "../rules/config.js";
 import { stepOut } from "./arena.js";
 
 const BLOWS = [.27, .68], GONE = .86, OVER = 1.08;
-const across = new Vector3(1, 0, 0), turn = new Quaternion(), spot = new Vector3();
+const across = new Vector3(1, 0, 0), up = new Vector3(0, 1, 0), turn = new Quaternion(), spot = new Vector3();
 const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 // From 0 at rest to -1 drawn back and to 1 at the moment of the blow.
 function swing(time) {
@@ -56,8 +56,9 @@ export class Raid {
     visual.raid = {
       plot, stand, age: 0, struck: 0, paid: false, size: visual.obj.scale.x,
       way: [[Math.max(-.85, Math.min(.85, position.x + side * .3)), 8.05], ...Math.abs(plot.from[0]) > 3 ? [[side * 2.9, 8.2]] : [], stand],
-      joints: ["chest", "armR", "foreR", "armL"].map(name => ({ name, bone: visual.obj.getObjectByName(name) })).filter(({ bone }) => bone).map(({ name, bone }) => ({ name, bone, rest: bone.quaternion.clone(), left: null }))
+      joints: ["chest", "head", "armR", "foreR", "armL"].map(name => ({ name, bone: visual.obj.getObjectByName(name) })).filter(({ bone }) => bone).map(({ name, bone }) => ({ name, bone, rest: bone.quaternion.clone(), left: null }))
     };
+    visual.raid.hand = Math.sign(visual.raid.joints.find(joint => joint.name === "armR")?.bone.position.x || 0);
   }
   // One creature's step, after its walk has moved its limbs.
   step(visual, dt) {
@@ -87,10 +88,12 @@ export class Raid {
   }
   strike(visual, raid) {
     const { obj } = visual, at = swing(raid.age);
-    // Its feet stay where they are: the blow is in the arms, with a little of the
-    // chest behind it. The arm goes up over the head and comes down; the big ones use both.
-    const raised = -1.15 + at * (at < 0 ? 1.35 : .5), bent = .1 + at * (at < 0 ? .16 : .24);
-    const share = { chest: bent, armR: raised, foreR: raised * .25, armL: raised * (visual.height > 1.3 ? 1 : .2) };
+    // Its feet stay where they are: the blow is in the arms, with a little of the chest
+    // behind it. The big ones bring both down from over the head. The others' hats would
+    // hide that from above, so they swing one round from the side, the head held still.
+    const big = visual.height > 1.3, raised = -1.15 + at * (at < 0 ? big ? 1.35 : .6 : big ? .5 : .25), bent = .1 + at * (at < 0 ? .16 : .24);
+    const share = { chest: bent, head: 0, armR: raised, foreR: raised * .25, armL: raised * (big ? 1 : .2) };
+    const round = big ? 0 : -at * raid.hand, turned = { chest: round * .4, head: round * -.4, armR: round * (at < 0 ? .9 : .35) };
     const held = smooth(raid.age / .1) * smooth((GONE + .1 - raid.age) / .15);
     for (const joint of raid.joints) {
       const { bone, rest } = joint;
@@ -98,6 +101,7 @@ export class Raid {
       if (joint.left && bone.quaternion.equals(joint.left)) bone.quaternion.copy(rest);
       else rest.copy(bone.quaternion);
       bone.quaternion.premultiply(turn.setFromAxisAngle(across, share[joint.name] * held));
+      if (turned[joint.name]) bone.quaternion.premultiply(turn.setFromAxisAngle(up, turned[joint.name] * held));
       joint.left = (joint.left || new Quaternion()).copy(bone.quaternion);
     }
     while (raid.struck < BLOWS.length && raid.age >= BLOWS[raid.struck]) {
