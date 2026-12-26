@@ -37,7 +37,7 @@ export function skull(k, at, r, o = {}) {
   k.placed(from, at, [o.tilt || 0, o.turn || 0, o.roll || 0], r);
 }
 // A tier of a fir, seen from above as a ragged star.
-function skirt(k, color, tip, y, r, h, n, at = [0, 0]) {
+export function skirt(k, color, tip, y, r, h, n, at = [0, 0]) {
   const p = [[at[0], y + h, at[1]], [at[0], y + .1, at[1]]], f = [], turn = k.random() * TAU;
   for (let i = 0; i < n * 2; i++) { const a = turn + i / (n * 2) * TAU, R = r * (i % 2 ? .66 : .92 + k.random() * .2); p.push([at[0] + Math.sin(a) * R, y + (i % 2 ? .06 : -.08), at[1] + Math.cos(a) * R]); }
   for (let i = 0; i < n * 2; i++) { const a = 2 + i, b = 2 + (i + 1) % (n * 2); f.push([0, a, b], [1, b, a]); }
@@ -52,7 +52,7 @@ function crown(k, blobs, colors, clumps, size = .2) {
     k.ball(mix(mid, light, k.random()), [x + Math.sin(a) * out * r * .95, y + up * r * .84, z + Math.cos(a) * out * r * .95], [s, s * .6, s], { detail: 0, rough: .5, rot: [0, k.random() * 90, 0], tip: light, jitter: .14 });
   }
 }
-function trunk(k, h, r, color = 0x5a3f2b, tip = 0x8c6844) {
+export function trunk(k, h, r, color = 0x5a3f2b, tip = 0x8c6844) {
   k.tube(color, [[0, -.1, 0], [.02, h * .3, .01], [-.03, h, 0]], [r * 1.5, r, r * .75], { n: 7, tip });
   for (let i = 0; i < 4; i++) { const a = i * 1.57 + .5; k.spike(color, [Math.sin(a) * r * .6, .14, Math.cos(a) * r * .6], [Math.sin(a) * r * 3, -.06, Math.cos(a) * r * 3], r * .55, { n: 4, tip }); }
 }

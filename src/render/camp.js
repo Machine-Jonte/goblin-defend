@@ -1,14 +1,18 @@
-// The living goblin camp behind the menus: one small world, a camera spot and
+// The living goblin camp behind the menus: a fire in the dark northern woods, which
+// are the arena's own (models/scenery.js) seen from the ground. One small world, a camera spot and
 // a time of day for each menu. It is drawn in a worker of its own (camp-thread.js)
 // that exists only while a menu is open, so a match never pays for it.
 import { AdditiveBlending, AnimationMixer, BackSide, BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
-  InstancedBufferAttribute, InstancedMesh, LoopOnce, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, NormalBlending, PerspectiveCamera, PlaneGeometry, PointLight, Points, Quaternion, RedFormat,
+  InstancedBufferAttribute, InstancedMesh, LoopOnce, Matrix4, Mesh, MeshStandardMaterial, NeutralToneMapping, NormalBlending, PerspectiveCamera, PlaneGeometry, PointLight, Points, Quaternion, RedFormat,
   LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, Scene, ShaderMaterial, SphereGeometry, SRGBColorSpace, Vector3, WebGLRenderer } from "../vendor/three/three.module.js";
 import { unitMaterial } from "../models/kit.js";
+import { shadeUnits } from "../models/unit-shader.js";
+import { PLANTS, SWAYS, CASTS } from "../models/scenery.js";
 import { CREATURES } from "../models/creatures.js";
 import { TOWERS } from "../models/towers.js";
 import * as props from "./camp-props.js";
 import { CampMap } from "./camp-map.js";
+import { blow } from "./wind.js";
 
 const TAU = Math.PI * 2, { cell, top } = props.TABLE;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -17,7 +21,7 @@ const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
 
 // The light of each hour. `fire` is how high the camp fire burns.
 const HOURS = {
-  dusk: { sky: 0x16255c, low: 0xd9785a, ridge: 0x27345f, fog: 0x3b4a78, near: 17, far: 62, moon: 0xaebfff, moonLight: 1.55, above: 0x7f94d8, below: 0x4b3a45, ambient: 1.05, rim: 0x9db4ff, fire: 1, fireColor: 0xff8a34, stars: .8, from: [-9, 12, -5] },
+  dusk: { sky: 0x16255c, low: 0xa8708a, ridge: 0x27345f, fog: 0x34507f, near: 14, far: 46, moon: 0xaebfff, moonLight: 1.55, above: 0x7f94d8, below: 0x4b3a45, ambient: 1.05, rim: 0x9db4ff, fire: 1, fireColor: 0xff8a34, stars: .8, from: [-9, 12, -5] },
   dawn: { sky: 0x3f73b8, low: 0xffc87a, ridge: 0x5b6a95, fog: 0xd7a988, near: 18, far: 70, moon: 0xffd9a0, moonLight: 3, above: 0xbcd2ff, below: 0x8a6a4a, ambient: 1, rim: 0xffe2ae, fire: .7, fireColor: 0xffa24a, stars: 0, from: [-8, 9, 8] },
   ash: { sky: 0x191428, low: 0xa6402e, ridge: 0x2c2338, fog: 0x453044, near: 13, far: 46, moon: 0xff9a78, moonLight: 1.5, above: 0x8a76a8, below: 0x4a3038, ambient: 1.05, rim: 0xff9a7a, fire: .55, fireColor: 0xff6a30, stars: 0, from: [8, 9, -4] },
   cold: { sky: 0x0d1a2e, low: 0x4d7f8e, ridge: 0x1c3040, fog: 0x3a5a68, near: 9, far: 36, moon: 0xb5e4ff, moonLight: 1.7, above: 0x6f9ab0, below: 0x2b3a3f, ambient: 1, rim: 0xa9e6ff, fire: 0, fireColor: 0x3f9fc0, stars: .35, from: [-6, 12, -6] },
@@ -93,16 +97,23 @@ export class Camp {
   // The units' own material was tuned for the arena's noon: at night its rim and
   // its shade take the colour of the hour instead.
   nightMaterial() {
-    const m = unitMaterial(), before = m.onBeforeCompile, { rim, fill } = this.shared;
-    m.onBeforeCompile = (shader, renderer) => {
-      before.call(m, shader, renderer);
-      Object.assign(shader.uniforms, { campRim: rim, campFill: fill });
-      shader.fragmentShader = "uniform vec3 campRim, campFill;\n" + shader.fragmentShader
-        .replace("vec3(1.0, .96, .86) * unitRim", "campRim * unitRim").replace("vec3(.10, .11, .14)", "campFill")
-        .replace("diffuseColor.rgb * unitSky", "diffuseColor.rgb * campRim * unitSky").replace("unitGlow * 1.1;", "unitGlow * 2.1;");
+    const { rim, fill } = this.shared, night = m => {
+      const before = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, renderer) => {
+        before.call(m, shader, renderer);
+        Object.assign(shader.uniforms, { campRim: rim, campFill: fill });
+        shader.fragmentShader = "uniform vec3 campRim, campFill;\n" + shader.fragmentShader
+          .replace("vec3(1.0, .96, .86) * unitRim", "campRim * unitRim").replace("vec3(.10, .11, .14)", "campFill")
+          .replace("diffuseColor.rgb * unitSky", "diffuseColor.rgb * campRim * unitSky").replace("unitGlow * 1.1;", "unitGlow * 2.1;");
+      };
+      m.customProgramCacheKey = () => "camp-unit";
+      m.needsUpdate = true;
     };
-    m.customProgramCacheKey = () => "camp-unit";
-    m.needsUpdate = true;
+    night(unitMaterial());
+    // The same for what the wind moves.
+    this.plant = new MeshStandardMaterial({ vertexColors: true, roughness: .85 });
+    this.plant.userData.sway = "plant";
+    shadeUnits(this.plant); night(this.plant); blow(this.plant, this.shared.time);
   }
   sky() {
     const u = this.skyUniforms = { sky: { value: new Color() }, low: { value: new Color() }, ridge: { value: new Color() }, haze: { value: new Color() }, stars: { value: 0 }, sun: { value: new Vector3() }, moon: { value: new Color() }, time: this.shared.time };
@@ -160,40 +171,50 @@ export class Camp {
     this.scene.add(mesh);
   }
   // One draw call for each kind of thing the woods are made of.
-  scatter(geometry, spots, shadow = true) {
-    const mesh = new InstancedMesh(geometry, unitMaterial(), spots.length), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0);
-    spots.forEach(([x, z, s, turn = random() * TAU, sy = s, y = height(x, z)], i) => mesh.setMatrixAt(i, m.compose(new Vector3(x, y - .03, z), q.setFromAxisAngle(up, turn), new Vector3(s, sy, s))));
+  scatter(geometry, spots, { shadow = true, material = unitMaterial() } = {}) {
+    const mesh = new InstancedMesh(geometry, material, spots.length), m = new Matrix4(), q = new Quaternion(), up = new Vector3(0, 1, 0);
+    spots.forEach(([x, z, s, sy = s], i) => mesh.setMatrixAt(i, m.compose(new Vector3(x, height(x, z) - .03, z), q.setFromAxisAngle(up, random() * TAU), new Vector3(s, sy, s))));
     mesh.castShadow = shadow; mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     this.scene.add(mesh);
     return mesh;
   }
+  plants(kind, spots) { return this.scatter(PLANTS[kind]().still(), spots, { shadow: CASTS.has(kind), material: SWAYS.has(kind) ? this.plant : unitMaterial() }); }
   put(object, x, z, turn = 0, size = 1, y = height(x, z)) {
     object.position.set(x, y, z); object.rotation.y = turn; object.scale.setScalar(size);
     this.scene.add(object);
     return object;
   }
   scenery() {
-    // Woods in a ring, open towards every camera.
-    const kinds = [[], [], []], far = this.quality === "high" ? 190 : 120;
-    let guard = 0;
-    while (kinds.flat().length < far && guard++ < 4000) {
-      const x = (random() * 2 - 1) * 42, z = -34 + random() * 39, s = .95 + random() * .95;
-      if (Math.abs(x + 14.5) < 2.4 - z * .16 && z < 0 || Math.abs(x - 15.5) < 1.5 - z * .13 && z < 0 || pathAway(x, z) < 2.6 || Math.abs(x) < 9.5 && z > -10.4 || Math.hypot(x + 14, z - 3) < 6.8 || Math.hypot(x - 15, z - 3) < 6.8 || Math.hypot(x - 6, z - 2) < 6 || Math.abs(x) < 6 && z < -12 && z > -30 && Math.abs(x) < 3.5 + (-z - 12) * .1 || z > 1.5 && Math.abs(x) < 24) continue;
-      kinds[kinds[0].length + kinds[1].length + kinds[2].length > 0 ? Math.floor(random() * 3) : 0].push([x, z, s, undefined, s * (.95 + random() * .4)]);
-    }
-    kinds.forEach((spots, i) => this.scatter(props.pine(31 + i * 17), spots));
-    const rocks = [[], []];
-    for (const [x, z, s] of [[-5.2, -3.8, .9], [5.4, -4.6, 1.1], [-3.9, 3.3, .55], [4.3, -3.4, .5], [-9.2, -6, 1.7], [9.4, -7, 1.9], [-17, -2.6, 1.4], [-11, -2.4, 1], [18.4, -2, 1.5], [11.6, -2, 1.1], [-7, 1.2, .7], [8.9, 3.8, .7], [-6.7, -9.6, 1.4], [6.9, -10, 1.5]]) rocks[Math.floor(random() * 2)].push([x, z, s]);
-    for (let i = 0; i < 26; i++) { const x = (random() * 2 - 1) * 24, z = -28 + random() * 18; if (pathAway(x, z) > 2) rocks[i % 2].push([x, z, .5 + random() * 1.4]); }
-    rocks.forEach((spots, i) => this.scatter(props.rock(5 + i * 8), spots));
-    const grass = [];
-    for (let i = 0; i < (this.quality === "high" ? 900 : 480); i++) { const x = (random() * 2 - 1) * 21, z = -12 + random() * 19; if (Math.hypot(x, z) > 3.9 && pathAway(x, z) > 1.3 && Math.hypot(x - 6.4, z - 1.9) > 2.6 && Math.hypot(x * .5, z + 7) > 2.4 && Math.hypot(x - 15, z) > 3 && Math.hypot(x + 14, z) > 2) grass.push([x, z, .7 + random() * .9]); }
-    this.scatter(props.tuft(), grass, false);
-    // Out past the fog, which would swallow the walls and leave the lit gate
-    // hanging in the sky: so it is painted flat, a dark shape on the glow.
-    const keep = props.still(props.keep()); keep.material = new MeshBasicMaterial({ vertexColors: true, fog: false }); keep.castShadow = false;
-    this.put(keep, 2.6, -34, -.12, .64, height(2.6, -34) + .7);
+    const many = this.quality === "high" ? 1 : .6, fill = (list, count, place) => { for (let guard = 0; list.length < count * many && guard < 6000; guard++) { const spot = place(); if (spot) list.push(spot); } return list; };
+    const near = (x, z, X, Z) => Math.hypot(x - X, z - Z);
+    // Old trees close in on the fire, and the woods go on behind them until the mist has them.
+    const old = [[-5.5, -3.7, 3.1], [5.3, -4.3, 3.3], [-7.9, -.9, 3.4], [-8.6, 2.6, 3.2], [-3, -8.9, 3], [3.3, -9.2, 3.2], [-6.4, -8.8, 3.5], [7.2, -8.6, 3.4], [-1.5, -11.4, 3.3], [1.7, -13.2, 3.6], [9.8, -5.2, 3.5], [-9.7, -5, 3.3]], young = [];
+    const trees = [...old], room = (x, z, r) => {
+      if (near(x, z, 0, 0) < 5.6 || near(x, z, 6.4, 2) < 5 || Math.abs(x) < 12 && z > -7.7 && z < -5.2 || near(x, z, -14, 3) < 6.8 || near(x, z, 15, 3) < 6.8 || z > 1.5 && Math.abs(x) < 24 || pathAway(x, z) < 1.5) return false;
+      // Open behind the podium and the ruin, which have the sky at their back.
+      if (z < 0 && (Math.abs(x + 14.5) < 2.4 - z * .16 || Math.abs(x - 15.5) < 1.5 - z * .13)) return false;
+      return !trees.some(([X, Z]) => near(x, z, X, Z) < r);
+    };
+    const tree = (r, small, more, deep) => () => { const x = (random() * 2 - 1) * 40, z = deep + random() * (5 - deep), s = small + random() * more; if (!room(x, z, r)) return; const spot = [x, z, s, s * (.92 + random() * .3)]; trees.push(spot); return spot; };
+    fill(old, 68, tree(2.1, 2.5, 1.2, -32)); fill(young, 84, tree(1.35, 1.1, 1.5, -26));
+    for (let i = 0; i < 2; i++) this.scatter(props.giant(31 + i * 17, 8 - i), old.filter((_, n) => n % 2 === i), { shadow: false }); // theirs would black out the clearing
+    this.plants("tree-pine", young);
+    this.scatter(props.stump(), [[-3.5, 1.9, 1], [4.1, -2.9, 1.15], [-6.4, -2.1, .9], [10.4, 1, 1.1]]);
+    // Mossy stone: boulders among the trees, and a few by the fire.
+    const rocks = [[-4.2, -2.9, 1], [4.1, -4.5, 1.5], [-3.9, 3.3, .5], [-9.2, -6.6, 2.4], [9.2, -7.6, 2.6], [-17, -2.6, 1.4], [-11, -2.4, 1.1], [18.4, -2, 1.5], [11.6, -2, 1.1], [-6.9, 1.2, .8], [8.9, 3.8, .7], [-5, -9.9, 1.9], [5.3, -10.4, 2.2]];
+    this.plants("rock-moss", fill(rocks, 28, () => { const x = (random() * 2 - 1) * 24, z = -28 + random() * 19; return pathAway(x, z) > 2 && [x, z, .6 + random() * 1.7]; }));
+    // What grows low, thicker towards the trees. Nothing on the bare ground.
+    const low = (from, r) => () => {
+      const x = (random() * 2 - 1) * 21, z = -13 + random() * 20;
+      if (near(x, z, 0, 0) < from || pathAway(x, z) < .9 + r || near(x, z, 6.4, 1.9) < 2.6 + r || near(x * .5, z, 0, -6) < 2.2 + r || near(x, z, 15, 0) < 3 + r || near(x, z, -14, 0) < 2.2 + r * 5) return;
+      return r && z > 2 && Math.abs(x) < 24 ? undefined : [x, z, .8 + random() * .7 + r];
+    };
+    this.plants("fern", fill([[-4.6, -1.9, 1.7], [-4.9, -3, 1.5], [4.6, -3.5, 1.6], [6, -3.9, 1.7], [-5.7, -4.6, 1.5], [5, -5.2, 1.4], [-4.4, 2.2, 1.2]], 58, low(4.4, .5)));
+    this.plants("bush", fill([[-6.3, -3.1, 1.3], [6.4, -4.9, 1.5], [-2.4, -9.2, 1.5], [2.4, -9.4, 1.6]], 16, low(6.4, .4)));
+    this.plants("tuft", fill([], 430, low(3.7, 0)));
+    this.plants("mushrooms", [[-4.1, .9, 1.2], [-5, -4.2, 1.4], [4.6, -4.9, 1.3]]);
+    this.plants("pebbles", fill([[1.7, 3, 1], [-2.6, 2.6, 1.2]], 26, low(2.6, 0)));
   }
   creature(name, x, z, turn, { clip = "Idle", size = 1, phase = random() * 3, pace = 1, y, look = {} } = {}) {
     this.made ||= {};
@@ -220,21 +241,12 @@ export class Camp {
   camp() {
     this.middle(props.still(props.firepit()), 0, 0, .3, 1.15);
     this.flame(0, .1, 0, 1.5, 2, "camp");
-    this.middle(props.still(props.tent(0x9a6b3f, 0xc4925a, 5)), -3.7, -2.7, .95, 1.22);
-    this.middle(props.still(props.tent(0x7a3b34, 0xb06048, 9)), 3.5, -3.3, -.75, 1.36);
     this.middle(props.still(props.log(1.7)), -1.75, 1.25, .95); this.middle(props.still(props.log(1.5)), 2.05, .75, -1.1);
-    this.put(props.still(props.stores()), -5.1, -.3, .7, .95); this.put(props.still(props.rack(0x3f7a3a)), 5, -1.2, -.8, 1.05);
-    this.middle(props.still(props.totem()), -2.3, -4.6, .15, 1.15); this.middle(props.still(props.totem()), 2.2, -4.7, -.2, 1.15);
+    this.middle(props.still(props.log(2.6)), -3.6, -2.3, .75, 1.5);
+    this.put(props.still(props.rack(0x3f7a3a)), 5, -1.2, -.8, 1.05);
     this.middle(props.still(props.cauldron()), 2.5, -1.75, .4, 1);
-    this.middle(props.still(props.lanterns(4.5)), -.05, -4.65, .02, 1);
-    for (const [x, z, turn, size] of [[-.75, 2.55, .4, 1], [1.35, 2.3, 2.4, .8], [-4.3, .9, 1.2, 1.1]]) this.middle(props.still(props.toadstools()), x, z, turn, size);
     this.middle(props.still(props.leftovers()), .45, 2.05, .5);
-    const spots = [];
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x = s * (3.55 + i * 3.05), z = -9.2 + i * i * .28; spots.push([x, z, 1, -s * i * .17, 1.12]); }
-    this.scatter(props.fence(3), spots);
-    this.put(props.still(props.gate()), 0, -9.2, 0, 1.12);
-    this.tower("watch", -4.1, -10.8, .3, 3.3); this.tower("mage", 5.1, -11, -.2, 3.2);
-    this.tower("cannon", 8.8, -8.4, -.5, 2.3); this.tower("archer", -8.9, -8.2, .5, 2.5);
+    this.middle(props.still(PLANTS.mushrooms()), -.75, 2.55, 0, 1.1); this.middle(props.still(PLANTS.mushrooms()), 1.35, 2.3, 2, .9);
     const face = (x, z) => Math.atan2(-x, -z);
     this.group("camp", add => {
       add(this.creature("orc", -1.55, -.95, face(-1.55, -.95) + .1, { size: 1.12 }));
@@ -268,6 +280,7 @@ export class Camp {
     for (let i = 0; i < 4; i++) {
       const x = (i - 1.5) * 1.62, z = -6.9 + Math.abs(i - 1.5) * .22, turn = -x * .06;
       const pole = this.put(props.still(props.pole(2.9)), x - .5, z - .55, turn), flag = this.banner(pole, 2.7);
+      (this.poles ||= []).push(pole);
       this.group("lobby", add => { const a = add(this.creature(kinds[i], x + .2, z + .1, turn, { size: [1.1, 1.05, 1.05, 1.15][i], look: { spell: "haste" } })); a.shown = a.want = 0; this.seats.push({ actor: a, flag }); });
     }
   }
@@ -279,9 +292,9 @@ export class Camp {
       add(this.hero); this.hero.cheer = .55;
       for (const [n, dx, dz, s, look] of [["goblin", -2.05, .7, 1.05], ["goblin", 2.1, .35, .85, { speed: 2 }], ["orc", -2.7, -.7, 1.1, { armor: 1 }], ["shaman", 2.75, 1.25, 1, { spell: "heal" }], ["goblin", 1.65, -1.2, 1, { health: 8 }]]) add(this.creature(n, x + dx, z + dz, Math.atan2(-dx, -dz) * .35, { size: s, pace: 1.3, look })).cheer = 1;
     });
-    this.winnerFlag = this.banner(this.put(props.still(props.pole(3.9)), x - 1.05, z - 1.15, .1), 3.7, 1.35);
-    this.banner(this.put(props.still(props.pole(2.6)), x + 3.5, z - 1.5, -.25), 2.4); this.banner(this.put(props.still(props.pole(2.6)), x - 3.7, z - 1.7, .25), 2.4);
-    this.tower("watch", x + 5.4, z - 6, -.3, 2.9); this.tower("archer", x - 5.2, z - 5.5, .3, 2.7);
+    const honour = this.honours = [this.put(props.still(props.pole(3.9)), x - 1.05, z - 1.15, .1), this.put(props.still(props.pole(2.6)), x + 3.5, z - 1.5, -.25), this.put(props.still(props.pole(2.6)), x - 3.7, z - 1.7, .25)];
+    this.winnerFlag = this.banner(honour[0], 3.7, 1.35); this.banner(honour[1], 2.4); this.banner(honour[2], 2.4);
+    honour.push(this.tower("watch", x + 5.4, z - 6, -.3, 2.9), this.tower("archer", x - 5.2, z - 5.5, .3, 2.7));
   }
   ruin() {
     const x = 15, z = -.3;
@@ -343,8 +356,7 @@ export class Camp {
     const fire = this.fireGlow = { value: 1 }, haze = { value: this.scene.fog.color };
     // a < 0 marks what goes out with the camp fire.
     this.sprites([[0, 1, .2, 7, 6, 1, .42, .12, -.34], [15.5, 2.7, 0, 8, 7, 1, .3, .08, .36],
-      [-2.2, 1.9, -8.6, 1.9, 1.9, 1, .55, .18, .75], [2.2, 1.9, -8.6, 1.9, 1.9, 1, .55, .18, .75], [5.1, 3.95, -10.9, 3.4, 3.4, .45, .5, 1, .5], [1.6, 5.6, -31, 13, 9, 1, .45, .2, .4],
-      [-3.2, .75, -1.75, 2.6, 2.2, 1, .5, .16, -.3], [2.95, .75, -2.3, 2.6, 2.2, 1, .5, .16, -.3], [2.5, .95, -1.75, 1.5, 1.3, .35, 1, .25, -.4], [7.42, 2.1, .02, 1.5, 1.5, 1, .6, .2, -.55]], AdditiveBlending,
+[-1, 3.4, -18, 24, 13, .22, .42, .95, .3], [2.5, .95, -1.75, 1.5, 1.3, .35, 1, .25, -.4], [7.42, 2.1, .02, 1.5, 1.5, 1, .6, .2, -.55]], AdditiveBlending,
     `float d = max(0.0, 1.0 - length(v)); float on = k.a < 0.0 ? -k.a * fire : k.a; gl_FragColor = vec4(k.rgb * d * d * on * (.88 + .12 * sin(time * 9.0 + k.g * 40.0) * sin(time * 5.3)), 1.0);`, { fire, haze });
     const mist = [];
     for (const [x, z, w, a] of [[-6, -6.4, 17, .32], [7, -7, 18, .32], [0, -12.5, 26, .5], [-9, -14, 24, .45], [10, -15, 26, .45], [2, -21, 34, .55], [-15, -4.6, 17, .3], [-15, -9, 24, .4], [16, -5, 18, .42], [15, -9.5, 26, .5], [0, 3.4, 13, .1]]) mist.push([x, .7 + w * .02, z, w, 1.4 + w * .1, random(), random(), 0, a]);
@@ -409,6 +421,8 @@ export class Camp {
       this.fireGlow.value = name === "lobby" ? 0 : h.fire;
       for (const f of this.flames) f.mesh.visible = f.group === "ruin" ? name === "defeat" : h.fire > 0 && name !== "lobby";
       for (const o of this.centre) o.visible = name !== "lobby";
+      for (const o of this.poles) o.visible = name === "lobby";
+      for (const o of this.honours) o.visible = name === "victory"; // or they show between the trees round the fire
       const cast = { title: ["camp", "patrol"], create: ["camp", "create"], lobby: ["lobby"], victory: ["victory"], defeat: ["defeat"], closed: ["lost"] }[name];
       for (const a of this.everyone) a.root.visible = cast.includes(a.group);
       this.renderer.shadowMap.needsUpdate = true;
@@ -475,12 +489,12 @@ export class Camp {
       this.shades.setMatrixAt(i, shade.compose(at, q.setFromAxisAngle(up, away), size.set(w, 1, w * (1 + long))));
     });
     this.shades.instanceMatrix.needsUpdate = true;
-    if (this.name !== "create") for (const a of this.actors.towers) if (Math.abs(a.root.position.x - this.shot.look.x) < 14) a.mixer.update(dt);
+    if (this.name === "victory") for (const a of this.actors.towers) a.mixer.update(dt);
     this.renderer.render(this.scene, this.camera);
   }
   act(a, dt, t) {
     a.mixer.update(dt);
-    if (a.march !== undefined) { // out of the gate, past the camp and back along the fence
+    if (a.march !== undefined) { // out of the woods, past the fire and back in
       const speed = .62, long = 23, d = ((t * speed - a.march) % long + long) % long, x = d - long / 2, z = -6.3 - .5 * Math.cos(x * .4);
       a.root.position.set(x, height(x, z), z); a.root.rotation.y = Math.PI / 2 + .2 * Math.sin(x * .4);
       a.action.timeScale = speed / ((a.made.stride || 1.4) * a.root.scale.x);
