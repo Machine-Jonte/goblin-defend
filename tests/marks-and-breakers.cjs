@@ -9,6 +9,7 @@ const {MARK_LIMIT, MARK_POWER, MARK_REACH, goodMarks, inMark, whyNotMark} = requ
 const {SPELLS, SPELL_KEYS, unitStats} = require("../src/rules/training.js");
 const {soloWave} = require("../src/rules/waves.js");
 const {Bot} = require("../src/rules/bot.js");
+const {createPeers} = require("./host-authority.cjs");
 
 const open = options => Object.assign(new Field(1, options), {gold: 1e5, sendGold: 1e5});
 const ALL = {spell: "haste", ...Object.fromEntries(SPELL_KEYS.map(key => [`spell.${key}`, 1]))};
@@ -159,5 +160,34 @@ const casts = (field, each) => {
   const heir = new Bot(field, {level: "hard"});
   heir.restore(JSON.parse(JSON.stringify(bot.state())));
   assert.deepEqual([heir.casts, heir.met], [bot.casts, bot.met]);
+}
+{
+  // A guest sees its circles before the host answers, so a quick second tap adds to the first.
+  const room = createPeers([1, 2]);
+  room.start();
+  const host = room.hostMatch(), guest = room.peers.get(2).match, theirs = host.authoritativeFields.get(2);
+  const first = ["haste", START.c, 4], second = ["shield", START.c, 9];
+  Object.assign(theirs.trained, ALL);
+  host.broadcastFields(false), host.publish(), room.drain();
+  assert.equal(guest.markSpells([...guest.field.marks, first]), null);
+  assert.deepEqual(guest.field.marks, [first]);
+  assert.equal(guest.markSpells([...guest.field.marks, second]), null);
+  // An older snapshot must not take them back.
+  guest.mirrorOwn();
+  assert.deepEqual(guest.field.marks, [first, second]);
+  assert.deepEqual(theirs.marks, [], "Only the host's answer makes them real");
+  room.drain();
+  assert.equal(guest.predictions.size, 0);
+  assert.deepEqual([guest.field.marks, theirs.marks], [[first, second], [first, second]]);
+  // Taking one away shows at once as well, and what the host refuses goes back.
+  assert.equal(guest.markSpells([second]), null);
+  assert.deepEqual(guest.field.marks, [second]);
+  room.drain();
+  delete theirs.trained["spell.haste"];
+  assert.equal(guest.markSpells([first]), null);
+  assert.deepEqual(guest.field.marks, [first]);
+  room.drain();
+  assert.equal(guest.predictions.size, 0);
+  assert.deepEqual([guest.field.marks, theirs.marks], [[second], [second]]);
 }
 console.log("Shamans cast in the circles laid out for them, and a Spell Breaker stops them");
