@@ -1,8 +1,8 @@
 // The goblin camp behind the menus, piece by piece. Same kit and same material
 // as the creatures and towers, so the camp needs no model files of its own.
-import { Mesh } from "../vendor/three/three.module.js";
+import { Euler, Matrix4, Mesh, Vector3 } from "../vendor/three/three.module.js";
 import { Kit, unitMaterial, METAL, GLOSS, GLOW } from "../models/kit.js";
-import { round, wall } from "../models/towers-stone.js";
+import { round } from "../models/towers-stone.js";
 import { skirt, trunk } from "../models/scenery.js";
 import { mix } from "../models/parts.js";
 
@@ -136,29 +136,85 @@ export function pebble() {
   k.ball(0x77706c, [0, .055, 0], [.085, .075, .08], { rough: .4, tip: 0xaaa29a }); k.ball(0x64923f, [0, .12, 0], [.05, .02, .045], { rough: .3 });
   return geometry(k, false);
 }
-// Where the winner stands.
-export function podium() {
-  const k = new Kit();
-  k.loft(0x7f7a74, [[0, 1.5], [.2, 1.46], [.26, 1.36]], { n: 11, tip: STONETIP, jitter: .1 });
-  k.loft(0x8b857c, [[.24, 1.08], [.5, 1.04], [.56, .96]], { n: 10, tip: 0xc4bcab, jitter: .1 });
-  k.loft(0xc99a3c, [[.55, .74], [.6, .7]], { n: 10, mat: METAL });
-  round(9, 1.42, (x, z, a, i) => k.box(i % 2 ? 0x9d968a : 0xb3ab9c, [x, .12, z], [.5, .26, .2], { rot: [0, a, 0], jitter: .1 }));
-  // Coins and trophies at its feet.
-  for (let i = 0; i < 46; i++) { const a = k.random() * 6.28, r = 1.45 + k.random() * k.random() * .9; k.loft(i % 4 ? 0xf2c14a : 0xffdf82, [[0, .075], [.03, .07]], { n: 7, at: [Math.sin(a) * r, .02 + Math.max(0, 1.75 - r) * .3 * k.random(), Math.cos(a) * r], rot: [(k.random() - .5) * 50, 0, (k.random() - .5) * 50], mat: METAL, jitter: .1 }); }
-  k.box(WOOD, [1.65, .26, .9], [.8, .46, .5], { rot: [0, -28, 0], tip: WOODTIP }); k.box(0xd2a642, [1.65, .5, .9], [.72, .1, .42], { rot: [0, -28, 0], mat: METAL });
+// ---- a match won, a match lost ----
+// Puts what another kit holds into this one, so that both are one draw call.
+function join(k, other, at, rot = [0, 0, 0], size = 1) {
+  const turn = rot.map(a => a * Math.PI / 180), m = new Matrix4().makeRotationFromEuler(new Euler(...turn, "YXZ")).scale(new Vector3(size, size, size)).setPosition(...at);
+  for (const part of other.parts) { part.p.forEach(p => p.applyMatrix4(m)); part.middle.applyMatrix4(m); k.parts.push(part); }
   return k;
 }
-// A tower that did not hold.
-export function ruin() {
+function coins(k, count, place) {
+  for (let i = 0; i < count; i++) { const [x, y, z] = place(k.random(), k.random()); k.loft(i % 4 ? 0xffc93a : 0xffe88f, [[0, .1], [.035, .092]], { n: 6, at: [x, y, z], rot: [(k.random() - .5) * 60, 0, (k.random() - .5) * 60], jitter: .1 }); }
+}
+function buckler(k, color, at, rot, r = .46) {
+  k.loft(color, [[0, r], [.06, r * .96], [.12, r * .5]], { at, rot, n: 12, tip: 0xe2c064, jitter: .1 });
+  k.loft(0xd9b95a, [[.10, r * .28], [.18, r * .1]], { at, rot, n: 8, mat: METAL });
+}
+// A fire for a feast: whole trunks on end in a ring of stones.
+export function bonfire() {
   const k = new Kit();
-  k.loft(0x6f6a66, [[0, 1.35], [.2, 1.3], [.28, 1.2]], { n: 11, tip: STONETIP });
-  wall(k, 0x6d6660, 0x948b80, .25, 1.6, 1.1, .96, { rows: 4, n: 10, stones: 16 });
-  k.loft(0x1c1513, [[1.52, .82], [1.63, .78]], { n: 10 });
-  round(10, .92, (x, z, a, i) => { const h = [.2, .55, 1.05, 1.5, 1.7, 1.1, .5, .16, .1, .12][i]; k.box(i % 2 ? 0x7a726a : 0x8d857a, [x, 1.55 + h / 2, z], [.6, h + .1, .24], { rot: [0, a, 0], top: [.8, .9], tip: 0xa59b8d, jitter: .12 }); });
-  k.tube(0x33231a, [[-.3, 1.5, .1], [.2, 2.7, -.25], [.95, 3.1, -.5]], [.12, .1, .05], { n: 5, tip: 0x15100e });
-  k.tube(0x33231a, [[.4, 1.5, .4], [1.25, 1.9, .85]], [.1, .05], { n: 5 });
-  for (let i = 0; i < 26; i++) { const a = -1.2 + k.random() * 3.4, r = 1.35 + k.random() * 1.6, s = .1 + k.random() * .22; k.box(i % 3 ? 0x7b736b : 0x5f5854, [Math.sin(a) * r, s * .55, Math.cos(a) * r], [s * 1.5, s, s * 1.2], { rot: [k.random() * 60, k.random() * 180, k.random() * 40], tip: STONETIP }); }
-  for (let i = 0; i < 6; i++) k.ball(0xff6a1e, [(k.random() - .5) * 1.1, 1.62, (k.random() - .5) * 1.1], .09, { mat: GLOW, detail: 0 });
+  k.loft(0x33231c, [[0, .98], [.08, .88]], { n: 14 });
+  round(15, 1.08, (x, z, a, i) => k.ball(i % 2 ? STONE : 0x8f8a84, [x, .14, z], [.23, .19 + i % 3 * .04, .2], { rough: .28, tip: STONETIP }));
+  round(9, .74, (x, z, a, i) => k.tube(i % 2 ? 0x4d3020 : 0x5b3a26, [[x, .05, z], [-x * .16, 1.35 + i % 3 * .16, -z * .16]], [.12, .085], { n: 7, tip: 0x1d1310, jitter: .12 }));
+  for (let i = 0; i < 16; i++) { const a = i * 2.4, r = .12 + i * .042; k.ball(i % 2 ? 0xff7a22 : 0xffb240, [Math.sin(a) * r, .13, Math.cos(a) * r], .1, { mat: GLOW, detail: 0 }); }
+  return k;
+}
+// What the clan carried home, heaped up for its champion to stand on.
+export const HOARD = .62;
+export function hoard() {
+  const k = new Kit(), side = r => HOARD * Math.max(0, 1 - Math.max(0, r - .5) / .95);
+  k.loft(0xf0ae24, [[0, 1.42], [.1, 1.22], [.3, .94], [.5, .68], [HOARD - .02, .5]], { n: 13, tip: 0xffd95a, jitter: .3 });
+  coins(k, 84, (a, b) => { const r = .5 + b * 1.45; return [Math.sin(a * 6.28) * r, side(r) + .01, Math.cos(a * 6.28) * r]; });
+  // A chest that no longer shuts, a crown, cups, and the shields of those who lost.
+  const chest = new Kit();
+  chest.box(WOOD, [0, .22, 0], [.78, .42, .5], { tip: WOODTIP }); for (const x of [-.26, .26]) chest.box(0xb98a34, [x, .22, 0], [.09, .44, .53], { mat: METAL });
+  chest.loft(0xf2c14a, [[.38, .36, .22], [.52, .2, .1]], { n: 9, mat: METAL, jitter: .14 });
+  chest.box(0x7d5836, [0, .62, -.3], [.8, .12, .46], { rot: [-68, 0, 0], tip: WOODTIP });
+  join(k, chest, [.98, .04, .78], [0, 24, 6], .92);
+  k.loft(0xffcf4a, [[0, .15], [.1, .16]], { n: 10, at: [-.72, .46, .5], rot: [14, 0, 16], mat: METAL }); round(5, .15, (x, z) => k.spike(0xffdf82, [-.75 + x, .54, .52 + z], [-.79 + x * 1.25, .72, .54 + z * 1.25], .04, { n: 4, mat: METAL }));
+  for (const [x, z, a] of [[.16, 1.12, 74], [-.36, 1.2, -62]]) k.loft(0xd8dde4, [[0, .07], [.03, .025], [.14, .025], [.19, .09], [.32, .1]], { n: 8, at: [x, .16, z], rot: [20, a, a], mat: METAL });
+  buckler(k, 0x8c2f2a, [-1.12, .42, .62], [62, -48, 0]); buckler(k, 0x35588c, [.2, .3, 1.2], [58, 8, 0], .36);
+  for (const [x, z, lean] of [[-.98, -.3, -14], [-.8, -.62, -7]]) { k.plate(0xc4ced8, [[-.055, 0], [.055, 0], [.045, .8], [0, .92], [-.045, .8]], .03, { at: [x, .2, z], rot: [0, 28, -lean], puff: .02, mat: METAL }); k.box(0xb98a34, [x - lean * .0165, 1.12, z], [.3, .06, .07], { rot: [0, 28, -lean], mat: METAL }); }
+  return k;
+}
+export function barrel(k = new Kit()) {
+  k.loft(0x7d5836, [[0, .25], [.2, .31], [.44, .31], [.64, .25]], { n: 11, tip: WOODTIP, jitter: .12 });
+  for (const y of [.12, .5]) k.loft(IRON, [[y, .292], [y + .05, .3]], { n: 11, mat: METAL });
+  k.loft(0xc98a34, [[.63, .21], [.65, .2]], { n: 11, jitter: 0 });
+  return k;
+}
+// Ale for everyone, and a torch on either hand.
+export const TORCH = 1.95;
+export function feast(torches) {
+  const k = new Kit();
+  for (const [x, z] of torches) { k.tube(DARK, [[x, 0, z], [x * 1.01, TORCH - .2, z]], [.06, .05], { n: 6, tip: WOODTIP }); k.loft(IRON, [[TORCH - .3, .05], [TORCH - .1, .15], [TORCH - .02, .13]], { n: 8, at: [x * 1.01, 0, z], mat: METAL }); k.ball(0xffa63a, [x * 1.01, TORCH - .02, z], [.1, .06, .1], { mat: GLOW, detail: 0 }); }
+  return k;
+}
+// The camp after a lost fight: the hearth kicked apart, a tree brought down, and everything the
+// clan fought with, broken.
+export function wreck() {
+  const k = new Kit(), char = 0x2a1f1a, spear = (at, rot, l, head = true) => { const s = new Kit(); s.tube(DARK, [[0, 0, 0], [0, l, 0]], .03, { n: 5, tip: WOODTIP }); if (head) s.plate(0xaab4be, [[-.09, 0], [.09, 0], [0, .34]], .02, { at: [0, l - .02, 0], puff: .035, mat: METAL }); else s.spike(0xb98d5c, [0, l - .02, 0], [.02, l + .13, .01], .03, { n: 4 }); join(k, s, at, rot); };
+  k.loft(0x211a18, [[0, .74], [.05, .62]], { n: 12, tip: 0x4a4342 });
+  round(11, .82, (x, z, a, i) => i % 4 && k.ball(i % 2 ? 0x5d5a59 : 0x6f6a66, [x * (1 + i % 3 * .12), .11, z * (1 + i % 3 * .12)], [.2, .15 + i % 3 * .03, .17], { rough: .28, tip: 0x8d8780 }));
+  for (const [x, z, a, l, y] of [[-.1, .1, .5, .62, .12], [.16, -.12, 2.1, .56, .15], [.05, .12, 1.3, .5, .24], [.95, .95, .3, .42, .09]]) k.tube(char, [[x - Math.sin(a) * l, y - .02, z - Math.cos(a) * l], [x + Math.sin(a) * l, y + .06, z + Math.cos(a) * l]], [.1, .075], { n: 7, tip: 0x57483f });
+  for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .08 + i * .055; k.ball(i % 3 ? 0xd8401a : 0xff7a22, [Math.sin(a) * r, .1, Math.cos(a) * r], .06, { mat: GLOW, detail: 0 }); }
+  // The tree lies behind it all, next to what is left of its trunk.
+  k.tube(0x3a2a22, [[-1.5, .46, -2.75], [.6, .42, -2.5], [3.1, .36, -2.6]], [.42, .37, .3], { n: 9, tip: 0x6b4f3c, jitter: .14 });
+  k.loft(0x4a3526, [[0, .72], [.25, .5], [.8, .44], [1, .4]], { n: 9, at: [-2.55, 0, -2.9], tip: 0x6b4f3c, jitter: .12 });
+  round(8, .33, (x, z, a, i) => { k.spike(0xb98d5c, [-2.55 + x, .92, -2.9 + z], [-2.55 + x * .9, 1.2 + i * 5 % 4 * .13, -2.9 + z * .9], .12, { n: 4, tip: 0xd9b486 }); k.spike(0xb98d5c, [-1.45, .46 + x * .9, -2.75 + z * .9], [-1.75 - i * 5 % 4 * .1, .46 + x, -2.75 + z], .11, { n: 4, tip: 0xd9b486 }); });
+  for (const [x, l, a] of [[-.4, .7, 20], [.9, .9, -14], [1.9, .6, 30]]) k.spike(0x33261f, [x, .7, -2.55], [x + a * .012, .7 + l, -2.4], .07, { n: 5, tip: 0x57483c });
+  // Its weapon rack on its face, spears where they struck, shields split.
+  join(k, rack(0x6d3a2c), [-2.7, .32, -.5], [78, 38, 0], .92);
+  for (const [at, rot, l, head] of [[[-1.35, 0, -1.25], [12, 0, 16], 1.05, false], [[1.45, 0, -1.2], [-14, 20, -22], 1.5, false], [[2.55, 0, .55], [6, 0, -28], 1.15, false], [[-.35, .05, 1.35], [88, 64, 0], .95, true], [[1.9, .05, 1.5], [87, -50, 0], .8, true], [[-3, 0, .9], [-8, 0, 24], 1.2, false]]) spear(at, rot, l, head);
+  const half = (at, rot, color) => { const s = new Kit(); s.plate(color, [[-.44, 0], [-.3, .1], [-.14, .02], [.04, .13], [.2, .03], [.44, .06], [.36, .3], [.16, .44], [-.12, .45], [-.35, .29]], .07, { puff: .05, jitter: .1 }); s.plate(0xb09a5a, [[-.16, .04], [.05, .14], [.14, .06], [.08, .2], [-.08, .2]], .09, { puff: .05, mat: METAL }); join(k, s, at, rot); };
+  half([1.05, .07, 2.05], [-86, 30, 0], 0x6d3a2c); half([.35, .05, 2.4], [-90, 170, 0], 0x6d3a2c); half([-1.9, .02, .45], [-28, 40, 0], 0x3c5a3a);
+  // The clan's own colours, trodden down.
+  const torn = new Kit(); torn.tube(WOOD, [[0, 0, 0], [0, 1.25, 0]], [.06, .05], { n: 6, tip: WOODTIP }); torn.spike(0xb98d5c, [0, 1.23, 0], [.03, 1.45, 0], .05, { n: 4 }); torn.tube(DARK, [[-.45, .95, .04], [.4, 1.05, .04]], .035, { n: 5, tip: WOODTIP });
+  torn.plate(0x7a2f2a, [[-.4, .97], [.34, 1.03], [.36, .6], [.22, .68], [.16, .32], [.02, .52], [-.1, .2], [-.2, .5], [-.38, .42]], .025, { at: [0, 0, .08], puff: .02, tip: 0x54221f });
+  join(k, torn, [-1.0, 0, -1.55], [-10, 14, 17]);
+  // The kettle rolled away, and a few helmets nobody wears now.
+  k.loft(0x33363d, [[.0, .14], [.06, .3], [.24, .39], [.42, .34], [.5, .3], [.55, .36]], { n: 11, at: [2.95, .36, -.75], rot: [70, 40, 0], tip: 0x5a606b, jitter: .08 });
+  for (const [x, z, a] of [[.45, 1.35, 20], [-2.35, 1.75, 70]]) { k.loft(0x7c8794, [[0, .19], [.1, .18], [.2, .1], [.24, .02]], { n: 9, at: [x, .1, z], rot: [100, a, 0], mat: METAL }); }
   return k;
 }
 export { mix };
