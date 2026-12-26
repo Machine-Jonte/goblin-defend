@@ -239,9 +239,9 @@ export const Field = class {
     if (this.dead) return "you are out";
     if (this.researched.has(key)) return "already researched";
     if (!this.building("hub")) return "build an Engineering Hub first";
-    if (this.researching) return "the Engineering Hub is busy";
     const { needs, cost } = RESEARCH[key];
     if (needs && !this.researched.has(needs)) return `research ${RESEARCH[needs].name} first`;
+    if (this.researching) return "the Engineering Hub is busy";
     return this.gold < cost ? "not enough gold" : null;
   }
   // `now` is the match clock, which runs below zero during the building time
@@ -330,7 +330,7 @@ export const Field = class {
     if (!this.building("training")) return "build a Training Ground first";
     const cost = trainingCost(this.trained, key);
     if (cost === null) return key.startsWith("spell.") ? "the Shaman knows this spell" : "fully trained";
-    return this.sendGold < cost ? "not enough send gold" : null;
+    return this.gold < cost ? "not enough gold" : null;
   }
   // Counts for every unit that has not set out yet, those in the queue included.
   train(key) {
@@ -339,7 +339,7 @@ export const Field = class {
     return this.learn(key);
   }
   learn(key) {
-    this.sendGold -= trainingCost(this.trained, key);
+    this.gold -= trainingCost(this.trained, key);
     const [unit, what] = key.split(".");
     if (unit === "spell") this.trained.spell = what;
     else this.trained[key] = (this.trained[key] || 0) + 1;

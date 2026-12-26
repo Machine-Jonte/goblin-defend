@@ -34,4 +34,9 @@ export const RESEARCH_BRANCHES = RESEARCH_KEYS.filter(key => !RESEARCH[key].need
 export const FIRST_LEVELS = 2;
 export const isResearch = key => Object.prototype.hasOwnProperty.call(RESEARCH, key);
 export const towerUnlocked = (done, type) => !isResearch(type) || done.has(type);
+// The earlier research a key still waits for, the one to start with first.
+export const missingFor = (done, key) => {
+  const {needs} = RESEARCH[key];
+  return !needs || done.has(needs) ? [] : [...missingFor(done, needs), needs];
+};
 export const topLevel = done => FIRST_LEVELS + ["level3", "level4", "level5"].filter(key => done.has(key)).length;

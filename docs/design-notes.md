@@ -174,6 +174,8 @@ build, npm run dev and npm test build it first, and npm run build:worker
 builds it alone, which a single test run by hand may need. Only AppFold's own
 repo holds a copy, as AppFold compiles the game from there:
 npm run to-appfold -- <its clone> builds the worker and copies the game over.
+It also writes the date of the last commit into src/version.js. A host tells a
+joining player with an older one, or none, to reload the page.
 
 What moves out there moves on the GPU. A material asks for it with
 `userData.sway` ("plant") and src/render/wind.js adds it to the
@@ -254,9 +256,9 @@ their board has to be clear like any other.
 
 Each round pays every player the same two sums, both growing round by round:
 
-- Build gold pays for towers and barricades. What is left carries over, and
+- Build gold pays for towers, barricades, research and training. What is left carries over, and
   selling a tower pays back into it.
-- Send gold pays for units. What is left when the wave sets out is lost.
+- Send gold pays for units and nothing else. What is left when the wave sets out is lost.
 
 There is no other gold: sending does not raise income, and a killed creature
 pays nothing.
@@ -314,7 +316,8 @@ snapshot carries `rs` (what is researched) and `rn` (what is under way and when 
 is ready, on the match clock, which runs below zero during the building time).
 
 The panel opens from the Hub, the sign on it, or a locked tower's card. Without a
-Hub its button picks the Hub's card, and the Base tab glows.
+Hub its button picks the Hub's card, and the Base tab glows. What still waits for
+earlier research says which, and its button goes to the first one missing.
 Bots place a Hub first, then follow one of three research orders, picked by their seed.
 
 ## Units and the Training Ground
@@ -329,9 +332,8 @@ Shaman casts one spell on its own side.
 
 The Training Ground is a large building like the Hub: 30 build gold, one each,
 and a tap on it opens its panel. It grows with the lessons taught (stages at 4,
-12 and 24), and what was taught outlives a sale. Lessons are paid from the send
-gold (`src/rules/training.js`). Send gold cannot be saved, so a lesson dearer than a
-round pays has to wait for a later one, and its button says which (`roundThatPays`).
+12 and 24), and what was taught outlives a sale. Lessons are paid from the build
+gold (`src/rules/training.js`), so they compete with towers and research and can be saved for.
 They count for every wave that sets out afterwards,
 the one in the queue included, and travel with it (`receiveWave(…, trained)`).
 
@@ -433,7 +435,7 @@ creature show what is on it: frost, poison, burn, curse, stun.
 
 `npm run balance` (`tools/balance.cjs`) plays whole matches on the game's own rules,
 without a screen: strategies built on the bot (`tools/strategies.cjs`), each with a set
-of towers, a maze, units to send, a spell and a share of its send gold for training.
+of towers, a maze, units to send, a spell and a share of its build gold for training.
 Every pairing plays the same maps from both sides. Add part names and a number of games
 to run less (`npm run balance mazes 24`). `tests/ends.cjs` plays a few such matches in
 the normal test run.
@@ -442,6 +444,13 @@ Since waves wait for every board to be clear, matches take longer than in the ru
 A short run (4 games a pairing, 1188 matches, nobody pressing Ready) had a median of
 22.5 minutes, half between 18 and 29, the longest 72. Prices and strengths were left as
 they are.
+
+Training was paid from send gold until lessons moved to build gold. With that, later rounds
+pay more build gold (from 70, was 60) and send gold grows slower (16 a round, was 20);
+lesson prices stayed. A short run after it (12 games a pairing, 300 matches): median 24
+minutes, half between 19 and 31, two still going after 90. Share of build gold put
+into training: none 52%, a tenth 67%, a fifth 65%, three tenths 42%, two fifths 17%. Bots:
+Easy 10%, Normal 38%, Hard 70%. Solo games ended around rounds 21 to 26.
 
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:
@@ -456,7 +465,7 @@ matches:
 - Sending only goblins, orcs or trolls won 51, 53 and 52%; goblins and orcs 64%. All
   three won 30%: training spread that thin does not keep up.
 - Spells: Bone Shield 63%, Mending 60%, Free Step 40%, War Chant 32%.
-- Share of send gold put into training: none 57%, a fifth 61%, two fifths 32%, three
+- Share of send gold put into training, as it was then: none 57%, a fifth 61%, two fifths 32%, three
   fifths 40%, four fifths 58%. All in on either beats the middle.
 - Bots: Easy 3%, Normal 38%, Hard 65%, about level with the mixes. Hard beat
   Normal in 75% of their games.

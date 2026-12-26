@@ -1,13 +1,13 @@
 // The in-match HUD: build and send bars, the other players' arenas, gold,
 // lives and the end screen.
-import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue, sendAllowance, roundThatPays } from "../rules/config.js";
+import { START, GOAL, UNITS, TOWER_KEYS, TOWERS, ROUND_SECONDS, SETUP_SECONDS, sellValue } from "../rules/config.js";
 import { playerPortrait, unitFace } from "../render/face-thread.js";
 import { unitPicture } from "../render/unit-portrait.js";
 import { arenaRockCells, buildSpec } from "../rules/catalog.js";
 import { towerFacts, towerCombos } from "../rules/towers.js";
 import { SEND_KEYS, SPELLS, SPELL_KEYS, SPELL_COST, TRAINING, lookOf, packSize, spellAmount, trainedLevel, trainingCost, unitStats } from "../rules/training.js";
 import { soloWave, waveCounts } from "../rules/waves.js";
-import { RESEARCH, RESEARCH_BRANCHES, towerUnlocked } from "../rules/research.js";
+import { RESEARCH, RESEARCH_BRANCHES, missingFor, towerUnlocked } from "../rules/research.js";
 import { interpolateCreeps } from "../net/snapshot.js";
 import { leaveMatch } from "../../index.jsx";
 import { soundSettings, bindSoundSettings } from "./sound-settings.js";
@@ -207,6 +207,8 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #research .node .bar { position:absolute; left:4px; right:4px; bottom:-4px; border:1px solid var(--ink); }
 #research .node span { max-width:100%; letter-spacing:-.2px; }
 @media (max-width:370px) { #research .branch .node { font-size:9px; } #research .levels .node { gap:4px; font-size:11px; } }
+#training > .purse { flex:none; margin:0; display:flex; align-items:center; justify-content:center; gap:4px; font:800 12px/1.2 var(--plain); }
+#training > .purse .g { font:400 15px/1 var(--title); font-variant-numeric:tabular-nums; }
 #training .roster { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; display:grid; gap:6px; padding:3px 3px 5px; }
 #training .troop { display:grid; grid-template-columns:104px minmax(0,1fr); gap:6px; align-items:center; padding-bottom:6px; border-bottom:2px solid #6b4543; }
 #training .troop:last-child { border-bottom:0; padding-bottom:0; }
@@ -243,6 +245,7 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 .study .about h3 { margin:0; font:400 17px/1.15 var(--title); }
 .study .about p { margin:0; grid-column:1; font-size:12px; line-height:1.3; }
 .study .about .slab { grid-column:2; grid-row:1 / span 3; min-width:112px; min-height:46px; font-size:15px; }
+.study .about .locked { color:var(--gold); } .study .about .lock { margin-right:5px; }
 .study .about .price { display:flex; align-items:center; justify-content:center; gap:4px; }
 .study .about .slab small { display:block; font:800 11px/1.2 var(--plain); letter-spacing:0; }
 /* The way to the large buildings, until they stand. */
@@ -330,12 +333,12 @@ export const Hud = class {
       <div id="watching" class="hx txt"></div>
       <div id="hub-sign" class="hx slab" hidden></div>
       <section id="research" class="study hx wood-frame" aria-label="Research" hidden><h2 class="sign">Engineering Hub</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><div class="tree"></div><div class="about"></div></section>
-      <section id="training" class="study hx wood-frame" aria-label="Training Ground" hidden><h2 class="sign">Training Ground</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><div class="roster"></div><div class="about"></div></section>
+      <section id="training" class="study hx wood-frame" aria-label="Training Ground" hidden><h2 class="sign">Training Ground</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><p class="purse">Paid from <b>Build</b> gold: <span class="coin s"></span><span class="g">0</span></p><div class="roster"></div><div class="about"></div></section>
       <div id="popup" class="hx paper"></div><div id="card-tip" class="paper" role="tooltip"></div>
       <div id="tray"><div class="frame wood-frame hx"><i class="vine top"></i>
         <div class="row1">
           <div class="round txt"><div class="state"><div class="lbl"><span></span><b></b></div><div class="bar"><i></i></div></div><button type="button" id="ready" class="slab" aria-pressed="false">Ready</button></div>
-          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold: what you do not spend is lost when the wave sets out"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
+          <div class="tabs"><div class="tab slab on" data-tab="build" title="Build gold, for towers, research and training: what you do not spend is kept">Build<span class="purse"><span class="coin s"></span><span class="g">0</span></span></div><div class="tab slab" data-tab="send" title="Send gold, for units only: what you do not spend is lost when the wave sets out"><span class="to">Send</span><span class="purse"><span class="coin s"></span><span class="g">0</span></span><span class="count" hidden></span></div></div>
         </div>
         <div class="tower-groups" aria-label="Tower category">
           <button type="button" class="tab slab on" data-group="Damage" aria-pressed="true">Damage</button>
@@ -829,16 +832,17 @@ export const Hud = class {
   }
   train(field) {
     if (!this.trainingOpen) return;
-    const { trained, sendGold } = field, round = this.army.round;
-    const key = JSON.stringify([trained, sendGold, field.dead, field.round, this.trainSel, !!field.building("training"), field.gold < TOWERS.training.lv[0].cost]);
+    const { trained, gold } = field, round = this.army.round;
+    const key = JSON.stringify([trained, gold, field.dead, field.round, this.trainSel, !!field.building("training")]);
     if (key === this.trainKey) return;
     this.trainKey = key;
+    this.q("#training > .purse .g").textContent = gold < 1e5 ? Math.floor(gold) : shortNumber(gold);
     const face = (unit, change) => unitFace(unit, lookOf(unit, { ...trained, ...change }));
     // What a step of training adds may be on its feet: those are shown whole.
     const wearing = (unit, change) => `<img src="${unitPicture(unit, lookOf(unit, { ...trained, ...change }))}" alt="">`;
     const skill = (id, name, level, most, image = "") => {
       const cost = trainingCost(trained, id), full = cost === null;
-      return `<button type="button" class="skill${full ? " full" : sendGold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? most ? "fully trained" : "known" : cost + " send gold"}">${image}<span>${name}</span>` +
+      return `<button type="button" class="skill${full ? " full" : gold < cost ? " poor" : ""}${id === this.trainSel ? " on" : ""}" data-train="${id}" aria-label="${name}, ${most ? `level ${level} of ${most}` : "spell"}, ${full ? most ? "fully trained" : "known" : cost + " build gold"}">${image}<span>${name}</span>` +
         (most ? `<div class="pips">${'<i class="has"></i>'.repeat(level)}${"<i></i>".repeat(most - level)}</div>` : "") +
         `<em>${full ? most ? "Full" : "Known" : `<span class="coin s"></span>${cost}`}</em></button>`;
     };
@@ -864,7 +868,7 @@ export const Hud = class {
     this.q("#training .about").innerHTML = `<div class="looks">${looks}</div><h3>${spell ? name : `${UNITS[unit].name}: ${name}`}</h3>` +
       (spell ? `<p>${escapeHtml(SPELLS[what].blurb(spellAmount(trained, what)))}${trained.spell && cost !== null ? ` Your next Shamans cast it instead of ${SPELLS[trained.spell].name}.` : ""}</p>` :
         `${level ? `<p>Now: ${escapeHtml(text(level))}.</p>` : ""}${cost === null ? "" : `<p>${level ? "Next: " + escapeHtml(text(level + 1)) : say(text(1))}.</p>`}`) +
-      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${cost > sendAllowance(field.round) ? `From round ${roundThatPays(cost)}` : why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`);
+      (cost === null ? `<p><b>${spell ? "Your Shamans know it." : "Fully trained."}</b></p>` : !field.building("training") ? this.placeButton("training", field) : `<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : spell ? trained.spell ? "Switch" : "Teach" : "Train"}</small></button>`);
     this.bindBuilding("#training", "training", field);
     const begin = this.q("#training .begin");
     if (begin) begin.onclick = () => this.h.train(this.trainSel);
@@ -902,12 +906,22 @@ export const Hud = class {
       if (state !== "open") button.append(state === "busy" ? el("span", "bar", "<i></i>") : el("i", state === "done" ? "mark tick" : "mark lock"));
     }
     const done = field.researched.has(this.studySel), active = busy?.[0] === this.studySel;
-    this.q("#research .about").innerHTML = `<h3>${name}</h3><p>${escapeHtml(tower ? TOWERS[tower].blurb : `Every tower can be raised to level ${level}. The Hub grows with it.`)}</p>` +
-      (done ? "<p><b>Researched.</b></p>" : !hub ? this.placeButton("hub", field) : active ? `<p><b>Ready in ${left}s.</b></p>` :
-        `${why && why !== "not enough gold" ? `<p><b>${escapeHtml(why[0].toUpperCase() + why.slice(1))}.</b></p>` : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : `Research, ${time}s`}</small></button>`);
+    const missing = missingFor(field.researched, this.studySel);
+    // What is missing is said in full; there is nothing to press while it is on its way.
+    const coming = missing[0] && busy?.[0] === missing[0], names = missing.map(id => RESEARCH[id].name);
+    const say = words => `<p><b>${escapeHtml(words)}.</b></p>`;
+    const about = `<h3>${name}</h3><p>${escapeHtml(tower ? TOWERS[tower].blurb : `Every tower can be raised to level ${level}. The Hub grows with it.`)}</p>` +
+      (done ? say("Researched") : !hub ? this.placeButton("hub", field) : active ? say(`Ready in ${left}s`) :
+        missing.length ? `<p class="locked"><i class="lock"></i><b>Locked. ${coming ? `${names[0]} is ready in ${left}s${names[1] ? `, then research ${names[1]}` : ""}` : `Research ${names.join(", then ")} first`}.</b></p>` +
+          (coming ? "" : `<button type="button" class="slab green go">Go to ${names[0]}</button>`) :
+        `${busy ? say(`The Hub is busy. ${RESEARCH[busy[0]].name} is ready in ${left}s`) : why && why !== "not enough gold" ? say(why[0].toUpperCase() + why.slice(1)) : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : `Research, ${time}s`}</small></button>`);
+    // Written only when it changed: a button replaced under a finger loses the tap.
+    if (about !== this.studyAbout) this.q("#research .about").innerHTML = this.studyAbout = about;
     this.bindBuilding("#research", "hub", field);
     const begin = this.q("#research .begin");
     if (begin) begin.onclick = () => this.h.research(this.studySel);
+    const go = this.q("#research .go");
+    if (go) go.onclick = () => this.showResearch(true, missing[0]);
     this.studyBars(busy, now);
   }
   studyBars(busy, now) {

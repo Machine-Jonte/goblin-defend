@@ -52,7 +52,7 @@ class Strategist extends Bot {
     this.wants = plan;
     this.lines = mazes[plan.maze || "tight"](field);
     this.how = {
-      think: .6, sends: 1, trains: .4, scouts: false, answers: 1, actions: 2, slip: 0, barricades: true, swaps: 1, studies: .35, spread: 1,
+      think: .6, sends: 1, trains: .2, scouts: false, answers: 1, actions: 2, slip: 0, barricades: true, swaps: 1, studies: .35, spread: 1,
       ...plan.skill, roster: Object.keys(plan.towers)
     };
   }

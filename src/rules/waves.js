@@ -1,10 +1,10 @@
 // The waves of a solo game: wave n is what one opponent could send in round n,
-// out of the same send gold. Every solo game gets the same waves, so scores compare.
-import { UNITS, WAVE_LIMIT, sendAllowance } from "./config.js";
-import { TRAINING_KEYS, trainedLevel, trainingCost, packSize } from "./training.js";
+// out of the same gold. Every solo game gets the same waves, so scores compare.
+import { UNITS, WAVE_LIMIT, buildAllowance, sendAllowance } from "./config.js";
+import { SPELL_COST, TRAINING_KEYS, trainedLevel, trainingCost, packSize } from "./training.js";
 
 // They take turns. `units` are bought over and over in this order, and what is
-// left buys goblins; `trains` is what the wave's training goes into. A shaman
+// left buys goblins; `trains` is what is trained before it. A shaman
 // walks in the middle.
 const THEMES = [
   { name: "Goblins", tip: "Splash and slows stop them.", units: ["goblin"], trains: ["goblin"] },
@@ -19,6 +19,7 @@ const THEMES = [
 // The shaman of each turn through the themes knows another spell.
 const SPELLS_IN_TURN = ["shield", "haste", "heal", "ward"];
 const FIRST_TRAINING = 3;
+// How much of the build gold is training. What a wave leaves of it is kept for the next.
 const TRAINING_SHARE = .3;
 
 const waves = [];
@@ -26,6 +27,8 @@ function train(trained, units, gold, round) {
   let spent = 0;
   const spell = SPELLS_IN_TURN[Math.floor((round - 1) / THEMES.length) % SPELLS_IN_TURN.length];
   if (units.includes("spell") && trained.spell !== spell) spent += trainingCost(trained, `spell.${spell}`), trained.spell = spell;
+  // The first spell has to be paid for when its turn comes.
+  if (!trained.spell) gold -= SPELL_COST;
   // The cheapest first, which keeps the levels of a unit close together.
   for (;;) {
     let best = null;
@@ -37,12 +40,12 @@ function train(trained, units, gold, round) {
     trained[best.key] = trainedLevel(trained, best.key) + 1, spent += best.cost;
   }
 }
-function nextWave(round, before) {
+function nextWave(round, { trained: before, purse } = { trained: {}, purse: 0 }) {
   const { name, tip, units, shaman, trains } = THEMES[(round - 1) % THEMES.length], trained = {...before};
   let gold = sendAllowance(round);
   if (shaman) gold -= UNITS.shaman.cost;
-  // Never so much that the wave could not hold what it is named after.
-  if (round >= FIRST_TRAINING) gold -= train(trained, trains, Math.min(sendAllowance(round) * TRAINING_SHARE, gold - UNITS[units[0]].cost), round);
+  purse += buildAllowance(round) * TRAINING_SHARE;
+  if (round >= FIRST_TRAINING) purse -= train(trained, trains, purse, round);
   const order = [];
   let creatures = shaman ? 1 : 0;
   const buy = unit => {
@@ -59,12 +62,12 @@ function nextWave(round, before) {
     if (groups.at(-1)?.[0] === unit) groups.at(-1)[1]++;
     else groups.push([unit, 1]);
   }
-  return { name, tip, units: groups, trained };
+  return { name, tip, units: groups, trained, purse };
 }
 // The wave that sets out when round `round` ends: `units` as [unit, how many] in
 // walking order, `trained` as a Training Ground would have it.
 export function soloWave(round) {
-  while (waves.length < round) waves.push(nextWave(waves.length + 1, waves.at(-1)?.trained || {}));
+  while (waves.length < round) waves.push(nextWave(waves.length + 1, waves.at(-1)));
   return waves[round - 1];
 }
 // How many creatures of each unit are in it.
