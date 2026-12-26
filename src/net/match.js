@@ -38,6 +38,7 @@ const GUEST_BYTES = 48 * 1024;
 const encoder = new TextEncoder();
 const bytes = value => encoder.encode(typeof value === "string" ? value : JSON.stringify(value)).length;
 const known = (catalog, key) => typeof key === "string" && Object.prototype.hasOwnProperty.call(catalog, key);
+const MAX_PENDING = 60;
 const hostMessages = new Set(["L", "C", "F", "D", "P", "K", "A", "U", "X", "Z"]);
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -102,6 +103,8 @@ export const Match = class {
     this.predictions = new Map();
     this.ownTrack = new ArenaTrack();
     this.lastIntent = new Map();
+    // Orders that never arrived though later ones did, by player: only their retry may still count.
+    this.missedIntents = new Map();
     this.ownEventSequence = 0;
     this.checkpoint = null;
     this.checkpointSequence = -1;
@@ -224,6 +227,7 @@ export const Match = class {
     this.pendingIntents.clear();
     this.predictions.clear();
     this.lastIntent.clear();
+    this.missedIntents.clear();
     this.intentId = 0;
     this.ownEventSequence = 0;
     this.snaps.clear();
@@ -479,7 +483,7 @@ export const Match = class {
       this.botFields.delete(seat.seat);
       this.pilots.delete(seat.seat);
       if (oldPid !== sender) {
-        this.lastIntent.delete(sender);
+        this.lastIntent.delete(sender), this.missedIntents.delete(sender);
         // A host whose own seat moved goes on hosting, and watches.
         if (oldPid !== this.net.me && this.net.players.some(other => other.id === oldPid && other.userId === player.userId))
           this.wire({t: "Z", error: "You went on playing in another tab or on another device. Press Reconnect to play here.", moved: true, seat: null, lastIntent: 0}, oldPid);
@@ -680,7 +684,7 @@ export const Match = class {
       return this.connectionReady ? "the host is not answering - reload the page, then press Reconnect" : "your connection is down - check your internet";
     }
     if (!["count", "play"].includes(this.phase) || !this.field || !this.alive(this.mySeat)) return "not now";
-    if (this.pendingIntents.size >= 60) return "too many pending actions";
+    if (this.pendingIntents.size >= MAX_PENDING) return "too many pending actions";
     const action = {t: "I", gen: this.gen, id: ++this.intentId, seat: this.mySeat, op, ...values};
     if (this.net.isHost) return this.receiveIntent(action, this.net.me);
     this.pendingIntents.set(action.id, action);
@@ -704,7 +708,7 @@ export const Match = class {
     const prediction = this.predictions.get(message.id);
     if (!prediction) return;
     if (message.error) this.predictions.delete(message.id);
-    else { prediction.T = message.T; prediction.after = message.n ?? null; }
+    else { prediction.T = message.T; prediction.after = message.n ?? null; prediction.at = this.now(); }
     this.mirrorOwn();
   }
   mirrorOwn() {
@@ -712,7 +716,7 @@ export const Match = class {
     if (!stored || !this.field?.readOnly) return;
     this.field.applySnapshot(stored.cur, stored.towers);
     for (const [id, prediction] of this.predictions) {
-      if (prediction.T !== null && (prediction.after === null ? stored.cur.T >= prediction.T : stored.seq > prediction.after) || this.now() - prediction.at > 8) this.predictions.delete(id);
+      if (prediction.T !== null && (prediction.after === null ? stored.cur.T >= prediction.T : stored.seq > prediction.after) || !this.pendingIntents.has(id) && this.now() - prediction.at > 8) this.predictions.delete(id);
       else this.field.predict(prediction);
     }
   }
@@ -740,14 +744,18 @@ export const Match = class {
       return cached.error;
     }
     let error = null, consumed = false;
+    const last = this.lastIntent.get(sender) || 0, missed = this.missedIntents.get(sender) || new Set();
     const seat = this.seats.find(seat => seat.pid === sender && !seat.bot);
     if (action.gen !== this.gen) error = "stale generation";
     else if (!Number.isSafeInteger(action.id) || action.id < 1) error = "invalid action id";
     else if (!seat || seat.disconnected || action.seat !== seat.seat || this.net.secureSeats && this.claimedSeat(this.net.players.find(player => player.id === sender)?.userId) !== seat) error = "not your seat";
-    else if (action.id <= (this.lastIntent.get(sender) || 0)) error = "duplicate or stale action";
+    else if (action.id <= last && !(action.retry && missed.delete(action.id))) error = "duplicate or stale action";
     else {
       // Invalid actions consume their id too; they can never be replayed later.
-      this.lastIntent.set(sender, action.id);
+      this.lastIntent.set(sender, Math.max(last, action.id));
+      for (let id = Math.max(last + 1, action.id - MAX_PENDING); id < action.id; id++) missed.add(id);
+      while (missed.size > MAX_PENDING) missed.delete(missed.values().next().value);
+      this.missedIntents.set(sender, missed);
       consumed = true;
       error = this.applyAction(seat.seat, action);
     }
@@ -822,6 +830,8 @@ export const Match = class {
       next.set(seat, {seq: sequence, s: unpackArena(base?.s, packed)});
     }
     const message = {t: "P", gen: this.gen, epoch: this.epoch, seq: sequence, b: updates};
+    // Which orders this update holds, in case the answer to one is lost.
+    if (this.lastIntent.has(id)) message.i = [this.lastIntent.get(id), ...this.missedIntents.get(id) || []];
     const part = this.nextRecoveryPart(this.peers.get(id), now, PACKET - bytes(message));
     if (part) message.k = part;
     if (!updates.length && !part) return;
@@ -1001,6 +1011,7 @@ export const Match = class {
       this.rockRemoval = !!checkpoint.rockRemoval;
       if (this.clock.off === null) this.setClock(checkpoint.T);
       this.lastIntent = new Map(checkpoint.intents || []);
+      this.missedIntents.clear();
       this.seatClaims = new Map(checkpoint.claims || []);
       for (const [seat, snapshot] of checkpoint.fields) {
         const field = this.makeField(seat);
@@ -1303,6 +1314,10 @@ export const Match = class {
     if (!Number.isSafeInteger(message.seq) || !Array.isArray(message.b)) return;
     // Answered before anything else: this is what the host measures.
     this.wire({t: "S", gen: this.gen, epoch: this.epoch, seq: message.seq, w: this.watched}, "host", "S");
+    const [answered = 0, ...missed] = Array.isArray(message.i) ? message.i : [];
+    for (const [id, prediction] of this.predictions) {
+      if (prediction.T === null && id <= answered && !missed.includes(id)) prediction.T = 0, prediction.after = message.seq - 1;
+    }
     let missing = false;
     for (const [seat, from, packed] of message.b) {
       if (!this.seatOf(seat)) continue;
