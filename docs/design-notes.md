@@ -62,7 +62,11 @@ every frame.
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in
   src/render/thumbnail-data.json.
-- Behind the menus (camp.js, in the same drawing worker) sits the goblin clan:
+- Behind the menus (camp.js, in the same drawing worker) sits the goblin clan, round
+  a fire in the old woods of the north. The plants and stones are the arena's own
+  (`PLANTS` in models/scenery.js); the tall trees and stumps are `giant()` and `stump()`
+  in camp-props.js, as the camera there stands among the trunks. `scenery()` keeps
+  the fire, the table, the patrol's path and the view of each camera clear. The clan:
   goblin, orc, shaman and troll. The golem and death knight stand over a defeat,
   the wraith and skeleton over a lost connection. The table on the New game screen
   holds an example map (camp-map.js): one fixed seed, laid out by the rules' own
@@ -89,7 +93,6 @@ The exit is nothing but its portal: upright across the path like the entrance, a
 third larger so that its trunks fill the opening in the kerb. Nothing leads on behind
 it: there is no path, only grass and a closed fence. The camera sees it from above: do not lean it
 towards the camera, it then looks fallen over and turned away from the goblins.
-The fort on the menu's ridge is `keep()` in camp-props.js.
 
 ## Forest and light
 
