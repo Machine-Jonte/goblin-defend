@@ -50,13 +50,16 @@ or the cached shadow map would be redrawn every frame.
   size, curved lofts and tubes (`edgy` keeps the corners), `paint` per point.
   Its points are shared between triangles, so a finer model costs the GPU about
   what a faceted one does. The castle uses it.
-- Goblin, orc, troll and shaman are low poly: flat facets, each with one colour,
-  no textures. `Cut` (src/models/cut.js) is a Kit for this: `skin()` draws a
+- Goblin, orc, troll and shaman are bold shapes, shaded smooth, in plain colours
+  without textures. `Cut` (src/models/cut.js) is a Kit for this: `skin()` draws a
   surface through rings of corners and gives every point its bones, so a body
-  part is one piece that bends (`on()` names the bones it lies over). figure.js
-  has what they share: hands, feet, ears, eyes, straps. A body is 2,900-3,900
-  triangles, with everything trained 5,500-7,500; the budget is 8,000. Rings
-  along a path have to go forward all the time, or the part turns inside out.
+  part is one piece that bends (`on()` names the bones it lies over). Facets
+  that meet at less than `edge` degrees share their light, `soft` lays more
+  rings between the given ones, and colours chosen per facet run into each other
+  unless the part is `crisp`. figure.js has what they share: hands, feet, ears,
+  eyes, straps. A body is 6,400-7,700 triangles, with everything trained
+  8,000-10,000. Rings along a path have to go forward all the time, or the part
+  turns inside out.
 - After changing a model: rebuild src/render/thread-bundle.txt (esbuild of
   src/render/thread-worker.js, --bundle --format=iife --minify
   --target=es2020) and redraw its shop picture in

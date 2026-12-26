@@ -16,21 +16,21 @@ export function shaman() {
   const grip = flip(hand(.092, 0, .034), -1), up = p => add(grip, turned(p, [4, 0, 5])), staff = () => k.on("foreR");
   const hat = build => fitted(k.on("head"), [0, -.018, -.070], .93, build);
   // A staff of grown wood: it bends, and has knots.
-  staff().limb(c => c[1] > .85 ? 0x8a5a34 : c[1] > .4 ? 0x6e4224 : DARK, [[0, -.42, 0], [.020, -.20, .01], [-.010, 0, 0], [.016, .30, -.012], [0, .58, 0]].map(up), [.021, .031, .024, .034, .029], { n: 6 });
+  staff().limb(c => c[1] > .85 ? 0x8a5a34 : c[1] > .4 ? 0x6e4224 : DARK, [[0, -.42, 0], [.020, -.20, .01], [-.010, 0, 0], [.016, .30, -.012], [0, .58, 0]].map(up), [.021, .031, .024, .034, .029], { n: 7, soft: 1 });
   for (const [x, y] of [[.028, .24], [-.028, -.14]]) k.ball(DARK, up([x, y, .01]), .026);
 
   // A skirt cut into strips, a mantle over the shoulders and cuffs, in the spell's colours.
   const robe = (cloth, tip, strips, long = 0) => {
-    const n = 12, ring = (y, r, z) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, w = i % 2 ? .93 : 1.05; return [Math.sin(a) * r * w, y, .008 + Math.cos(a) * z * w]; });
-    k.on("skirt").skin((c, m, i) => i % 4 === 1 ? strips[0] : c[1] > .33 ? tip : cloth, [ring(.425, .136, .126), ring(.315, .194, .206), ring(.185 - long, .230 + long * .3, .250 + long * .3), ring(.190 - long, .205 + long * .3, .224 + long * .3), ring(.405, .11, .10)], { wrap: true });
-    band(k.on("hips"), ROPE, [0, .418, .008], .134, .023, 14, 4, { deep: .94, uneven: .12 });
+    const n = 20, ring = (y, r, z) => Array.from({ length: n }, (_, i) => { const a = i / n * TAU, w = i % 2 ? .93 : 1.05; return [Math.sin(a) * r * w, y, .008 + Math.cos(a) * z * w]; });
+    k.on("skirt").skin((c, m, i) => i % 4 === 1 ? strips[0] : c[1] > .33 ? tip : cloth, [ring(.425, .136, .126), ring(.370, .170, .172), ring(.315, .194, .206), ring(.185 - long, .230 + long * .3, .250 + long * .3), ring(.190 - long, .205 + long * .3, .224 + long * .3), ring(.405, .11, .10)], { wrap: true });
+    band(k.on("hips"), ROPE, [0, .418, .008], .134, .023, 20, 5, { deep: .94, uneven: .12 });
     k.on("skirt");
     for (let i = 0; i < 8; i++) k.plate(strips[i % strips.length], [[-.055, 0], [.055, 0], [.060, -.10], [.028, -.13], [0, -.18], [-.032, -.12], [-.056, -.11]], .018, { at: [Math.sin(i / 8 * TAU) * .212, .25 - long * .5, .008 + Math.cos(i / 8 * TAU) * .234], rot: [-10, i * 45, 0] });
-    k.both((s, side) => flesh(k.on("fore" + side), (c, m) => m[1] > .3 ? tip : strips[0], [b.fore, b.hand], [[.36, .052], [.60, .064], [.97, .070], [.98, .042]], s, { n: 8 }));
+    k.both((s, side) => flesh(k.on("fore" + side), (c, m) => m[1] > .3 ? tip : strips[0], [b.fore, b.hand], [[.36, .052], [.60, .064], [.97, .070], [.98, .042]], s, { n: 14 }));
   };
   const mantle = (cloth, tip, jitter = .1) => {
     // Fur over the shoulders and back. Open at the throat: under a chin it reads as a beard.
-    k.on("chest").loft(cloth, [[.610, .182, .118, 0, -.024], [.675, .184, .122, 0, -.02], [.735, .104, .084, 0, -.012]], { n: 10, tip, jitter: .05 });
+    k.on("chest").loft(cloth, [[.610, .182, .118, 0, -.024], [.675, .184, .122, 0, -.02], [.735, .104, .084, 0, -.012]], { n: 18, tip, jitter: .05 });
     for (const [n, y, r, l] of [[11, .668, .160, .115], [9, .722, .104, .095]]) for (let i = 0; i < n; i++) {
       const a = (i + n % 2 * .5) / n * TAU, x = Math.sin(a), z = Math.cos(a) * .8;
       if (z < .42) k.spike(i % 2 ? cloth : tip, [x * r * .8, y, z * r * .8], [x * (r + .08), y - l, z * (r + .08)], .054, { n: 4, bend: [x * .028, .024, z * .028], tip, jitter });

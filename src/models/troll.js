@@ -1,7 +1,7 @@
 // The troll: long arms, a nose that hangs over its jaw and a back like a forest floor.
 import { biped, GLOW } from "./kit.js";
-import { flip, plus } from "./cut.js";
-import { band, brow, ear, eye, figure, fingers, flesh, foot, mirrored, palm, TOOTH } from "./figure.js";
+import { flip, levels, plus } from "./cut.js";
+import { band, brow, ear, eye, figure, fold, fingers, flesh, foot, mirrored, palm, TOOTH } from "./figure.js";
 import { shingles, leaf, branch, trophy, PLANKS, BARK, HEARTWOOD, ROPE, LICHEN, IVORY } from "./parts.js";
 
 const RAD = Math.PI / 180, SKIN = 0x547c33, LIGHT = 0x93b854, SHADE = 0x35571f, MOSS = 0x3f6b22, MOSSTIP = 0x79a83a, HIDE = 0x6e452a, UMBER = 0x3c2616, HORN = 0xb39a6c, PALE = 0xf6ecd0, STONE = 0x8b9088;
@@ -16,7 +16,7 @@ const TORSO = mirrored([
   [.830, [[0, .200], [.13, .212], [.265, .120], [.320, -.03], [.285, -.165], [.160, -.250], [0, -.255]]],
   [.915, [[0, .150], [.08, .140], [.160, .080], [.200, -.03], [.175, -.13], [.100, -.195], [0, -.200]]],
   [.970, [[0, .130], [.05, .120], [.100, .070], [.120, 0], [.100, -.08], [.060, -.130], [0, -.140]]]
-], 14);
+], 24);
 const SKULL = mirrored([
   [.770, [[0, .320], [.06, .300], [.120, .240], [.145, .150], [.130, .07], [.070, .010], [0, -.005]]],
   [.815, [[0, .438], [.10, .412], [.172, .300], [.192, .180], [.175, .06], [.105, -.020], [0, -.040]]],
@@ -26,20 +26,23 @@ const SKULL = mirrored([
   [1.02, [[0, .402], [.085, .386], [.174, .295], [.208, .165], [.195, .04], [.120, -.040], [0, -.060]]],
   [1.09, [[0, .345], [.075, .330], [.145, .255], [.170, .155], [.160, .05], [.100, -.020], [0, -.035]]],
   [1.145, [[0, .250], [.05, .240], [.090, .200], [.100, .140], [.090, .08], [.055, .040], [0, .030]]]
-], 14);
-// A mound of moss, pale on top.
-const mound = (k, at, size, detail = 1) => k.ball((c, n) => n[1] > .62 ? MOSSTIP : MOSS, at, size, { rough: .16, detail });
+], 26);
+// A mound of moss, pale on top, a little uneven.
+const mound = (k, at, [x, y, z]) => k.skin((c, n) => n[1] > .62 ? MOSSTIP : MOSS, [[[0, -y, 0]], ...[-.80, -.35, .15, .55, .86].map((h, i) => Array.from({ length: 12 }, (_, j) => { const a = j / 12 * Math.PI * 2, r = Math.sqrt(1 - h * h) * (1 + .05 * Math.sin(a * 3 + i + at[0] * 40)); return [Math.cos(a) * r * x, h * y, Math.sin(a) * r * z]; })), [[0, y, 0]]], { at });
 
 export function troll() {
   const k = figure(JOINTS), { arm, fore, hand, leg, shin, foot: ankle } = JOINTS, open = palm(fore, hand, 1.95);
-  k.on("hips", "chest", .16).skin((c, n) => n[2] > .66 && c[1] > .36 && c[1] < .64 ? 0xb4cc70 : n[2] > .80 && c[1] > .64 ? LIGHT : SKIN, TORSO);
+  k.on("hips", "chest", .16).skin((c, n) => n[2] > .66 && c[1] > .36 && c[1] < .64 ? 0xb4cc70 : n[2] > .80 && c[1] > .64 ? LIGHT : SKIN, levels(TORSO, [0, .6, 1.2, 1.8, 2.4, 3, 3.7, 4.3, 5, 5.6, 6.2, 7, 7.5, 8]));
   k.both((s, side) => {
-    flesh(k.on("chest", "arm" + side, "fore" + side, .12), SKIN, [arm, fore, hand], [[-.42, .115], [-.16, .158], [.14, .168], [.50, .142], [.84, .116], [1.05, .112], [1.42, .136], [1.80, .118], [2.0, .090]], s, { n: 9 });
-    flesh(k.on("fore" + side), UMBER, [fore, hand], [[1.66, .118], [1.68, .142], [1.90, .132], [1.92, .100]].map(([t, r]) => [t - 1, r]), s, { n: 9 });
+    // Under logs, limbs need fewer corners.
+    for (const [worn, o] of [[[0, 3], { n: 12, soft: 1 }], [4, { n: 9 }]]) k.gear("armor", worn, () => {
+      flesh(k.on("chest", "arm" + side, "fore" + side, .12), SKIN, [arm, fore, hand], [[-.42, .115], [-.16, .158], [.14, .168], [.50, .142], [.84, .116], [1.05, .112], [1.42, .136], [1.80, .118], [2.0, .090]], s, o);
+      flesh(k.on("hips", "leg" + side, "shin" + side, .1), SKIN, [leg, shin, ankle], [[-.25, .120], [.10, .136], [.55, .126], [1, .108], [1.40, .118], [2, .086]], s, o);
+    });
+    flesh(k.on("fore" + side), UMBER, [fore, hand], [[1.66, .118], [1.68, .142], [1.90, .132], [1.92, .100]].map(([t, r]) => [t - 1, r]), s, { n: 14 });
     fingers(k, s, open, SKIN, s > 0, IVORY);
-    flesh(k.on("hips", "leg" + side, "shin" + side, .1), SKIN, [leg, shin, ankle], [[-.25, .120], [.10, .136], [.55, .126], [1, .108], [1.40, .118], [2, .086]], s, { n: 9 });
     foot(k.on("foot" + side), s, ankle, SKIN, IVORY, [1.95, 1.12, 1.55]);
-    mound(k.on("arm" + side), [s * .365, .925, -.03], [.165, .085, .150]);
+    k.gear("armor", [0, 0], () => mound(k.on("arm" + side), [s * .365, .925, -.03], [.165, .085, .150]));
   });
   // A back like a forest floor.
   for (const [x, y, z, r] of [[-.12, .905, -.15, .17], [.13, .885, -.16, .15], [0, .76, -.255, .17], [-.24, .74, -.16, .12], [.25, .72, -.18, .13]]) mound(k.on("chest"), [x, y, z], [r, r * .72, r]);
@@ -53,16 +56,16 @@ export function troll() {
   }));
 }
 function skirt(k) {
-  const n = 12, ring = (y, x, z) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, w = i % 2 ? .96 : 1.04; return [Math.sin(a) * x * w, typeof y === "function" ? y(i) : y, Math.cos(a) * z * w - .005]; }), hem = i => (i % 2 ? .170 : .235) + i % 3 * .012;
+  const n = 20, ring = (y, x, z) => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2, w = i % 2 ? .96 : 1.04; return [Math.sin(a) * x * w, typeof y === "function" ? y(i) : y, Math.cos(a) * z * w - .005]; }), hem = i => (i % 2 ? .170 : .235) + i % 3 * .012;
   k.on("hips").skin((c, m, i) => i % 5 === 2 ? 0x85552f : HIDE, [ring(.425, .275, .245), ring(.330, .316, .290), ring(hem, .340, .322), ring(i => hem(i) + .006, .320, .302), ring(.400, .255, .225)], { wrap: true });
-  band(k, UMBER, [0, .418, .008], .276, .034, 14, 4, { deep: .93 });
+  band(k, UMBER, [0, .418, .008], .276, .034, 22, 6, { deep: .93 });
   trophy(k, [0, .405, .285], .074);
 }
 // A boulder on a trunk, mossy on top, held by a rope.
 function club(k, open) {
-  const at = y => flip(plus(open(.092, 0, .034), open.across, y), -1), side = flip(open.reach, -1), tied = (y, r) => k.limb(ROPE, [-.036, -.026, .026, .036].map(d => at(y + d)), [r - .03, r + .012, r + .012, r - .03], { n: 9, ref: side });
+  const at = y => flip(plus(open(.092, 0, .034), open.across, y), -1), side = flip(open.reach, -1), tied = (y, r) => k.limb(ROPE, [-.036, -.026, .026, .036].map(d => at(y + d)), [r - .03, r + .012, r + .012, r - .03], { n: 16, ref: side });
   k.on("foreR").limb((c, m, i) => i % 3 ? 0x7a4c2b : 0x5d3820, [-.24, -.05, .14, .34].map(at), [.036, .044, .042, .056], { n: 6, ref: side });
-  k.limb((c, n) => n[1] > .62 && c[2] % .1 > .055 ? 0x7c9a4e : STONE, [.25, .31, .42, .55, .65, .69].map(at), [.080, .145, .176, .172, .118, .040], { n: 9, ref: side, jitter: .07 });
+  k.limb((c, n) => n[1] > .62 && c[2] % .1 > .055 ? 0x7c9a4e : STONE, [.25, .28, .34, .42, .50, .58, .65, .69].map(at), [.080, .125, .160, .178, .178, .162, .118, .040], { n: 16, ref: side });
   tied(.36, .165);
   k.gear("health", 6, () => {
     tied(.49, .176), tied(.61, .148);
@@ -71,19 +74,20 @@ function club(k, open) {
   });
 }
 function head(k) {
-  const skull = k.on("head").skin((c, n) => c[1] < .895 && n[2] > .30 ? LIGHT : SKIN, [[[0, .745, .17]], ...SKULL, [[0, 1.165, .14]]]).parts.at(-1);
+  const skull = k.on("head").skin((c, n) => c[1] < .895 && n[2] > .30 ? LIGHT : SKIN, [[[0, .745, .17]], ...SKULL, [[0, 1.165, .14]]], { soft: 1 }).parts.at(-1);
   const face = (x, y, lift) => plus(k.meet(skull, [x, y, .8], [0, 0, -1]), [0, 0, lift]);
-  k.limb((c, n) => n[1] > .1 || c[2] > .50 ? 0x9dbd58 : 0x6f9340, [[0, 1.022, .350], [0, .990, .435], [0, .932, .496], [0, .868, .508], [0, .826, .476]], [[.032, .032], [.046, .040], [.066, .050], [.060, .042], .020], { n: 7 });
-  k.both(s => k.limb(0x6f9340, [[s * .044, .890, .390], [s * .064, .895, .440], [s * .054, .886, .480]], [.028, .034, 0], { n: 5 }));
+  k.limb((c, n) => n[1] > .1 || c[2] > .50 ? 0x9dbd58 : 0x6f9340, [[0, 1.022, .350], [0, .990, .435], [0, .932, .496], [0, .868, .508], [0, .826, .476]], [[.032, .032], [.046, .040], [.066, .050], [.060, .042], .020], { n: 11, soft: 1 });
+  k.both(s => k.limb(0x6f9340, [[s * .044, .890, .390], [s * .064, .895, .440], [s * .054, .886, .480]], [.028, .034, 0], { n: 6, soft: 1 }));
   const lip = u => .872 - .016 * u * u, steps = [-1, -.6, -.2, .2, .6, 1];
   k.add(0x2a1310, [...steps.map(u => face(u * .122, lip(u) + .011, .006)), ...steps.map(u => face(u * .122, lip(u) - .011, .006))], steps.slice(1).map((_, i) => [i, i + 1, i + 7, i + 6]), { open: true, back: true, jitter: 0 });
   k.both(s => {
-    k.limb(TOOTH, [[s * .110, .838, .378], [s * .134, .884, .424], [s * .170, .950, .420], [s * .186, 1.020, .380]], [.040, .038, .026, 0], { n: 6 });
+    k.limb(TOOTH, [[s * .104, .822, .366], [s * .110, .838, .378], [s * .134, .884, .424], [s * .170, .950, .420], [s * .186, 1.020, .380]], [.022, .038, .038, .026, 0], { n: 7, soft: 1 });
     eye(k, s, [.108, .972, .318], [.50, .04, 1], 1.22, 0xffc233);
     brow(k, s, SHADE, [[.010, .392, 1.006, .014, .020], [.044, .390, 1.012, .021, .028], [.096, .362, 1.030, .025, .032], [.150, .306, 1.050, .022, .026], [.200, .215, 1.070, .009, .008]]);
+    fold(k, s, SHADE, [[.066, .940, .362], [.100, .930, .354], [.144, .940, .322], [.180, .962, .276]], .011);
     ear(k, s, [[[.190, .950, .140], [0, 1, -.25], .038, .016], [[.250, .955, .118], [-.02, 1, -.5], .066, .021], [[.318, .958, .086], [.06, 1, -.7], .058, .019], [[.378, .950, .050], [.16, 1, -.8], .032, .012]], [.440, .928, .005], SKIN, 0x9c7a3c);
   });
-  mound(k, [0, 1.100, .150], [.158, .066, .146]);
+  k.gear("armor", [0, 2], () => mound(k, [0, 1.100, .150], [.158, .066, .146]));
 }
 // Regrowth: more and bigger grows on it, until it glows.
 function regrowth(k) {

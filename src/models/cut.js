@@ -1,8 +1,8 @@
-// The low-poly kit: shapes cut from as few corners as they need, every facet flat and of
-// one colour. How much sky a facet sees is worked out once, here, and darkens its colour.
+// The kit for creatures: bold shapes from as few corners as they need, shaded smooth but for
+// real edges. How much sky each spot sees is worked out once, here, and darkens its colour.
 // Skin laid over several bones bends with them, so elbows and necks do not come apart.
 import { BufferAttribute, BufferGeometry, Color, Matrix4, Quaternion, Euler, Vector3 } from "../vendor/three/three.module.js";
-import { Kit, MATTE, GLOW } from "./kit.js";
+import { Kit, MATTE, METAL, GLOW } from "./kit.js";
 
 const tint = new Color(), RAD = Math.PI / 180, TAU = Math.PI * 2, clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 export const plus = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
@@ -41,11 +41,16 @@ export function curve(p, at, closed = false) {
 // The same ring with `n` corners, and rings laid between rings at the steps in `at`.
 export const corners = (ring, n) => Array.from({ length: n }, (_, i) => curve(ring, i * ring.length / n, true));
 export const levels = (rings, at) => at.map(t => rings[0].map((_, k) => curve(rings.map(r => r[k]), t)));
+// Rings with `m` more between each two, on a curve through all of them, so that a silhouette is round.
+export const soft = (rings, m = 1) => {
+  const n = Math.max(...rings.map(r => r.length)), all = rings.map(r => r.length === n ? r : Array.from({ length: n }, (_, i) => r[i % r.length]));
+  return rings.flatMap((r, i) => i && r.length === n && rings[i - 1].length === n ? [...Array.from({ length: m }, (_, j) => all[i].map((_, c) => curve(all.map(a => a[c]), i - 1 + (j + 1) / (m + 1)))), r] : [r]);
+};
 
-// Enough sides for a radius: a finger has 4, a barrel 12.
-const sides = r => clamp(Math.round(4.6 + r * 26), 4, 12);
+// Enough sides for a radius: a finger has 5, a barrel 14.
+const sides = r => clamp(Math.round(5 + r * 28), 5, 14);
 // Directions all round, evenly spread, and how far along them something may stand in the light.
-const SKY = Array.from({ length: 44 }, (_, i) => { const y = 1 - (i + .5) / 22, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)]; });
+const SKY = Array.from({ length: 32 }, (_, i) => { const y = 1 - (i + .5) / 16, r = Math.sqrt(1 - y * y), a = i * 2.39996; return [r * Math.cos(a), y, r * Math.sin(a)]; });
 const CELL = .022, REACH = .3, STEPS = [.012, .034, .058, .086, .118, .156, .2, .25, .3];
 const SHADE = [.50, .53, .58], LIFT = 1.24;
 
@@ -81,12 +86,14 @@ export class Cut extends Kit {
     const middle = p.reduce((s, a) => s.add(a), new Vector3()).divideScalar(p.length), a = new Vector3(), b = new Vector3(), c = new Vector3();
     for (const t of tris) volume += a.subVectors(p[t[0]], middle).dot(b.subVectors(p[t[1]], middle).cross(c.subVectors(p[t[2]], middle)));
     if (o.open ? o.back : volume < -1e-10) for (const t of tris) t.reverse();
-    this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, chain: this.chain, bend: this.bend, bone: this.bone, p, tris, face, faces: faces.length, middle, jitter: o.jitter ?? .05, gear: this.wearing || 0, paint: o.paint && points.map((a, i) => o.paint(...a, i)) });
+    this.parts.push({ color, tip: o.tip, mat: o.mat ?? MATTE, chain: this.chain, bend: this.bend, bone: this.bone, p, tris, face, faces: faces.length, middle, edge: Math.cos((o.edge ?? (o.wrap ? 130 : o.mat === METAL ? 40 : 75)) * RAD), blend: typeof color === "function" && !o.crisp, jitter: o.jitter ?? .05, gear: this.wearing || 0, paint: o.paint && points.map((a, i) => o.paint(...a, i)) });
     return this;
   }
   // Skin over rings of corners. A ring of one corner is a tip; o.wrap closes the last to the
-  // first; o.ends says which ends are closed.
+  // first; o.ends says which ends are closed; o.soft lays that many rings between each two.
+  // Facets at more than o.edge degrees keep an edge; o.crisp keeps colours apart.
   skin(color, rings, o = {}) {
+    if (o.soft) rings = soft(rings, o.soft);
     const p = rings.flat(), start = [], f = [];
     let at = 0;
     for (const r of rings) start.push(at), at += r.length;
@@ -108,17 +115,17 @@ export class Cut extends Kit {
     return super.loft(color, rings, { ...o, n: o.n || sides(Math.max(...rings.map(r => Math.max(r[1], r[2] ?? r[1])))) });
   }
   tube(color, path, radii, o = {}) {
-    return super.tube(color, path, radii, { ...o, n: o.n || clamp(sides(Math.max(...[radii].flat()) * 1.2) - 1, 4, 9) });
+    return super.tube(color, path, radii, { ...o, n: o.n || clamp(sides(Math.max(...[radii].flat()) * 1.2) - 1, 5, 9) });
   }
   spike(color, from, to, r, o = {}) {
-    return super.spike(color, from, to, r, { n: r < .03 ? 4 : 5, ...o });
+    return super.spike(color, from, to, r, { n: r < .06 ? 5 : 6, ...o });
   }
   ball(color, at, size, o = {}) {
     const big = Math.max(...[size].flat());
     return super.ball(color, at, size, { ...o, detail: o.detail ?? (big < .06 ? 0 : 1) });
   }
   ring(color, at, R, r, o = {}) {
-    return super.ring(color, at, R, r, { ...o, m: o.m || (r < .02 ? 3 : 4), n: o.n || clamp(Math.round(7 + R * 20), 6, 14) });
+    return super.ring(color, at, R, r, { ...o, m: o.m || 4, edge: 130, n: o.n || clamp(Math.round(9 + R * 32), 8, 20) });
   }
   // A block: four sides, its ends a little smaller; what is thin has plain edges.
   box(color, at, [w, h, d], o = {}) {
@@ -196,49 +203,67 @@ export class Cut extends Kit {
     const total = this.parts.reduce((s, p) => s + p.tris.length, 0), sky = this.cells();
     const position = new Float32Array(total * 9), normal = new Int8Array(total * 12), color = new Uint16Array(total * 12), bones = new Uint8Array(total * 12), weights = new Uint8Array(total * 12);
     const corner = new Uint32Array(total * 3), gear = new Uint8Array(total);
-    const e = new Vector3(), base = new Color(), other = new Color(), paint = new Color();
+    const e = new Vector3(), own = new Vector3(), base = new Color(), other = new Color();
     let tri = 0, points = 0;
     for (const part of this.parts) {
       let low = Infinity, high = -Infinity;
       for (const a of part.p) low = Math.min(low, a.y), high = Math.max(high, a.y);
-      const normals = part.tris.map(t => new Vector3().subVectors(part.p[t[1]], part.p[t[0]]).cross(e.subVectors(part.p[t[2]], part.p[t[0]])));
+      const facets = [], round = part.p.map(() => []), tone = 1 + (this.random() - .5) * part.jitter;
       for (let i = 0, next; i < part.tris.length; i = next) {
-        next = i + 1;
-        while (next < part.tris.length && part.face[next] === part.face[i]) next++;
-        const n = new Vector3(), mid = new Vector3(), spots = new Set(part.tris.slice(i, next).flat());
-        for (let k = i; k < next; k++) n.add(normals[k]);
-        if (n.lengthSq() < 1e-14) continue;
-        n.normalize();
-        for (const v of spots) mid.add(part.p[v]);
-        mid.divideScalar(spots.size);
+        const n = new Vector3(), mid = new Vector3(), tris = [], spots = [];
+        for (next = i; next < part.tris.length && part.face[next] === part.face[i]; next++) {
+          const t = part.tris[next], a = part.p[t[0]];
+          own.subVectors(part.p[t[1]], a).cross(e.subVectors(part.p[t[2]], a));
+          if (own.lengthSq() < 1e-14) continue;
+          n.add(own), tris.push(t);
+          for (const v of t) if (!spots.includes(v)) spots.push(v), mid.add(part.p[v]);
+        }
+        const size = n.length();
+        if (size < 1e-7) continue;
+        n.multiplyScalar(1 / size), mid.multiplyScalar(1 / spots.length);
         base.set(typeof part.color === "function" ? part.color(mid.toArray(), n.toArray(), part.face[i]) : part.color);
-        if (part.tip != null) base.lerp(other.set(part.tip), high - low > 1e-5 ? (mid.y - low) / (high - low) : 1);
-        if (part.paint) {
-          other.setRGB(0, 0, 0);
-          for (const v of spots) { paint.copy(base); if (part.paint[v]) paint.lerp(tint.set(part.paint[v][0]), part.paint[v][1]); other.add(paint); }
-          base.copy(other).multiplyScalar(1 / spots.size);
-        }
+        const facet = { x: n.x, y: n.y, z: n.z, tris, size, r: base.r, g: base.g, b: base.b, lr: size, lg: size, lb: size };
         if (part.mat !== GLOW) {
-          const seen = Math.min(1, sky(mid.x, mid.y, mid.z, n, part.gear) * LIFT);
-          const light = (1 + (this.random() + this.random() - 1) * 2 * part.jitter) * (1 + .1 * Math.max(0, n.y)) * (.93 + .1 * Math.min(1, mid.y / .9));
-          base.r *= (SHADE[0] + (1 - SHADE[0]) * seen) * light, base.g *= (SHADE[1] + (1 - SHADE[1]) * seen) * light, base.b *= (SHADE[2] + (1 - SHADE[2]) * seen) * light;
+          const seen = Math.min(1, sky(mid.x, mid.y, mid.z, n, part.gear) * LIFT), k = tone * (1 + .1 * Math.max(0, n.y)) * size;
+          facet.lr = (SHADE[0] + (1 - SHADE[0]) * seen) * k, facet.lg = (SHADE[1] + (1 - SHADE[1]) * seen) * k, facet.lb = (SHADE[2] + (1 - SHADE[2]) * seen) * k;
         }
-        // The halves of a facet that lie in one plane share its corners.
-        const known = new Map();
-        for (let k = i; k < next; k++) {
-          if (normals[k].lengthSq() < 1e-14) continue;
-          const own = normals[k].normalize(), same = own.dot(n) > .9996 ? n : own;
-          for (const [side, v] of part.tris[k].entries()) {
-            const at = tri * 3 + side, a = part.p[v];
+        facets.push(facet);
+        for (const v of spots) round[v].push(facet);
+      }
+      // A corner shares its normal, light and colour with the facets around it, but for those
+      // over an edge or of another colour. Only a point's first corner is filled in: `corner`
+      // leads the others to it.
+      const known = part.p.map(() => []), height = part.mat === GLOW ? 0 : .1;
+      for (const f of facets) for (const [i, t] of f.tris.entries()) {
+        for (let side = 0; side < 3; side++) {
+          const at = tri * 3 + side, v = t[side], a = part.p[v], met = i ? f.tris[0].indexOf(v) : -1;
+          let twin = met < 0 ? -1 : (tri - i) * 3 + met;
+          if (twin < 0) {
+            let x = 0, y = 0, z = 0, r = 0, g = 0, b = 0, lr = 0, lg = 0, lb = 0, all = 0, alike = 0;
+            for (const o of round[v]) {
+              if (o !== f && o.x * f.x + o.y * f.y + o.z * f.z <= part.edge) continue;
+              x += o.x * o.size, y += o.y * o.size, z += o.z * o.size, all += o.size;
+              lr += o.lr, lg += o.lg, lb += o.lb;
+              if (part.blend || Math.abs(o.r - f.r) + Math.abs(o.g - f.g) + Math.abs(o.b - f.b) < .06) alike++, r += o.r, g += o.g, b += o.b;
+            }
+            base.setRGB(r / alike, g / alike, b / alike);
+            if (part.tip != null) base.lerp(other.set(part.tip), high - low > 1e-5 ? (a.y - low) / (high - low) : 1);
+            if (part.paint?.[v]) base.lerp(tint.set(part.paint[v][0]), part.paint[v][1]);
+            const long = 127 / Math.hypot(x, y, z), k = (height ? .93 + height * Math.min(1, a.y / .9) : 1) / all;
             position[at * 3] = a.x, position[at * 3 + 1] = a.y, position[at * 3 + 2] = a.z;
-            normal[at * 4] = Math.round(same.x * 127), normal[at * 4 + 1] = Math.round(same.y * 127), normal[at * 4 + 2] = Math.round(same.z * 127);
-            color[at * 4] = clamp(base.r, 0, 1) * 65535, color[at * 4 + 1] = clamp(base.g, 0, 1) * 65535, color[at * 4 + 2] = clamp(base.b, 0, 1) * 65535, color[at * 4 + 3] = part.mat * 65535;
-            this.follow(part, a, bones, weights, at);
-            if (same === n && known.has(v)) corner[at] = known.get(v);
-            else { corner[at] = points++; if (same === n) known.set(v, corner[at]); }
+            normal[at * 4] = Math.round(x * long), normal[at * 4 + 1] = Math.round(y * long), normal[at * 4 + 2] = Math.round(z * long);
+            color[at * 4] = clamp(base.r * lr * k, 0, 1) * 65535, color[at * 4 + 1] = clamp(base.g * lg * k, 0, 1) * 65535, color[at * 4 + 2] = clamp(base.b * lb * k, 0, 1) * 65535, color[at * 4 + 3] = part.mat * 65535;
+            twin = known[v].find(k => normal[k * 4] === normal[at * 4] && normal[k * 4 + 1] === normal[at * 4 + 1] && normal[k * 4 + 2] === normal[at * 4 + 2]
+              && Math.abs(color[k * 4] - color[at * 4]) + Math.abs(color[k * 4 + 1] - color[at * 4 + 1]) + Math.abs(color[k * 4 + 2] - color[at * 4 + 2]) < 300) ?? -1;
+            if (twin < 0) {
+              known[v].push(at), corner[at] = points++;
+              this.follow(part, a, bones, weights, at);
+              continue;
+            }
           }
-          gear[tri++] = part.gear;
+          corner[at] = corner[twin];
         }
+        gear[tri++] = part.gear;
       }
     }
     return { position: position.subarray(0, tri * 9), normal, color, bones, weights, corner: corner.subarray(0, tri * 3), gear: gear.subarray(0, tri), count: tri * 3 };

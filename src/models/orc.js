@@ -1,7 +1,7 @@
 // The orc: a barrel on legs with a jaw that juts past its brow, and a flint axe.
 import { biped } from "./kit.js";
-import { flip, plus, unit } from "./cut.js";
-import { band, boot, brow, ear, earring, eye, figure, fingers, flesh, mirrored, palm, strap, TOOTH } from "./figure.js";
+import { flip, levels, plus, unit } from "./cut.js";
+import { band, boot, brow, ear, earring, eye, figure, fold, fingers, flesh, mirrored, palm, strap, TOOTH } from "./figure.js";
 import { add, turned, shingles, staves, leaf, trophy, PLANKS, BARK, HEARTWOOD, ROPE, MOSS, LICHEN, IVORY, FERN } from "./parts.js";
 
 const RAD = Math.PI / 180, SKIN = 0x7a9c3c, LIGHT = 0xb0cb62, SHADE = 0x4f6b26, LEATHER = 0x6b4128, TAN = 0x9a6540, UMBER = 0x3b2417, IRON = 0x6f675c, HORN = 0xb39a6c, PALE = 0xf6ecd0, MANE = 0x7c2f1c;
@@ -16,7 +16,7 @@ const TORSO = mirrored([
   [.790, [[0, .168], [.11, .180], [.215, .110], [.258, -.01], [.222, -.12], [.130, -.186], [0, -.184]]],
   [.860, [[0, .130], [.07, .126], [.130, .080], [.160, .0], [.140, -.08], [.080, -.130], [0, -.140]]],
   [.920, [[0, .120], [.05, .110], [.090, .070], [.110, .01], [.090, -.05], [.050, -.090], [0, -.100]]]
-], 12);
+], 24);
 const SKULL = mirrored([
   [.800, [[0, .250], [.055, .235], [.105, .175], [.125, .090], [.112, .01], [.060, -.040], [0, -.055]]],
   [.842, [[0, .362], [.085, .340], [.148, .245], [.166, .120], [.155, .00], [.095, -.070], [0, -.090]]],
@@ -26,18 +26,21 @@ const SKULL = mirrored([
   [1.035, [[0, .336], [.080, .322], [.164, .238], [.202, .105], [.192, -.02], [.120, -.102], [0, -.122]]],
   [1.100, [[0, .290], [.070, .276], [.138, .200], [.168, .095], [.158, -.01], [.100, -.080], [0, -.096]]],
   [1.155, [[0, .200], [.045, .190], [.085, .150], [.100, .085], [.090, .02], [.055, -.020], [0, -.030]]]
-], 14);
+], 26);
 
 export function orc() {
   const k = figure(JOINTS), { arm, fore, hand, leg, shin, foot } = JOINTS, open = palm(fore, hand, 1.5);
-  k.on("hips", "chest", .16).skin((c, n) => n[2] > .72 && c[1] > .40 && c[1] < .63 ? LIGHT : SKIN, TORSO);
+  k.on("hips", "chest", .16).skin((c, n) => n[2] > .72 && c[1] > .40 && c[1] < .63 ? LIGHT : SKIN, levels(TORSO, [0, .6, 1.2, 1.8, 2.4, 3, 3.7, 4.3, 5, 5.6, 6.2, 7, 7.5, 8]));
   const body = k.parts[k.parts.length - 1];
   k.both((s, side) => {
-    flesh(k.on("chest", "arm" + side, "fore" + side, .1), SKIN, [arm, fore, hand], [[-.40, .085], [-.14, .122], [.14, .130], [.48, .112], [.84, .088], [1.05, .084], [1.36, .098], [1.74, .084], [2.0, .062]], s, { n: 9 });
-    flesh(k.on("fore" + side), (c, m) => m[1] > .4 ? TAN : LEATHER, [fore, hand], [[.30, .100], [.36, .112], [.84, .102], [.86, .080]], s, { n: 9 });
+    // Under logs, limbs need fewer corners.
+    for (const [worn, o] of [[[0, 3], { n: 12, soft: 1 }], [4, { n: 9 }]]) k.gear("armor", worn, () => {
+      flesh(k.on("chest", "arm" + side, "fore" + side, .1), SKIN, [arm, fore, hand], [[-.40, .085], [-.14, .122], [.14, .130], [.48, .112], [.84, .088], [1.05, .084], [1.36, .098], [1.74, .084], [2.0, .062]], s, o);
+      flesh(k.on("hips", "leg" + side, "shin" + side, .1), 0x5a4030, [leg, shin, foot], [[-.25, .105], [.10, .118], [.55, .108], [1, .094], [1.35, .100], [1.6, .090]], s, o);
+    });
+    flesh(k.on("fore" + side), (c, m) => m[1] > .4 ? TAN : LEATHER, [fore, hand], [[.30, .100], [.36, .112], [.84, .102], [.86, .080]], s, { n: 14 });
     fingers(k, s, open, SKIN, s > 0);
-    flesh(k.on("hips", "leg" + side, "shin" + side, .1), 0x5a4030, [leg, shin, foot], [[-.25, .105], [.10, .118], [.55, .108], [1, .094], [1.35, .100], [1.6, .090]], s, { n: 9 });
-    flesh(k.on("shin" + side), (c, m) => m[1] > .4 ? TAN : LEATHER, [shin, foot], [[.12, .080], [.10, .110], [.40, .112], [1, .076]], s, { n: 9 });
+    flesh(k.on("shin" + side), (c, m) => m[1] > .4 ? TAN : LEATHER, [shin, foot], [[.12, .080], [.10, .110], [.40, .112], [1, .076]], s, { n: 14 });
     boot(k.on("foot" + side), s, foot, LEATHER, UMBER, [1.62, 1.02, 1.22]);
   });
   belt(k, body), axe(k, open), head(k), armour(k), shield(k), health(k);
@@ -47,14 +50,14 @@ export function orc() {
   }));
 }
 function belt(k, body) {
-  strap(k.on("hips", "chest", .16), body, LEATHER, [0, .625, 0], unit([-.62, .78, 0]), unit([.78, .62, 0]), .030, 16);
-  band(k.on("hips"), UMBER, [0, .420, .010], .222, .034, 14, 4, { deep: .90 });
+  strap(k.on("hips", "chest", .16), body, LEATHER, [0, .625, 0], unit([-.62, .78, 0]), unit([.78, .62, 0]), .030, 30, .010);
+  band(k.on("hips"), UMBER, [0, .420, .010], .222, .034, 22, 6, { deep: .90 });
   // Hide hanging from the belt, ragged, with a skull for a buckle.
   for (const [x, z, a, l] of [[0, .205, 0, .230], [.125, .165, 30, .190], [-.125, .165, -30, .200], [.06, -.200, 164, .185], [-.07, -.195, 198, .210]])
     k.plate(a % 60 ? 0x8a5634 : 0xa66b40, [[-.078, 0], [.078, 0], [.080, -l * .62], [.046, -l], [.012, -l * .76], [-.022, -l * 1.08], [-.066, -l * .74]], .026, { at: [x, .405, z], rot: [-9, a, 0] });
   k.skin(IVORY, [[.236, .048, .040], [.262, .030, .026]].map(([z, a, b]) => [[-a, .43], [-a * .5, .43 + b], [a * .5, .43 + b], [a, .43], [a * .45, .43 - b * 1.2], [-a * .45, .43 - b * 1.2]].map(([x, y]) => [x, y, z])));
   // One hide over the shoulder of the axe, until there is something better.
-  k.gear("armor", [0, 0], () => k.on("armR").loft((c, n) => n[1] > .6 ? TAN : LEATHER, [[-.055, .160, .175], [-.020, .168, .182], [.055, .125, .135], [.090, .050, .055]], { n: 9, at: [-.315, .820, .01], rot: [0, 0, 24] }));
+  k.gear("armor", [0, 0], () => k.on("armR").loft((c, n) => n[1] > .6 ? TAN : LEATHER, [[-.055, .160, .175], [-.020, .168, .182], [.025, .154, .166], [.066, .116, .126], [.090, .050, .055]], { n: 16, at: [-.315, .820, .01], rot: [0, 0, 24] }));
 }
 function axe(k, open) {
   const right = v => flip(v, -1), at = (x, y, z = 0) => right(plus(plus(plus(open(.092, 0, .034), open.across, y), open.reach, -x), open.out, z)), way = right(open.across), side = right(open.reach);
@@ -67,23 +70,24 @@ function axe(k, open) {
   for (const y of [.335, .465]) k.skin(ROPE, [-.022, .022].map(d => [[-.05, -.05], [.05, -.05], [.05, .05], [-.05, .05]].map(([x, z]) => at(x, y + d, z))));
 }
 function head(k) {
-  const skull = k.on("head").skin((c, n) => c[1] < .93 && n[2] > .30 ? LIGHT : SKIN, [[[0, .775, .12]], ...SKULL, [[0, 1.175, .09]]]).parts.at(-1);
+  const skull = k.on("head").skin((c, n) => c[1] < .93 && n[2] > .30 ? LIGHT : SKIN, [[[0, .775, .12]], ...SKULL, [[0, 1.175, .09]]], { soft: 1 }).parts.at(-1);
   const face = (x, y, lift) => plus(k.meet(skull, [x, y, .7], [0, 0, -1]), [0, 0, lift]);
   // A squashed nose, and a mouth that turns down at the corners.
-  k.limb((c, n) => n[1] > .3 ? LIGHT : SKIN, [[0, 1.028, .295], [0, 1.000, .345], [0, .968, .378], [0, .944, .372], [0, .936, .330]], [[.026, .028], [.034, .034], [.050, .034], [.048, .026], .028], { n: 7 });
+  k.limb((c, n) => n[1] > .3 ? LIGHT : SKIN, [[0, 1.028, .295], [0, 1.000, .345], [0, .968, .378], [0, .944, .372], [0, .936, .330]], [[.026, .028], [.034, .034], [.050, .034], [.048, .026], .028], { n: 11, soft: 1 });
   const lip = u => .914 - .020 * u * u, steps = [-1, -.6, -.2, .2, .6, 1];
   k.add(0x3a1a16, [...steps.map(u => face(u * .112, lip(u) + .010, .006)), ...steps.map(u => face(u * .112, lip(u) - .010, .006))], steps.slice(1).map((_, i) => [i, i + 1, i + 7, i + 6]), { open: true, back: true, jitter: 0 });
   k.both(s => {
-    k.limb(TOOTH, [[s * .088, .868, .312], [s * .108, .905, .352], [s * .136, .950, .350], [s * .150, .998, .322]], [.032, .030, .020, 0], { n: 6 });
+    k.limb(TOOTH, [[s * .083, .855, .302], [s * .088, .868, .312], [s * .108, .905, .352], [s * .136, .950, .350], [s * .150, .998, .322]], [.018, .031, .030, .020, 0], { n: 7, soft: 1 });
     eye(k, s, [.100, .990, .262], [.50, .04, 1], 1.22, 0xffd84a);
     brow(k, s, SHADE, [[.008, .325, 1.022, .012, .018], [.040, .326, 1.028, .018, .024], [.088, .300, 1.046, .021, .026], [.140, .250, 1.066, .018, .022], [.190, .165, 1.086, .008, .008]]);
+    fold(k, s, SHADE, [[.052, .962, .305], [.088, .950, .298], [.130, .960, .272], [.166, .984, .226]], .011);
     ear(k, s, [[[.180, .955, .075], [0, 1, -.25], .034, .015], [[.232, .972, .055], [-.12, 1, -.5], .058, .019], [[.292, .996, .026], [-.2, 1, -.7], .050, .017], [[.345, 1.022, -.006], [-.25, 1, -.8], .028, .011]], [.402, 1.052, -.050], SKIN, 0xb0743f);
   });
   earring(k, 1, [.300, .925, .030], .032);
   // A mane of stiff locks from the brow to the neck.
   k.gear("armor", [0, 2], () => [[.215, 1.09, .15, .10], [.14, 1.14, .23, .03], [.05, 1.15, .26, -.05], [-.04, 1.11, .24, -.12], [-.09, 1.02, .20, -.16]].forEach(([z, y, l, back], i) => {
     const x = i % 2 ? .012 : -.012;
-    k.limb(c => c[1] > y + l * .45 ? 0xb8552c : MANE, [[0, y - .06, z], [x, y + l * .42, z + back * .3 + .02], [x * 2, y + l * .95, z + back]], [[.042, .070], [.034, .056], 0], { n: 5 });
+    k.limb(c => c[1] > y + l * .45 ? 0xb8552c : MANE, [[0, y - .06, z], [x, y + l * .42, z + back * .3 + .02], [x * 2, y + l * .95, z + back]], [[.042, .070], [.034, .056], 0], { n: 7, soft: 2 });
   }));
 }
 // Curved, ringed near the root and pale at the point.
