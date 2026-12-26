@@ -158,10 +158,10 @@ const only = (field, unit) => field.creeps.filter(c => c.unit === unit);
 {
   // Traps: on the path, two of a kind, no wall, and the full price back.
   const field = open(), {c} = START, before = JSON.stringify(field.next(c, 5));
-  for (const type of ["snare", "puddle"]) assert(TOWERS[type].trap);
+  for (const type of ["snare", "mud"]) assert(TOWERS[type].trap);
   assert(field.build(c, 6, "snare"));
   assert.equal(JSON.stringify(field.next(c, 5)), before, "Creatures walk over it");
-  assert.equal(field.whyNot(c, 6, "puddle"), "a trap is there");
+  assert.equal(field.whyNot(c, 6, "mud"), "a trap is there");
   assert.equal(field.whyNot(c, 6, "watch"), "a trap is there");
   assert.equal(field.whyNot(START.c, START.r, "snare"), "keep the gate clear");
   assert(field.build(c + 1, 6, "barricade"));
@@ -199,10 +199,10 @@ const only = (field, unit) => field.creeps.filter(c => c.unit === unit);
   assert(snare.state === TRAP.set && !snare.seen);
 }
 {
-  // A puddle slows everyone who walks through, until an orc lays its plank over it.
-  const time = (wave, trained, puddle = true) => {
+  // Mud slows everyone who walks through, until an orc lays its plank over it.
+  const time = (wave, trained, mud = true) => {
     const field = open();
-    if (puddle) field.build(START.c, 6, "puddle");
+    if (mud) field.build(START.c, 6, "mud");
     field.endRound(), field.receiveWave(wave, 2, 1, trained);
     return {t: finish(field), field};
   };
@@ -210,9 +210,19 @@ const only = (field, unit) => field.creeps.filter(c => c.unit === unit);
   assert(wet > dry + .5, `${wet} against ${dry}`);
   assert(Math.abs(bridged.t - dry) < .1);
   assert.equal(bridged.field.towers.get(6 * 11 + START.c).state, TRAP.used);
-  // Two puddles take two planks.
+  // Whoever is in it is seen to be, and nobody else.
+  const wade = open();
+  wade.build(START.c, 6, "mud"), wade.endRound(), wade.receiveWave([["orc", 1]], 2);
+  const seen = {in: 0, out: 0};
+  run(wade, 12, () => { for (const creep of wade.creeps) if (!creep.gone) {
+    const near = Math.hypot(START.c + .5 - creep.x, 6.5 - creep.y) <= 1;
+    assert.equal(!!(wade.statusBits(creep) & DUTY.wading), near);
+    seen[near ? "in" : "out"]++;
+  } });
+  assert(seen.in && seen.out);
+  // Two patches of mud take two planks.
   const field = open();
-  field.build(START.c, 5, "puddle"), field.build(START.c, 9, "puddle");
+  field.build(START.c, 5, "mud"), field.build(START.c, 9, "mud");
   field.endRound(), field.receiveWave([["orc", 1, {job: "plank"}]], 2);
   finish(field);
   assert.deepEqual([...field.towers.values()].map(trap => trap.state).sort(), [TRAP.set, TRAP.used]);
@@ -237,7 +247,7 @@ const only = (field, unit) => field.creeps.filter(c => c.unit === unit);
 {
   // A mirror and a new host know as much as the old one.
   const field = open(), mirror = new Field(1, {readOnly: true});
-  field.build(START.c, 4, "snare"), field.build(START.c, 9, "puddle"), field.queueUnit("orc");
+  field.build(START.c, 4, "snare"), field.build(START.c, 9, "mud"), field.queueUnit("orc");
   field.endRound(), field.receiveWave([["goblin", 1], ["orc", 1, {job: "goblin"}], ["orc", 1, {job: "plank"}]], 2);
   run(field, 7);
   const saved = structuredClone(field.snapshot(true, true));

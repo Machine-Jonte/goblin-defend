@@ -1,4 +1,4 @@
-// The snare and the puddle: flat on the path, for creatures walk over them. Each carries
+// The snare and the mud: flat on the path, for creatures walk over them. Each carries
 // both of its looks, on the joints `set` and `used` (render/looks.js takes one away).
 import { Kit, METAL, GLOSS } from "./kit.js";
 import { moving, round } from "./towers-stone.js";
@@ -29,17 +29,23 @@ export function snare() {
   look(k, "used"); jaws(k, 74);
   return k.tower("snare", { Fire: { seconds: .3 } });
 }
-export function puddle() {
-  const k = ground();
-  const pool = (color, size, y, o) => { for (const [x, z, r] of [[0, 0, .36], [-.2, .13, .25], [.21, -.12, .26], [.12, .22, .2], [-.15, -.21, .21]]) k.loft(color, [[y - .02, r * size], [y, r * size * .95]], { n: 11, at: [x, 0, z], jitter: .05, ...o }); };
-  pool(0x5a4026, 1.12, .022, { tip: 0x7a5a38 });
-  pool(0x3f7f96, .93, .038, { mat: GLOSS, tip: 0x6fc0d2 });
-  k.ring(0xc4ecf2, [-.05, .042, .02], .16, .008, { n: 14, m: 3, mat: GLOSS }); k.ring(0xc4ecf2, [.2, .042, -.13], .08, .007, { n: 12, m: 3, mat: GLOSS });
-  for (const [x, z, r] of [[.42, .18, .06], [-.42, -.1, .07], [-.36, .32, .05], [.33, -.35, .055]]) k.ball(0x9d9384, [x, .03, z], [r, r * .7, r], { tip: 0xc9bfaa, jitter: .1 });
-  k.both(s => { for (const [x, z, h] of [[.4, -.02, .26], [.43, .03, .2], [.37, .05, .17]]) k.spike(0x6f8f3a, [s * x, .01, z - s * .22], [s * (x + .04), h, z - s * .24], .016, { n: 4, tip: 0xa8c45a }); });
+export function mud() {
+  const k = ground(), WET = 0x4a2c18, CLOD = 0x6e4526;
+  const pool = (color, size, y, o) => { for (const [x, z, r] of [[0, 0, .5], [-.32, .2, .34], [.33, -.2, .35], [.2, .34, .28], [-.24, -.33, .3]]) k.loft(color, [[y - .02, r * size], [y, r * size * .95]], { n: 11, at: [x, 0, z], jitter: .07, ...o }); };
+  // It spills over its tile, for it slows everyone who comes near its middle. A dry, crumbling rim, thick mud in it and a few wet spots that catch the light.
+  pool(0x8a6540, 1.16, .02, { tip: 0xa27c50, jitter: .12 });
+  pool(CLOD, 1, .036, { tip: 0x7c5030, jitter: .1 });
+  pool(WET, .84, .046, { tip: 0x5c3820 });
+  for (const [x, z, r] of [[-.62, -.2, .09], [.6, .22, .1], [-.05, .7, .08], [.08, -.66, .1], [.5, .55, .06], [-.56, .5, .05]]) k.loft(CLOD, [[.012, r], [.03, r * .8]], { n: 8, at: [x, 0, z], jitter: .1, tip: 0x7c5030 });
+  for (const [x, z, r] of [[-.2, .16, .18], [.3, -.2, .14], [.16, .32, .1], [-.2, -.34, .09]]) k.loft(0x3a2212, [[.04, r], [.052, r * .92]], { n: 9, at: [x, 0, z], mat: GLOSS, tip: 0x8a6448, jitter: .05 });
+  // Clods pushed up round it, prints of those who came through, and bubbles.
+  round(11, .57, (x, z, a, i) => k.ball(i % 2 ? CLOD : 0x7d5230, [x, .035, z], [.05 + i % 3 * .014, .035 + i % 2 * .012, .045], { rot: [0, a * 57, 0], tip: 0x9a6c42, jitter: .16 }), .5);
+  for (const [x, z, a] of [[.02, -.36, 10], [-.1, -.1, -8], [.12, .06, 14], [-.02, .36, -6]]) k.loft(0x2c190d, [[.05, .052], [.055, .044]], { n: 8, at: [x, 0, z], rot: [0, a, 0] });
+  for (const [x, z, r] of [[-.38, .2, .042], [-.31, .27, .026], [.42, -.1, .036]]) k.ball(0x7a5234, [x, .055, z], [r, r * .8, r], { mat: GLOSS, tip: 0xb08a62 });
+  k.both(s => { for (const [x, z, h] of [[.62, -.02, .2], [.65, .04, .15]]) k.spike(0x7f8a3c, [s * x, .01, z - s * .24], [s * (x + .04), h, z - s * .26], .015, { n: 4, tip: 0xb0ac58 }); });
   look(k, "set");
   look(k, "used");
-  for (const x of [-.13, .13]) k.box(x > 0 ? WOOD : 0x9c6438, [x, .1, x * .2], [.23, .05, 1], { rot: [0, x * 14, 0], chamfer: .012, tip: LIGHT, jitter: .12 });
-  for (const z of [-.33, .33]) k.box(0x6b4024, [0, .135, z], [.5, .03, .07], { chamfer: .008, tip: LIGHT });
-  return k.tower("puddle", { Fire: { seconds: .3 } });
+  for (const x of [-.13, .13]) k.box(x > 0 ? WOOD : 0x9c6438, [x, .1, x * .2], [.23, .05, 1.3], { rot: [0, x * 14, 0], chamfer: .012, tip: LIGHT, jitter: .12 });
+  for (const z of [-.46, .46]) k.box(0x6b4024, [0, .135, z], [.5, .03, .07], { chamfer: .008, tip: LIGHT });
+  return k.tower("mud", { Fire: { seconds: .3 } });
 }

@@ -82,7 +82,7 @@ export const TOWERS = {
   snare: tower("Snare", "Traps", 0xc9b27a, "Holds the first creature to step on it. Rivals cannot see it.", {
     cost: [25], dmg: 0, range: 0, hold: 3
   }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
-  puddle: tower("Puddle", "Traps", 0x5b8fa8, "Everyone walks slower through it. Rivals cannot see it; an orc with a plank bridges it.", {
+  mud: tower("Mud", "Traps", 0x8a5a34, "Everyone wades through it slowly. Rivals cannot see it; an orc with a plank bridges it.", {
     cost: [30], dmg: 0, range: 1, mire: .4
   }, {kind: "none", role: "Trap", trap: true, limit: 2, refund: 1, levels: 1}),
   // Kept so that games saved with a mine still load; it cannot be built.
@@ -99,7 +99,7 @@ export function footprint(type, c, r) {
 // The cells it blocks: none for a trap.
 export const wallCells = (type, c, r) => TOWERS[type]?.trap ? [] : footprint(type, c, r);
 // What a trap is doing: ready for the next creature, waiting for the next wave, or used
-// up in this one (a sprung snare, a bridged puddle).
+// up in this one (a sprung snare, bridged mud).
 export const TRAP = {set: 0, waiting: 1, used: 2};
 export const TOWER_KEYS = Object.keys(TOWERS).filter(key => TOWERS[key].buildable !== false);
 

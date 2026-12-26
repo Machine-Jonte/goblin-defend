@@ -29,7 +29,7 @@ export const eventLifetime = kind => ["fire", "hit", "chain", "combo", "cast", "
 // What towers, traps and shamans have done to a creature, as bits in its snapshot row.
 export const STATUS = {frost: 1, poison: 2, burn: 4, curse: 8, stun: 16, haste: 32, shield: 64, ward: 128, heal: 256, held: 512};
 // What an orc is doing, in the same row: `guarded` is on the creature it covers.
-export const DUTY = {guarded: 1024, guarding: 2048, plank: 4096};
+export const DUTY = {guarded: 1024, guarding: 2048, plank: 4096, wading: 8192};
 // How near, in tiles, a guard must be to take the damage for its unit.
 export const GUARD_REACH = 1.6;
 // Whoever of the two gets this far ahead slows down for the other, but never stands
@@ -585,21 +585,22 @@ export const Field = class {
     }
     return this.traps.find(trap => trap.type === type && Math.hypot(trap.c + .5 - creep.x, trap.r + .5 - creep.y) <= reach);
   }
+  inMud(creep) { return this.trapUnder(creep, "mud"); }
   // What a step sets off. A trap that has shown itself is seen by everyone for the rest of
   // the wave.
   tread(creep) {
     const show = (trap, state) => { trap.seen = true, trap.state = state, this.tv++; };
-    const snare = this.trapUnder(creep, "snare", SNARE_REACH), puddle = this.trapUnder(creep, "puddle");
+    const snare = this.trapUnder(creep, "snare", SNARE_REACH), mud = this.inMud(creep);
     if (snare) {
       creep.heldUntil = this.T + TOWERS.snare.lv[0].hold;
       show(snare, TRAP.used);
       this.emit("snare", snare);
     }
-    if (puddle && creep.plank) {
+    if (mud && creep.plank) {
       creep.plank = false;
-      show(puddle, TRAP.used);
-      this.emit("plank", puddle);
-    } else if (puddle && !puddle.seen) show(puddle, TRAP.set);
+      show(mud, TRAP.used);
+      this.emit("plank", mud);
+    } else if (mud && !mud.seen) show(mud, TRAP.set);
   }
   moveCreeps(e) {
     for (let t of this.creeps) {
@@ -640,7 +641,7 @@ export const Field = class {
   }
   // Slows do not add up: the strongest one counts. Some creatures feel them more.
   slowOf(creep) {
-    const mire = !this.has(creep, "ward") && this.trapUnder(creep, "puddle") ? TOWERS.puddle.lv[0].mire : 0;
+    const mire = !this.has(creep, "ward") && this.inMud(creep) ? TOWERS.mud.lv[0].mire : 0;
     const slow = Math.max(this.T < creep.slowUntil ? creep.slow : 0, this.T < (creep.poisonSlowUntil || 0) ? creep.poisonSlow : 0, mire);
     return Math.min(Math.max(slow, .9), slow * (creep.slowed || 1));
   }
@@ -655,6 +656,7 @@ export const Field = class {
     if (this.guardOf(creep)) bits |= DUTY.guarded;
     if (this.wardOf(creep)) bits |= DUTY.guarding;
     if (creep.plank) bits |= DUTY.plank;
+    if (this.inMud(creep)) bits |= DUTY.wading;
     return bits;
   }
   remaining(e) {
