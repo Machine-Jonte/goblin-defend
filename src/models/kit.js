@@ -266,7 +266,7 @@ export class Kit {
   // Everything built so far as one still shape, or as one for each bone.
   still(ground = true) {
     const b = this.bake(null, ground), g = this.geometry(b);
-    return this.fine ? pick(g, [...b.gear.keys()], b.corner) : g;
+    return this.fine || this.shares ? pick(g, [...b.gear.keys()], b.corner) : g;
   }
   stills() {
     const b = this.bake(), g = this.geometry(b), faces = [...b.gear.keys()];

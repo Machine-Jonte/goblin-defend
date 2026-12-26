@@ -42,7 +42,7 @@ function torso(k) {
 // `right` is the right hand, closed round what it holds; the left one hangs open but for `left`.
 // `dressed`: a robe hides all but the ends of the legs, and `arm(s, side)` draws the arms down to
 // the wrists. `toes`: they bend on joints of their own. `free`: the right hand holds nothing.
-export function limbs(k, right, { left, dressed, arm, toes, free, tone = GREEN } = {}) {
+export function limbs(k, right, { left, dressed, arm, toes, free, wrists, tone = GREEN } = {}) {
   const { arm: SHOULDER, fore: ELBOW, hand: WRIST } = k.b, open = palm(ELBOW, WRIST);
   const upper = minus(ELBOW, SHOULDER), lower = minus(WRIST, ELBOW), thigh = minus(KNEE, HIP), shin = minus(ANKLE, KNEE);
   k.both((s, side) => {
@@ -54,7 +54,7 @@ export function limbs(k, right, { left, dressed, arm, toes, free, tone = GREEN }
     skin([plus(HIP, [-.004, .03, 0]), plus(HIP, thigh, .32), plus(HIP, thigh, .72), plus(KNEE, [0, .010, .002]), plus(KNEE, plus(shin, [0, 0, -.030]), .34), plus(KNEE, plus(shin, [0, 0, -.012]), .68), ANKLE],
       [[.076, .074], [.080, .075], [.066, .062], [.055, .053], [.063, .057], [.050, .046], .038], 10);
     k.gear("speed", [0, 0], () => foot(toes ? k.on("foot" + side, "toe" + side, .05) : k.on("foot" + side), s, ANKLE, tone.skin, TOOTH));
-    fingers(k.on("fore" + side), s, s > 0 ? left || open : right, tone.skin, s > 0 ? !left : free);
+    fingers(wrists ? k.on("fore" + side, "hand" + side, .04) : k.on("fore" + side), s, s > 0 ? left || open : right, tone.skin, s > 0 ? !left : free);
   });
 }
 function knife(k, hand) {

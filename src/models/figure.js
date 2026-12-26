@@ -68,15 +68,15 @@ export function palm(elbow, wrist, size = 1, ref = [0, 0, 1]) {
   const at = (d, w, n) => plus(plus(plus(wrist, reach, d * .96 * size), across, w * .96 * size), out, n * .96 * size);
   return Object.assign(at, { reach, across, out, size });
 }
-// Open, or closed round something.
+// Open, or closed round something. `loose` below 1 holds the open hand flatter.
 export function fingers(k, s, hand, skin, loose, claw) {
   const at = p => flip(p, s), way = v => flip(v, s), q = hand.size, by = r => r.map(v => v * q);
   k.skin(skin, [[-.012, 0, .028, .026], [.022, .002, .043, .030], [.066, .004, .049, .027], [.086, .008, .040, .020]].map(([d, n, w, h]) => hoop(at(hand(d, 0, n)), way(hand.reach), w * q, h * q, 8, way(hand.across), 0)), { soft: 1 });
   for (const w of [-.034, 0, .034]) {
-    k.skin(skin, hoops((loose ? [[.074, w, .004], [.112, w * 1.2, .010], [.136, w * 1.25, .044]] : [[.074, w, .004], [.116, w, .020], [.108, w, .060], [.074, w, .068]]).map(p => at(hand(...p))), by(loose ? [.0195, .0185, .010] : [.020, .020, .019, .014]), 6, { ref: way(hand.across) }), { edge: 130 });
-    if (claw != null) k.skin(claw, hoops((loose ? [[.130, w * 1.25, .036], [.140, w * 1.3, .078]] : [[.080, w, .070], [.046, w, .068]]).map(p => at(hand(...p))), [.012 * q, 0], 5, { ref: way(hand.across) }));
+    k.skin(skin, hoops((loose ? [[.074, w, .004], [.112, w * 1.2, .010 * loose], [.136, w * 1.25, .044 * loose]] : [[.074, w, .004], [.116, w, .020], [.108, w, .060], [.074, w, .068]]).map(p => at(hand(...p))), by(loose ? [.0195, .0185, .010] : [.020, .020, .019, .014]), 6, { ref: way(hand.across) }), { edge: 130 });
+    if (claw != null) k.skin(claw, hoops((loose ? [[.130, w * 1.25, .036 * loose], [.140, w * 1.3, .078 * loose]] : [[.080, w, .070], [.046, w, .068]]).map(p => at(hand(...p))), [.012 * q, 0], 5, { ref: way(hand.across) }));
   }
-  k.skin(skin, hoops((loose ? [[.012, .028, .010], [.044, .066, .026], [.074, .074, .052]] : [[.012, .026, .012], [.050, .058, .050], [.092, .030, .084]]).map(p => at(hand(...p))), by([.022, .020, .011]), 6, { ref: way(hand.out) }), { soft: 1 });
+  k.skin(skin, hoops((loose ? [[.012, .028, .010 * loose], [.044, .066, .026 * loose], [.074, .074, .052 * loose]] : [[.012, .026, .012], [.050, .058, .050], [.092, .030, .084]]).map(p => at(hand(...p))), by([.022, .020, .011]), 6, { ref: way(hand.out) }), { soft: 1 });
 }
 // A long ear with a hard rim round a hollow: rings of [middle, up, half height, depth], and
 // its point.

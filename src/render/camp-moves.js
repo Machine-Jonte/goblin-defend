@@ -2,6 +2,8 @@
 // as clips on the units' own rigs. A pose is written as in kit.js: degrees, and model units off the rest pose.
 import { Euler, Matrix4, Quaternion, Vector3 } from "../vendor/three/three.module.js";
 import { BODY } from "../models/goblin.js";
+import { FIST } from "../models/shaman.js";
+import { OPEN } from "../models/orc.js";
 
 const SIDES = [[1, "L"], [-1, "R"]];
 const TAU = Math.PI * 2, wave = (t, k = 0) => Math.sin((t + k) * Math.PI * 2);
@@ -59,7 +61,7 @@ function brace(rig, p, hands) {
 // so that a limb folded up close or held on high never flips over.
 const RAD = Math.PI / 180, spun = (a, q = new Quaternion()) => q.setFromEuler(new Euler((a[0] || 0) * RAD, (a[1] || 0) * RAD, (a[2] || 0) * RAD, "YXZ"));
 const across = (u, w) => { const x = u.clone().normalize(), z = u.clone().cross(w).normalize(); return new Matrix4().makeBasis(x, z.clone().cross(x), z); };
-function bend(rig, p, limb, to, pole, pitch, yaw, end = rig.at(limb[2])) {
+function bend(rig, p, limb, to, pole, pitch, yaw, end = rig.at(limb[2]), level = spun([pitch, yaw])) {
   const [S, K, E] = [rig.at(limb[0]), rig.at(limb[1]), end], upper = K.clone().sub(S), lower = E.clone().sub(K), a = upper.length(), b = lower.length(), m = new Matrix4();
   let from = new Vector3();
   for (const name of limb[0].startsWith("leg") ? ["root", "hips"] : ["root", "hips", "chest"]) {
@@ -70,7 +72,7 @@ function bend(rig, p, limb, to, pole, pitch, yaw, end = rig.at(limb[2])) {
   const joint = pole.clone().addScaledVector(way, -pole.dot(way)).normalize().multiplyScalar(a * Math.sqrt(Math.max(0, 1 - cos * cos))).addScaledVector(way, a * cos), rest = way.multiplyScalar(far).sub(joint);
   const first = new Quaternion().setFromRotationMatrix(across(joint, rest).multiply(across(upper, lower).transpose()));
   const second = new Quaternion().setFromAxisAngle(upper.clone().cross(lower).normalize(), joint.angleTo(rest) - upper.angleTo(lower));
-  const last = new Quaternion().setFromRotationMatrix(m).multiply(first).multiply(second).invert().multiply(spun([pitch, yaw]));
+  const last = new Quaternion().setFromRotationMatrix(m).multiply(first).multiply(second).invert().multiply(level);
   [first, second, last].forEach((q, i) => { const e = new Euler().setFromQuaternion(q, "YXZ"); p[limb[i]] = [e.x / RAD, e.y / RAD, e.z / RAD]; });
 }
 
@@ -79,6 +81,19 @@ function bend(rig, p, limb, to, pole, pitch, yaw, end = rig.at(limb[2])) {
 function lay(rig, p, side, to, pole) {
   const s = side === "L" ? 1 : -1, v = ([x, y, z]) => new Vector3(s * x, y, z).multiplyScalar(rig.scale);
   bend(rig, p, ["arm" + side, "fore" + side, "hand" + side], v(to), v(pole), 0, 0, v(BODY.hand));
+}
+
+// A hand that turns in its wrist, for the models that have one: `inner`, a spot of the hand as `palm` has
+// it, comes to `to`, the fingers pointing along `reach` and the thumb to the side of `across`.
+const facing = (reach, across) => { const y = across.clone().normalize(), z = reach.clone().cross(y).normalize(); return new Matrix4().makeBasis(y.clone().cross(z), y, z); };
+function hand(rig, p, side, palm, inner, to, turned, pole) {
+  const s = side === "L" ? 1 : -1, wrist = rig.at("hand" + side), at = new Vector3(...palm(...inner)).multiply(new Vector3(s, 1, 1)).multiplyScalar(rig.scale).sub(wrist);
+  bend(rig, p, ["arm" + side, "fore" + side, "hand" + side], to.clone().multiplyScalar(rig.scale).sub(at.applyQuaternion(turned)), pole, 0, 0, wrist, turned);
+}
+// How the hand is turned from its rest to point that way.
+function turn(side, palm, reach, across) {
+  const own = v => new Vector3(...v).multiply(new Vector3(side === "L" ? 1 : -1, 1, 1));
+  return new Quaternion().setFromRotationMatrix(facing(reach, across).multiply(facing(own(palm.reach), own(palm.across)).transpose()));
 }
 
 // Which way an elbow or a knee points, for the rig's own `grasp`.
@@ -95,31 +110,40 @@ const MOVES = {
     lay(rig, p, "L", [.090, .470, .165], [1, -.2, -.6]); lay(rig, p, "R", [.090, .450, .150], [1, -.2, -.6]);
     return trail(p, t * 3, .35);
   }, 108),
-  // Both hands held out to the flames. It rubs them together, and holds them out again.
+  // Rubs its palms together in front of its chest, each hand sliding along the other and turning in its
+  // wrist, then holds them out to the flames.
   warm: rig => rig.loop("Warm", 7, t => {
-    const rub = ease(t, [[0, 0], [.10, 0], [.18, 1], [.46, 1], [.56, 0], [1, 0]]), to = wave(t * 16) * rub, breath = wave(t * 2);
-    const p = stand(rig, .045 + .008 * breath, { wide: 6, lean: 13 + 1.5 * breath + 3 * rub });
-    p.hips[3] = .018 * wave(t); p.chest[2] = 2 * wave(t); p.head = [-6 + 7 * rub + 2 * breath, 7 * wave(t, .3) * (1 - rub), 3 * wave(t, .1)];
-    for (const [s, side] of SIDES) arm(p, side, [-66 + 9 * rub + 3 * wave(t * 2, s * .1) * (1 - rub) + 5 * s * to, 2 - 20 * rub, -14 - 16 * rub], -24 * rub);
+    const rub = ease(t, [[0, 0], [.20, 0], [.29, 1], [.86, 1], [.95, 0], [1, 0]]), to = wave(t * 14), breath = wave(t * 2);
+    const p = stand(rig, .045 + .008 * breath, { wide: 6, lean: 12 + 1.5 * breath });
+    p.hips[3] = .012 * wave(t); p.chest[1] = 2.5 * to * rub; p.chest[2] = 2 * wave(t); p.head = [-4 + 9 * rub + 2 * breath, 7 * wave(t, .3) * (1 - rub), 3 * wave(t, .1)];
+    for (const [s, side] of SIDES) {
+      // Together: the hands cross a little, and more and less as they slide.
+      const slide = s * to, tilt = (38 + s * 14 + 12 * slide) * RAD, reach = new Vector3(0, Math.sin(tilt), Math.cos(tilt)), across = new Vector3(0, Math.cos(tilt), -Math.sin(tilt));
+      const flat = turn(side, OPEN, reach, across), held = turn(side, OPEN, new Vector3(s * .05, .55 + .06 * wave(t * 2, s * .1), .80), new Vector3(-s, .10, 0));
+      const shut = new Vector3(0, .66, .46).addScaledVector(reach, .045 * slide), open = new Vector3(s * .21, .69 + .015 * wave(t * 2, s * .1), .62 + .02 * breath);
+      hand(rig, p, side, OPEN, [.066, 0, .031], open.lerp(shut, rub), held.slerp(flat, rub), new Vector3(s * .9, -.7, -.3));
+    }
     return p;
   }, 168),
-  // Stirs the pot in front of it with the foot of its staff, and tips a little from its flask in.
-  // `reach` tells camp.js how far off the middle of the pot is, `dip` how deep the staff goes.
+  // Stirs the pot in front of it with the long spoon in its left fist, the right one on the rim. Its body
+  // goes round with the spoon, its feet stay where they are. `reach` tells camp.js how far off the middle
+  // of the pot is.
   brew: rig => {
-    const REACH = .56, DIP = .33, LONG = .455, way = new Vector3(.20, .93, -.26).normalize();
+    const REACH = .56, DIP = .445, LONG = .42, way = new Vector3(.36, .80, -.42).normalize(), rim = new Vector3(-.18, .575, .355);
     const clip = rig.loop("Brew", 9, t => {
-      const pour = ease(t, [[0, 0], [.46, 0], [.58, 1], [.74, 1], [.86, 0], [1, 0]]), round = t * 5 * TAU, breath = wave(t * 3);
-      const p = stand(rig, .03 + .006 * breath, { wide: 5, lean: 8 + 4 * pour });
-      p.hips[1] = 2 * Math.sin(round); p.chest[1] = 3 * Math.sin(round) + 6 * pour; p.head = [6 + 4 * pour + 2 * breath, 4 * Math.sin(round - .6) - 8 * pour, 4 * wave(t)];
+      const round = t * 5 * TAU, breath = wave(t * 3);
+      const p = stand(rig, .04 + .006 * breath, { lean: 10 });
+      p.hips[1] = 2 * Math.sin(round); p.hips[3] = .010 * Math.sin(round); p.chest[1] = -9 + 3 * Math.sin(round); p.head = [2 + 2 * breath, 9 + 4 * Math.sin(round - .6), 4 * wave(t)];
       const u = way.clone().add(new Vector3(.05 * Math.sin(round - .5), 0, .05 * Math.cos(round - .5))).normalize();
-      const grip = new Vector3(.02 + .075 * Math.sin(round), DIP, REACH - .02 + .075 * Math.cos(round)).addScaledVector(u, LONG);
-      rig.grasp(p, grip.multiplyScalar(rig.scale), [Math.atan2(u.z, u.y) / RAD, 0, -Math.asin(u.x) / RAD], ["armL", "foreL", "staff"], out(1));
-      arm(p, "R", ease(pour, [[0, [-16 + 2 * breath, 10, -58]], [1, [-66, -8, -34]]]), 0);
+      const foot = new Vector3(.03 + .08 * Math.sin(round), DIP, REACH - .07 + .08 * Math.cos(round));
+      hand(rig, p, "L", FIST, [.092, 0, .034], foot.addScaledVector(u, LONG), turn("L", FIST, new Vector3(-.6, -.1, .8), u), new Vector3(.8, -.6, -.4));
+      hand(rig, p, "R", FIST, [.092, 0, .034], rim, turn("R", FIST, new Vector3(.67, .15, .74), new Vector3(.74, 0, -.67)), new Vector3(-.9, .1, -.5));
+      for (const [s, side] of SIDES) bend(rig, p, ["leg" + side, "shin" + side, "foot" + side], rig.at("foot" + side).clone().add(new Vector3(s * .03, 0, s * .04).multiplyScalar(rig.scale)), new Vector3(s * .25, 0, 1), 0, s * 8);
       p.skirt = [2 * wave(t * 3, .3), 0, 3 * Math.sin(round - .8)]; p.cape = [2 * breath, 0, 0]; p.halo = [0, 0, 2 * Math.sin(round)]; p.crown = [3 * breath, 0, 2 * Math.sin(round - .5)];
       for (const [s, side] of SIDES) p["ear" + side] = [0, s * (6 + 3 * breath), s * (5 * wave(t * 3, .2) - 6)];
       return p;
     }, 180);
-    return Object.assign(clip, { reach: REACH * rig.scale, dip: DIP * rig.scale });
+    return Object.assign(clip, { reach: REACH * rig.scale });
   },
   // Sat on the ground with its log: knocks on the earth with it, then holds it up and turns it over.
   play: rig => rig.loop("Play", 10, t => {
