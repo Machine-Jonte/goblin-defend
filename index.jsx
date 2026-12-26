@@ -60,7 +60,8 @@ async function boot() {
   } catch (n) {
     console.warn("AppFold not ready", n);
   }
-  await loadAll(), world.dress(SEAT_COLORS[0]);
+  await Promise.all([loadAll(), sound.loadSettings(sdk?.kv)]);
+  world.dress(SEAT_COLORS[0]);
   world.lightPortalMaterials(world.scene);
   world.portalMaterialsReady = true;
   let e = renderThumbnails(world, {
