@@ -80,8 +80,8 @@ const MENU_CSS = `${SOUND_CSS}
 #menu .scene-paint { position:absolute; background-size:100% 100%; }
 /* The camp's colours, blurred: what shows in the second before it is drawn. */
 #menu .scene-sky { position:absolute; inset:0; background:radial-gradient(ellipse 60% 22% at 50% 42%,#e8803a,#8a4a3a66 55%,transparent),linear-gradient(#1b2a5e,#4a4470 22%,#5a3f3a 45%,#24332e 70%,#1a2a2a); }
-#menu[data-hour="dawn"] .scene-sky { background:linear-gradient(#e0b48a,#a89a62 25%,#6a7238 50%,#4a5424); }
-#menu[data-hour="ash"] .scene-sky { background:radial-gradient(ellipse 60% 25% at 55% 25%,#d8602a,transparent),linear-gradient(#5a2a34,#6a3a2a 35%,#3a2614 70%,#241a10); }
+#menu[data-hour="feast"] .scene-sky { background:radial-gradient(ellipse 60% 30% at 60% 45%,#e8862e,transparent),linear-gradient(#16245a,#4a4a6e 30%,#3a3a34 55%,#2c2a20); }
+#menu[data-hour="ash"] .scene-sky { background:radial-gradient(ellipse 40% 18% at 50% 60%,#8a3a1e,transparent),linear-gradient(#0b1020,#2a2a38 40%,#23262c 65%,#17181a); }
 #menu[data-hour="cold"] .scene-sky { background:linear-gradient(#1c3a4c,#24484e 40%,#1c4236); }
 #menu .menu-3d { position:absolute; inset:0; width:100%; height:100%; opacity:0; transition:opacity .7s; }
 #menu .menu-3d.on { opacity:1; }
@@ -220,7 +220,7 @@ export const Menu = class {
     const overBattle = this.mode === "end" && !this.scene.drawn && !this.scene.broken;
     this.el.classList.toggle("over-battle", overBattle);
     if (!overBattle) (world.displayCanvas || world.renderSurface).style.visibility = "hidden";
-    this.el.dataset.hour = this.mode === "end" ? scene.won ? "dawn" : "ash" : this.mode === "closed" ? "cold" : "dusk";
+    this.el.dataset.hour = this.mode === "end" ? scene.won ? "feast" : "ash" : this.mode === "closed" ? "cold" : "dusk";
     this.el.dataset.mode = this.mode;
     this.el.classList.toggle("demo-home", this.mode === "title");
     this.el.classList.toggle("camp-scene", this.mode !== "title");

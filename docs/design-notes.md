@@ -88,8 +88,12 @@ every frame.
   (`PLANTS` in models/scenery.js); the tall trees and stumps are `giant()` and `stump()`
   in camp-props.js, as the camera there stands among the trunks. `scenery()` keeps
   the fire, the table, the patrol's path and the view of each camera clear. The clan:
-  goblin, orc, shaman and troll. The golem and death knight stand over a defeat,
-  the wraith and skeleton over a lost connection. The table on the New game screen
+  goblin, orc, shaman and troll. the wraith and skeleton stand by a lost connection.
+  A won match ends in a feast (`feast()`: the hoard, torches and a tall fire) and a lost
+  one in a wreck (`wreck()`: broken gear, embers, smoke and low mist), both in the same
+  woods. What the clan does there is in camp-moves.js: poses made for this scene only,
+  each creature with its own order and start so that no two move together. The fallen
+  play the "Death" clip of the matches; `fallen` is the wait in seconds before it. The table on the New game screen
   holds an example map (camp-map.js): one fixed seed, laid out by the rules' own
   rocks, checkpoints and route. It follows the settings; matches draw their own.
 - v1.43 (commit 2d0f503) is the last version with the Blender creatures and
