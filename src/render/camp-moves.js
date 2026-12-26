@@ -1,6 +1,6 @@
 // How the clan behaves when a match is over: moves for a won fight and for a lost one, as clips on
 // the units' own rigs. A pose is written as in kit.js: degrees, and model units off the rest pose.
-import { Vector3 } from "../vendor/three/three.module.js";
+import { Euler, Matrix4, Vector3 } from "../vendor/three/three.module.js";
 
 const SIDES = [[1, "L"], [-1, "R"]];
 const wave = (t, k = 0) => Math.sin((t + k) * Math.PI * 2);
@@ -29,11 +29,19 @@ function trail(p, t, k = 1, down = 0) {
   for (const [s, side] of SIDES) p["ear" + side] = [0, s * (6 + wave(t, .4) * 6 * k), s * (wave(t, .2) * 9 * k - down)];
   return p;
 }
-// Sets a body down on its legs, whatever hangs from its hands or its belt.
+// Sets a kneeling body down on its legs, whatever hangs from its hands or its belt.
 function rest(rig, p) {
-  const legs = Object.create(rig);
-  legs.hull = rig.hull.map((h, i) => /^(leg|shin|foot)/.test(rig.joints[i].name) ? h : []);
-  p.root[4] -= legs.lowest(p) / rig.scale;
+  const m = new Matrix4(), e = new Euler(), v = new Vector3();
+  let low = Infinity;
+  for (const [, side] of SIDES) {
+    const at = new Matrix4(); let from = new Vector3();
+    for (const limb of ["leg", "shin", "foot"]) {
+      const joint = rig.at(limb + side).clone(), [x, y, z] = p[limb + side].map(a => a * Math.PI / 180);
+      at.multiply(m.makeRotationFromEuler(e.set(x, y, z, "YXZ")).setPosition(joint.clone().sub(from))); from = joint;
+      for (const h of rig.hull[rig.joints.findIndex(k => k.name === limb + side)]) low = Math.min(low, v.copy(h).applyMatrix4(at).y);
+    }
+  }
+  p.root[4] -= low / rig.scale;
   return p;
 }
 // The troll keeps its fists and feet where `hands` and `feet` say, however its body leans.
