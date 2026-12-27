@@ -91,7 +91,7 @@ function grounds(seat, options) {
   const rival = new Field(2);
   rival.receiveWave(waves[0][0], 1, 0, waves[0][1]);
   assert.equal(rival.queue.length, packSize("goblin", waves[0][1]));
-  assert.equal(rival.queue[0].spec.hp, Math.round(UNITS.goblin.hp * 1.05));
+  assert.equal(rival.queue[0].spec.hp, Math.round(UNITS.goblin.hp * 1.16));
   assert(unitStats("goblin", {}, 11).hp > unitStats("goblin", {}, 1).hp * 3, "Later rounds bring tougher creatures");
 }
 
