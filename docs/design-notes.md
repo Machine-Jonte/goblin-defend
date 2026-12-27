@@ -316,16 +316,19 @@ of a wave are in `src/rules/orders.js`, those of the traps in `Field.tread`.
   creatures walk works from the next wave on. The mud patch spills over its tile, as its reach
   does, and whoever is in it (`DUTY.wading`) throws up clods (`src/render/afflictions.js`).
 
-- A Troll can throw goblins over the towers, from the tile its player picks on the rival's way
-  (`src/rules/throws.js`). A throw only moves them, and they keep the checkpoint they are on their
-  way to. They land as far along the way as `THROW_REACH` allows, but never past that checkpoint
-  (on it at most), so nobody has to walk back. A spot that saves fewer than `LEAST_GAIN` tiles of
-  the way through the checkpoints is not offered, to players, bots or solo waves. The Troll walks there, stands still, throws
-  the first four goblins that reach it and walks on. It walks on after `THROW_WAIT` = 30 seconds
-  in any case, and at once when no goblin is left that could come. Goblins are twice as fast, so
-  aiming also sets the wait they need to meet it there. When the way has changed since, it throws
-  from the nearest place ahead of it that is still worth it. A solo wave, without a spot, takes the best place
-  goblins reach in time.
+- A Troll can throw goblins over the towers (`src/rules/throws.js`). It finds the best throw
+  itself, or its player picks both ends on the rival's board (`src/ui/throw-picker.js`): any tile
+  of the way to throw from, and any later one within `THROW_REACH` to land on. Every Troll of a
+  wave has a pair of its own, drawn with its number. A throw only moves the goblins, and they
+  keep the checkpoint they are on their way to: they never land past it (on it at most), so nobody
+  has to walk back. The Troll walks there, stands still, throws the first four goblins that reach
+  it and walks on. It walks on after `THROW_WAIT` = 30 seconds in any case, and at once when no
+  goblin is left that could come. Goblins are twice as fast, so aiming also sets the wait they need
+  to meet every Troll in front of them.
+- A picked throw may save as little as it likes, and the hint says how many tiles. What the
+  automatic pick, bots and solo waves choose from lands as far as it can and saves `LEAST_GAIN`
+  tiles or more. When the way has changed since, or another rival's board looks different, a Troll throws
+  from the nearest place ahead of it, and lands its goblins on the tile nearest to the picked one.
 - A Net stops every throw from its tile or onto it, for the whole wave. Like the other traps it
   is bought with build gold, two at most, laid again for every wave, and hidden until it catches.
 - A player's Shamans can cast in up to three circles (`src/rules/marks.js`) laid out on the rival's

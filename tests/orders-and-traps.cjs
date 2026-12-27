@@ -7,7 +7,9 @@ const {TOWERS, UNITS, TICK, WAVE_SPREAD, sendAllowance} = require("../src/rules/
 const {TRAP} = require("../src/rules/towers.js");
 const {WAIT_STEP, WAVE_WAIT, waveWait} = require("../src/rules/orders.js");
 const {START} = require("../src/rules/config.js");
-const {THROWS, THROW_WAIT, THROW_REACH, goblinWait, throwPlace, throwPlaces} = require("../src/rules/throws.js");
+const {THROWS, THROW_WAIT, THROW_REACH, goblinWait, throwPlace, throwPlaces, throwTiles} = require("../src/rules/throws.js");
+
+const {ThrowPicker} = require("../src/ui/throw-picker.js");
 
 const open = options => Object.assign(new Field(1, options), {gold: 1e5, sendGold: 1e5});
 const run = (field, seconds, each) => { for (let i = 0; i < seconds / TICK; i++) field.step(), each?.(); };
@@ -470,5 +472,100 @@ const visits = (field, seen = new Map()) => () => {
   next.restore(structuredClone(field.snapshot(true, true)));
   for (let i = 0; i < 900; i++) field.step(), next.step();
   assert.deepEqual(next.creepRows(), field.creepRows());
+}
+{
+  // A throw picked by hand: from any tile of the way to any later one in reach, however little
+  // it saves, and never past the next checkpoint.
+  for (const options of [undefined, {checkpoints: POINTS}]) {
+    const field = winding(options), way = field.route().map(String), points = (options?.checkpoints || []).map(cell => way.indexOf(String([cell % 11, Math.floor(cell / 11)])));
+    assert(throwTiles(field).length > throwPlaces(field).length);
+    for (const tile of throwTiles(field)) {
+      assert(way.includes(String(tile)));
+      for (const land of throwTiles(field, tile)) {
+        const {at, to, gain, far} = throwPlace(field, tile, null, land);
+        assert.deepEqual([at, to], [tile, land], "Both ends as picked");
+        assert(gain > 0 && Math.hypot(at[0] - to[0], at[1] - to[1]) <= THROW_REACH), assert.equal(way[far], String(at)), assert.equal(way[far + gain], String(to));
+        assert(!points.some(point => far < point && far + gain > point), "Not past a checkpoint");
+      }
+    }
+    assert.deepEqual(throwTiles(field, [5, 3]), [], "Nothing from a wall");
+  }
+  assert(throwTiles(winding({checkpoints: POINTS})).some(tile => throwTiles(winding({checkpoints: POINTS}), tile).some(land => String(land) === "5,4")), "Landing on the checkpoint is fine");
+}
+{
+  // Two trolls, each with a pair of its own: the goblins of both come down where it was picked.
+  const field = winding(), pairs = [[[2, 5], [2, 8]], [[8, 8], [10, 10]]], landed = [];
+  const emit = field.emit.bind(field);
+  field.emit = (kind, value) => { if (kind === "throw") landed.push(String(value.to)); return emit(kind, value); };
+  field.receiveWave([...pairs.map(([spot, land]) => ["troll", 1, {job: "throw", spot, land}]), ["goblin", 2, {wait: 18}]], 2), finish(field);
+  const places = pairs.map(([spot, land]) => throwPlace(field, spot, null, land));
+  assert.deepEqual(places.map(({at, to}) => [at, to]), pairs);
+  assert.deepEqual([...new Set(landed)].sort(), places.map(({to}) => String(to)).sort());
+}
+{
+  // The board changed since: the nearest place, and from there the nearest landing.
+  const field = winding(), [spot, land] = [[2, 5], [2, 8]];
+  assert.equal(throwPlace(field, spot, null, land).gain > 2, true);
+  assert(field.build(5, 5, "barricade"));
+  const other = throwPlace(field, [5, 5], null, land);
+  assert(Math.hypot(other.at[0] - 5, other.at[1] - 5) <= Math.SQRT2), assert(throwTiles(field, other.at).some(tile => String(tile) === String(other.to)));
+  for (const tile of throwTiles(field, other.at)) assert(Math.hypot(tile[0] - 2, tile[1] - 8) >= Math.hypot(other.to[0] - 2, other.to[1] - 8));
+  // A picked landing is not left while the troll stands: a new host carries on with it too.
+  const first = winding();
+  first.receiveWave([["troll", 1, {job: "throw", spot, land}], ["goblin", 1, {wait: 10}]], 2);
+  while (!first.creeps.some(c => c.standUntil)) first.step();
+  const next = new Field(1), to = [];
+  next.restore(structuredClone(first.snapshot(true, true)));
+  const emit = next.emit.bind(next);
+  next.emit = (kind, value) => { if (kind === "throw") to.push(String(value.to)); return emit(kind, value); };
+  finish(next);
+  assert.deepEqual([...new Set(to)], [String(land)]);
+}
+{
+  // The order with a landing: it belongs to a spot, is a tile, and is kept for the next wave.
+  const field = winding();
+  for (const key of ["troll", "troll", "goblin"]) field.queueUnit(key);
+  const order = {at: 0, unit: "troll", job: "throw"};
+  assert(field.arrangeWave({...order, spot: [2, 5], land: [2, 8]}));
+  assert.deepEqual(field.outbox, [["troll", 1, {job: "throw", spot: [2, 5], land: [2, 8]}], ["troll", 1], ["goblin", 1]]);
+  assert(field.arrangeWave({...order, at: 1, spot: [2, 5], land: [3, 8]}));
+  assert.equal(field.outbox.length, 3, "Two landings are two groups");
+  assert.equal(field.whyNotArrange({...order, land: [2, 8]}), "it cannot throw there");
+  for (const land of [[11, 0], [1.5, 2], "4,4", [1]]) assert.equal(field.whyNotArrange({...order, spot: [2, 5], land}), "it cannot throw there");
+  const plan = structuredClone(field.outbox);
+  field.gold = field.sendGold = 1e5, field.endRound();
+  assert.deepEqual(field.lastWave, plan), assert.deepEqual(field.outbox, plan);
+  assert(field.arrangeWave(order));
+  assert.deepEqual(field.outbox[0], ["troll", 1, {job: "throw"}], "Back to the best throw");
+}
+{
+  // Picking on a rival's board: from, then landing, for one troll after the other.
+  const field = open(), board = winding();
+  for (const key of ["troll", "troll", "goblin"]) field.queueUnit(key);
+  let said = "";
+  const act = {hint: text => said = text, arrange: (at, unit, change) => { assert(field.arrangeWave({at, unit, ...change})); }};
+  const queue = {field, act, picked: {at: 0, unit: "troll"}, show() {}, change(at, unit, change) { act.arrange(at, unit, change); }};
+  const picker = new ThrowPicker(queue), orders = at => field.outbox[at][2] || {};
+  queue.change(0, "troll", {job: "throw"}), picker.start("from", "fit");
+  let seen = picker.drawn(board);
+  assert.deepEqual([seen.throws.length, seen.throws[0].n, seen.step], [1, 1, "from"]), assert.deepEqual(seen.tiles, throwTiles(board));
+  assert.match(said, /^Auto: goblins skip \d+ tiles/), assert.equal(orders(2).wait, goblinWait(throwPlace(board, null)));
+  // A wall is no place, a tile beside the way counts for it.
+  picker.tap({c: 2, r: 13}, open()), picker.tap(null, board), assert.match(said, /lit tile/);
+  picker.start("from"), picker.tap({c: 2, r: 5}, board);
+  assert.deepEqual(orders(0).spot, [2, 5]), assert(orders(0).land, "As far as it reaches until a landing is picked");
+  seen = picker.drawn(board), assert.equal(seen.step, "land"), assert.deepEqual(seen.tiles, throwTiles(board, [2, 5]));
+  picker.tap({c: 2, r: 8}, board), seen = picker.drawn(board);
+  assert.deepEqual([orders(0).spot, orders(0).land, seen.step, seen.tiles], [[2, 5], [2, 8], null, []]);
+  assert.match(said, /skip \d+ tiles\. They set out \d+s later/);
+  // The second one leaves the first as it is, and the goblins wait for the one further on.
+  const wait = orders(2).wait;
+  queue.picked = {at: 1, unit: "troll"}, picker.start();
+  picker.tap({c: 8, r: 8}, board), assert.match(said, /first/);
+  queue.change(1, "troll", {job: "throw"}), picker.start("from", "fit"), picker.tap({c: 8, r: 8}, board), picker.tap({c: 10, r: 10}, board), seen = picker.drawn(board);
+  assert.deepEqual(seen.throws.map(({at, to, n, on}) => [at, to, n, on]), [[[2, 5], [2, 8], 1, false], [[8, 8], [10, 10], 2, true]]);
+  assert(orders(2).wait > wait), assert(waveWait(field.outbox) <= WAVE_WAIT);
+  picker.press("auto"), picker.drawn(board);
+  assert.deepEqual([orders(1), orders(0).spot], [{job: "throw"}, [2, 5]]);
 }
 console.log("Queue orders, guards, planks, throws and traps passed");

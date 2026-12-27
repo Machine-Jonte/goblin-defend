@@ -6,7 +6,6 @@ import { COMBOS, footprint, wallCells } from "../rules/towers.js";
 import { colEdge, rowEdge, colX, rowZ } from "../rules/grid.js";
 import { buildSpec, arenaRockCells } from "../rules/catalog.js";
 import { Field } from "../rules/field.js";
-import { throwPlace } from "../rules/throws.js";
 import { MARK_LIMIT, MARK_REACH } from "../rules/marks.js";
 import { SPELLS } from "../rules/training.js";
 import { RESEARCH } from "../rules/research.js";
@@ -257,6 +256,7 @@ export const Game = class {
   // ("throw"), or where the shamans cast ("spells"). The queue's panel stays open and takes the
   // tile; whoever is watched meanwhile is aimed at.
   aim(what) {
+    if (!what) return this.look(null), this.endAim(), this.hud.hint("");
     const rivals = this.sendsTo();
     if (!rivals.length) return this.hud.hint("There is no rival left.");
     const seat = rivals.includes(this.watch) ? this.watch : rivals[0];
@@ -265,16 +265,16 @@ export const Game = class {
   look(seat) { this.watch = seat, this.closePopup(), this.select(null), this.syncAudioView(); }
   aimHint() {
     this.shown = void 0;
-    this.hud.hint(this.aiming === "spells" ? "Pick a spell, then tap where your Shamans should cast it. Tap a circle to take it away." : "Tap the tile your Troll should throw from.");
+    // The picker of throws speaks once it sees the board.
+    if (this.aiming === "spells") this.hud.hint("Pick a spell, then tap where your Shamans should cast it. Tap a circle to take it away.");
+    else this.hud.queue.throws.news ||= "tell";
   }
   endAim() {
     this.aiming = this.hud.queue.aiming = false, this.view.showThrow(null), this.shown = void 0;
   }
   aimAt(cell) {
     if (this.aiming === "spells") return this.markAt(cell);
-    const place = cell && throwPlace(this.scratch, [cell.c, cell.r]);
-    if (!place) return this.hud.hint(cell ? "No throw saves enough on this board yet. Goblins still have to visit every checkpoint." : "Tap the tile your Troll should throw from.");
-    this.hud.queue.throwFrom(place);
+    this.hud.queue.throws.tap(cell, this.scratch);
   }
   // A circle for the picked spell on this tile, or away with the one that is there.
   markAt(cell) {
@@ -287,12 +287,12 @@ export const Game = class {
     if (!this.scratch.route().some(([c, r]) => Math.hypot(c - cell.c, r - cell.r) <= MARK_REACH)) return this.hud.hint("Nobody walks past there. Tap nearer to the way.");
     if (!this.hud.queue.act.mark([...marks, [spell, cell.c, cell.r]])) this.hud.hint(`Your Shamans cast ${SPELLS[spell].name} here, 50% stronger, and nothing outside your circles.`);
   }
-  // The throw of the picked troll as this board would have it.
+  // The throws of the wave as this board would have them, while a troll is picked.
   showAim() {
     if (this.aiming === "spells") return void (this.hud.queue.casting || (this.look(null), this.endAim()));
-    const spot = this.hud.queue.spot;
-    if (spot === undefined) { this.look(null), this.endAim(); return; }
-    this.view.showThrow(spot && throwPlace(this.scratch, spot));
+    const {picked, throws} = this.hud.queue;
+    if (picked?.unit !== "troll") return this.look(null), this.endAim();
+    this.view.showThrow(throws.drawn(this.scratch));
   }
   waveChanged(error) {
     this.hud.hint(error ? capitalize(error) : "");

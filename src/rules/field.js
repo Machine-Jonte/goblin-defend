@@ -7,7 +7,7 @@ import { buildSpec, simulationCopy } from "./catalog.js";
 import { RESEARCH, FIRST_LEVELS, isResearch, topLevel, towerUnlocked } from "./research.js";
 import { SEND_KEYS, SPELLS, SPELL_RANGE, isTraining, lookOf, packSize, teach, trainingCost, trainingGrowth, unitStats } from "./training.js";
 import { arrange, joinGroups, marchingOrder, ordersOf, queueEntry, waveWait, whyNotArrange, WAVE_WAIT } from "./orders.js";
-import { throwPlace, throwPlaces, FLIGHT, THROWS, THROW_EVERY, THROW_WAIT } from "./throws.js";
+import { throwNow, throwPlace, FLIGHT, THROWS, THROW_EVERY, THROW_WAIT } from "./throws.js";
 import { MARK_POWER, goodMarks, inMark, spellsOf, whyNotMark } from "./marks.js";
 import { comboOf, footprint, wallCells, TRAP, CHAIN_MAX_JUMPS, CHAIN_JUMP_TIME } from "./towers.js";
 // Events travel in every snapshot, ten times a second per arena, so they carry
@@ -391,9 +391,9 @@ export const Field = class {
     let added = false;
     const spare = WAVE_WAIT - waveWait(this.outbox) - waveWait(this.lastWave);
     this.leftOut = [];
-    for (const [key, count, {job, wait, spot} = {}] of this.lastWave) for (let i = 0; i < count; i++) {
+    for (const [key, count, {job, wait, spot, land} = {}] of this.lastWave) for (let i = 0; i < count; i++) {
       const why = this.whyNotSend(key);
-      if (!why) { added = this.putInQueue(key, i && !job ? null : {job, spot, wait: i || spare < 0 ? 0 : wait}); continue; }
+      if (!why) { added = this.putInQueue(key, i && !job ? null : {job, spot, land, wait: i || spare < 0 ? 0 : wait}); continue; }
       const out = this.leftOut.find(([unit]) => unit === key);
       if (out) out[1] += count - i; else this.leftOut.push([key, count - i, why]);
       break;
@@ -625,11 +625,11 @@ export const Field = class {
   inMud(creep) { return creep.flight ? undefined : this.trapUnder(creep, "mud"); }
   // A troll that has come to where it throws stops there, unless there is a net.
   takeStand(troll) {
-    const place = throwPlace(this, troll.throwAt === "best" ? null : troll.throwAt, troll);
+    const place = throwPlace(this, troll.throwAt === "best" ? null : troll.throwAt, troll, troll.landAt);
     if (place?.leg !== troll.leg || place.at[0] !== troll.tc || place.at[1] !== troll.tr) return false;
     troll.throwAt = null;
     if (this.netted(place, troll)) return false;
-    troll.place = place, troll.throws = THROWS, troll.throwNext = this.T + THROW_EVERY, troll.standUntil = this.T + THROW_WAIT;
+    troll.place = {...place, land: troll.landAt}, troll.throws = THROWS, troll.throwNext = this.T + THROW_EVERY, troll.standUntil = this.T + THROW_WAIT;
     return true;
   }
   // The net that covers either end of a throw. It goes up, for all to see, and stays up for
@@ -649,7 +649,7 @@ export const Field = class {
     const goblin = coming.find(c => !this.stuck(c) && this.thrower(c) === troll);
     if (!goblin) return;
     // The way may have changed while it stood there.
-    const {at} = troll.place, spot = throwPlaces(this).find(other => other.leg === troll.leg && other.at[0] === at[0] && other.at[1] === at[1]);
+    const spot = throwNow(this, troll.place);
     if (!spot || this.netted(spot, troll)) return void (troll.standUntil = 0);
     troll.throws--, troll.throwNext = this.T + THROW_EVERY;
     goblin.flight = {x: goblin.x, y: goblin.y, at: this.T};
