@@ -78,7 +78,7 @@ const sendingRoster = {
     name: "Orc",
     description: "Big and tough. Splash hardly hurts it; strong single shots do.",
     cost: 40,
-    hp: 290,
+    hp: 370,
     speed: 1.4,
     armor: 2,
     lives: 3,

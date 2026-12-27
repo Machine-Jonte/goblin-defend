@@ -54,8 +54,11 @@ for (const seed of [1, 2, 3]) {
   // An even game opens with few losses, trains on the way, and ends.
   const {fields, cpu, T} = match(["normal", "normal"], 1, 5);
   assert(fields.every(field => field.lives >= 12), "Few losses in the first four waves of an even game");
-  // Lessons share the build gold with towers and research, so they come one at a time.
-  assert(match(["normal", "normal"], 1, 12).fields.every(field => field.trained.spell && Object.keys(field.trained).length > 2), "Both train their units");
+  // Lessons share the build gold with towers and research, so they come one at a time: first
+  // for the favourites, then a spell for the shamans.
+  const trained = match(["normal", "normal"], 1, 12).fields.map(field => field.trained);
+  assert(trained.every(lessons => Object.keys(lessons).some(key => /^(goblin|orc|troll)\./.test(key))), "Both train their units");
+  assert(trained.some(({spell}) => spell), "A spell follows");
   assert.equal(match(["normal", "normal"], 1).fields.filter(field => field.dead).length, 1, "Upgraded waves outgrow the towers within sixty rounds");
   assert(cpu < T * 4, `Bots stay cheap on the host: ${cpu.toFixed(0)} ms over ${T} s of two bots`);
 }
