@@ -17,7 +17,7 @@ function match(levels, seed, end = 60) {
   const queue = i => key => fields[i].queueUnit(key) && (sent[i] += UNITS[key].cost, true);
   const rivals = i => fields.filter((field, j) => j !== i && !field.dead);
   let cpu = 0;
-  for (let t = -60; t < 0; t += .25) fields.forEach(field => field.study(t)), bots.forEach((bot, i) => bot.prepare(queue(i), t, rivals(i)));
+  for (let t = -60; t < 0; t += .25) bots.forEach((bot, i) => bot.prepare(queue(i), rivals(i)));
   const setupTowers = fields.map(field => field.towers.size);
   const rounds = new Rounds({chained: true});
   let T = 0;

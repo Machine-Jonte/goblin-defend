@@ -369,7 +369,7 @@ model). It may be built over barricades, which are paid back. Their models live 
 A match starts with the barricade, the watchtower, the crossbow and tower levels
 1 and 2. Everything else is opened in the Engineering Hub, a
 large building each player places first, from the build pot
-(`src/rules/research.js` holds costs, times and what needs what):
+(`src/rules/research.js` holds costs and what needs what):
 
 - Levels: Stonework (3), Steelwork (4), Masterwork (5), one after the other.
   The Hub itself grows a stage with each.
@@ -377,10 +377,11 @@ large building each player places first, from the build pot
   Tower, Flame, Curse; Siege Tower, Cannon, Earthquake; Sniper, Executioner;
   War Drum, Power Totem.
 
-One thing is researched at a time, at any moment of the match, the building time
-included. Selling the Hub cancels it and pays it back; what was found out stays. The host decides, as it does for building; the
-snapshot carries `rs` (what is researched) and `rn` (what is under way and when it
-is ready, on the match clock, which runs below zero during the building time).
+Research is known the moment it is paid for, at any time of the match, the building time
+included; only gold and what comes before it hold it back. What was found out outlives
+a sale of the Hub. The host decides, as it does for building, and a guest sees its own at once;
+the snapshot carries `rs` (what is researched). Research used to take 15 to 60 seconds, one thing at a time:
+a field saved then may hold `rn` (what was under way), which `restore` counts as found out.
 
 The panel opens from the Hub, the sign on it, or a locked tower's card. Without a
 Hub its button picks the Hub's card, and the Base tab glows. What still waits for
@@ -566,6 +567,12 @@ against the same units that do not (tried with nearly these numbers). Towers sti
 goblins cost no life against six level 2 Siege towers and 11 against as many Archers; ten packs of orcs
 cost 21 and none. Hard beats Normal in 68 of 80, Normal beats Easy in 48 of 60.
 Solo games end around round 10, after 9 to 10 minutes (was round 21, 19 minutes).
+
+Then research came to be known at once (it took 15 to 60 seconds). The same maps before and after, 600
+matches of the bots and 840 of the rest: Easy won 12% before and 8% after, Normal 39% and 41%, Hard 72% and
+70%; no tower mix, unit mix or share of training moved by more than 7 points, about what chance does
+in so many games. The median match stayed at 6.8 minutes, the first leak around round 7, solo games ended around
+round 10. Research prices stayed as they are.
 
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:

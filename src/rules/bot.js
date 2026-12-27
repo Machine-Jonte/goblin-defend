@@ -134,9 +134,9 @@ export const Bot = class {
     this.defend();
   }
   // The building time before the first round ends.
-  prepare(send, now, rivals) {
+  prepare(send, rivals) {
     this.fillWave(send, rivals);
-    this.defend(now);
+    this.defend();
   }
   // Whether its wave for this round is queued.
   get ready() { return this.sentRound === this.f.round; }
@@ -266,7 +266,7 @@ export const Bot = class {
   }
   // Also called on every host frame of the setup countdown, so it returns at
   // once when nothing it could act on has changed.
-  defend(now = this.f.T) {
+  defend() {
     const f = this.f, L = this.skill;
     if (f.dead) return;
     const second = Math.floor(f.T);
@@ -274,14 +274,13 @@ export const Bot = class {
     const setup = f.T === 0;
     if (f.round > 1 && f.building("hub") && !f.building("training")) this.buildLarge("training");
     if (!setup) this.layTraps();
-    if (this.learn(now) || this.drill()) return;
+    if (this.learn() || this.drill()) return;
     for (let n = 0; n < (setup ? 8 : L.actions); n++) if (!this.act(setup)) break;
     this.seenGold = f.gold, this.seenTv = f.tv, this.seenT = second;
   }
-  // Starts the next piece of research, or returns true while saving up for it.
-  learn(now) {
+  // Buys the next piece of research, or returns true while saving up for it.
+  learn() {
     const f = this.f;
-    if (f.researching) return false;
     const next = this.nextResearch();
     if (!next) return false;
     // While creatures get through, towers come first.
@@ -290,7 +289,7 @@ export const Bot = class {
     const { cost } = RESEARCH[next];
     if (this.studied + cost > this.earned * this.skill.studies) return false;
     if (f.gold < cost) return true;
-    if (f.research(next, now)) this.studied += cost;
+    if (f.research(next)) this.studied += cost;
     return false;
   }
   // A large building goes half into a wall, by a side of the board and away from the wall's

@@ -46,7 +46,7 @@ const SNARE_REACH = .3;
 const GRAB_REACH = .5;
 // What rivals are not shown of a player's arena: their gold, the wave they put together,
 // what they train and research, and traps nobody has stepped on yet.
-const SECRETS = ["g", "sg", "q", "lw", "lo", "tr", "rs", "rn", "mk"], SECRET_EVENTS = ["train", "research"];
+const SECRETS = ["g", "sg", "q", "lw", "lo", "tr", "rs", "mk"], SECRET_EVENTS = ["train", "research"];
 export function publicSnapshot(snapshot) {
   const shown = {...snapshot};
   for (const key of SECRETS) delete shown[key];
@@ -96,9 +96,8 @@ export const Field = class {
     this.rockRemoval = t.rockRemoval !== false;
     this.removedRocks = new Set();
     this.rockRemovals = 0;
-    // What the Engineering Hub has found out, and what it is working on: [key, done at].
+    // What the Engineering Hub has found out.
     this.researched = new Set(t.researched || []);
-    this.researching = null;
     // What the Training Ground has taught this player's units (training.js).
     this.trained = {...t.trained};
     for (let cell of t.obstacles || []) this.obstacles[cell] = 1;
@@ -212,12 +211,11 @@ export const Field = class {
     if (TOWERS[tower.type].grows) tower.lvl = this.growth(tower.type);
     this.towers.set(tower.i, tower);
   }
-  // Takes one away for its price. The Hub gives back what it had not finished.
+  // Takes one away for its price.
   remove(tower) {
     this.gold += sellValue(tower);
     this.towers.delete(tower.i);
     for (const cell of wallCells(tower.type, tower.c, tower.r)) this.blocked[cell] = 0;
-    if (tower.type === "hub" && this.researching) this.gold += RESEARCH[this.researching[0]].cost, this.researching = null;
   }
   build(e, t, n) {
     if (this.readOnly || this.dead || this.whyNot(e, t, n) || !buildSpec(n)) return null;
@@ -274,26 +272,18 @@ export const Field = class {
     if (!this.building("hub")) return "build an Engineering Hub first";
     const { needs, cost } = RESEARCH[key];
     if (needs && !this.researched.has(needs)) return `research ${RESEARCH[needs].name} first`;
-    if (this.researching) return "the Engineering Hub is busy";
     return this.gold < cost ? "not enough gold" : null;
   }
-  // `now` is the match clock, which runs below zero during the building time
-  // while T stands still.
-  research(key, now = this.T) {
-    return !this.readOnly && !this.whyNotResearch(key) && this.beginResearch(key, now);
-  }
-  beginResearch(key, now) {
-    this.gold -= RESEARCH[key].cost;
-    this.researching = [key, now + RESEARCH[key].time];
-    return true;
-  }
-  study(now = this.T) {
-    if (!this.researching || now < this.researching[1]) return;
-    const [key] = this.researching;
-    this.researched.add(key);
-    this.researching = null;
-    this.grow("hub");
+  research(key) {
+    if (this.readOnly || this.whyNotResearch(key)) return false;
     this.emit("research", {key});
+    return this.discover(key);
+  }
+  discover(key) {
+    this.gold -= RESEARCH[key].cost;
+    this.researched.add(key);
+    this.grow("hub");
+    return true;
   }
   upgrade(e, t) {
     if (this.readOnly || !Number.isInteger(e) || !Number.isInteger(t) || e < 0 || e >= 11 || t < 0 || t >= 15) return false;
@@ -508,7 +498,6 @@ export const Field = class {
       this.creeps.length = 0, this.shots.length = 0, this.arcs.length = 0;
       return;
     }
-    this.study();
     for (; this.queue.length && this.queue[0].at <= t;) this.spawn(this.queue.shift().spec);
     this.breakSpells(), this.castSpells(), this.regrow(e), this.tickStatuses(e), this.moveCreeps(e), this.shoot(e), this.fly(e), this.jump(), this.creeps.some(n => n.gone) && (this.creeps = this.creeps.filter(n => !n.gone));
   }
@@ -1025,7 +1014,6 @@ export const Field = class {
       lo: this.leftOut.map(entry => [...entry]),
       mk: this.marks.map(mark => [...mark]),
       rs: [...this.researched],
-      rn: this.researching && [...this.researching],
       tr: {...this.trained},
       s: this.sent,
       k: this.kills,
@@ -1094,7 +1082,7 @@ export const Field = class {
     this.removedRocks = new Set(e.rm || t.removedRocks || []);
     this.rockRemovals = e.rc ?? t.rockRemovals ?? this.removedRocks.size;
     for (const cell of this.removedRocks) this.obstacles[cell] = 0;
-    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = knownUnits(e.q), this.lastWave = knownUnits(e.lw), this.leftOut = knownUnits(e.lo), this.marks = simulationCopy(e.mk || []), this.researched = new Set(e.rs), this.researching = simulationCopy(e.rn ?? null), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
+    this.T = e.T, this.lives = e.l, this.sendGold = e.sg, this.round = e.rd, this.outbox = knownUnits(e.q), this.lastWave = knownUnits(e.lw), this.leftOut = knownUnits(e.lo), this.marks = simulationCopy(e.mk || []), this.researched = new Set(e.rs), this.trained = {...e.tr}, this.sent = e.s, this.kills = e.k, this.dead = !!e.d, this.gold = t.gold, this.waves = t.waves, this.nextId = t.nextId, this.leaked = t.leaked, this.towers.clear(), this.blocked.fill(0);
     this.blocked.set(this.obstacles);
     for (let n of t.towers) {
       let i = cellIndex(n.c, n.r);
@@ -1121,6 +1109,8 @@ export const Field = class {
     for (let n of this.creeps) if (!Number.isFinite(n.left)) n.left = this.remaining(n);
     this.queue = simulationCopy(t.queue), this.shots = simulationCopy(t.shots || []), this.arcs = simulationCopy(t.arcs || []), this.luck = t.luck ?? this.luck, this.comboAt = simulationCopy(t.comboAt || {}), this.diedAt = t.diedAt ?? null;
     this.tv = e.tv ?? 0;
+    // Saved when research still took time: what was under way is paid for, so it is known now.
+    if (e.rn) this.researched.add(e.rn[0]), this.grow("hub");
     this.eventSequence = t.eventSequence || 0;
     this.eventLog = simulationCopy(t.eventLog || e.ev || []);
     this.visualSequence = t.visualSequence || 0;
@@ -1140,7 +1130,6 @@ export const Field = class {
     this.leftOut = knownUnits(s.lo);
     this.marks = simulationCopy(s.mk || []);
     this.researched = new Set(s.rs);
-    this.researching = simulationCopy(s.rn || null);
     this.trained = {...s.tr};
     this.dead = !!s.d;
     this.sent = s.s;
@@ -1197,7 +1186,7 @@ Field.prototype.predict = function (action) {
   if (action.op === "repeat") return this.fillFromLastWave();
   if (action.op === "clear") return this.emptyQueue();
   if (action.op === "train") return !this.whyNotTrain(action.k) && this.learn(action.k);
-  if (action.op === "research") return !this.whyNotResearch(action.k) && this.beginResearch(action.k, action.now);
+  if (action.op === "research") return !this.whyNotResearch(action.k) && this.discover(action.k) && (this.predicted = true);
   const i = cellIndex(action.c, action.r), tower = this.towers.get(i);
   if (action.op === "build" && action.k === "rockRemover") {
     if (!this.obstacles[i]) return false;

@@ -200,13 +200,12 @@ function solo() {
   match.field.gold = 1e5;
   assert.equal(match.build(5, 9, "hub"), null);
   assert.equal(match.research(key), null);
-  const left = match.field.researching[1] - match.T;
+  assert(match.field.researched.has(key), "Known at once");
   assert.equal(match.phase, "count");
   match.setReady(true);
   run(.1);
   assert.equal(match.phase, "play");
   assert(match.T >= 0 && match.T < .3, "The clock starts at 0:00, " + (SETUP_SECONDS - 5) + " seconds early");
-  assert(Math.abs(match.field.researching[1] - match.T - left) < .3, "Research takes as long as before");
   run(.2);
   assert.equal(match.field.round, 2);
   assert(match.field.left > 0);

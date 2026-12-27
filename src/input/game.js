@@ -203,7 +203,7 @@ export const Game = class {
       research: key => {
         const error = this.order("research", {k: key});
         if (error) this.hud.hint(capitalize(error)), this.sound && this.sound.no();
-        else this.sound && this.sound.build();
+        else this.sound && this.sound.upgrade();
       },
       train: key => {
         // The second tap of a double tap is not meant to buy the next level.

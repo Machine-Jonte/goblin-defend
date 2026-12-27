@@ -28,7 +28,7 @@ function play({ seed, plans, rounds }) {
   const players = fields.map((field, i) => player(field, plans[i], seed * 7 + i * 5 + 1));
   const rivals = fields.map(field => fields.filter(other => other !== field));
   const send = fields.map(field => key => !solo && field.queueUnit(key));
-  for (let t = -60; t < 0; t += STEP) fields.forEach((field, i) => (field.study(t), players[i].prepare(send[i], t, rivals[i])));
+  for (let t = -60; t < 0; t += STEP) fields.forEach((field, i) => players[i].prepare(send[i], rivals[i]));
   const lives = [], leak = fields.map(() => null);
   const loop = new Rounds({chained: !solo});
   let T = 0, round = 1;
