@@ -1,5 +1,5 @@
 // Plays strategies against each other and prints how they do:
-//   npm run balance [sends mazes mixes single spells training random bots solo] [games]
+//   npm run balance [sends throws mazes mixes single spells training random bots solo] [games]
 // Every pairing plays the same maps, each player starting from the same gold. Not part of npm test.
 const { run, stop } = require("./simulate.cjs");
 const { plan, MIXES, MONO, randomPlan } = require("./plans.cjs");
@@ -55,6 +55,11 @@ const PARTS = {
   async sends() {
     const all = { ...UNITS_SENT, "goblin+orc": { goblin: 1, orc: 1 }, "all three": { goblin: 1, orc: 1, troll: 1 } };
     await contest("Units sent", Object.keys(all), everyPair(Object.keys(all)), (name, n) => ({ ...MIXES[n % MIXES.length], sends: all[name] }));
+  },
+  // The same goblins and trolls, with and without the throw.
+  async throws() {
+    const all = { "they throw": 1, "they do not": 0 }, sends = { goblin: 1, troll: 1 };
+    await contest("Trolls that throw goblins", Object.keys(all), everyPair(Object.keys(all)), (name, n) => ({ ...MIXES[n % MIXES.length], sends, skill: { throws: all[name] } }));
   },
   async mazes() {
     const all = ["tight", "wide", "open"];

@@ -1,5 +1,6 @@
 // The Troll's throw: it stops at a tile of the way in that its player chose and throws
-// goblins over the towers, to a later stretch of the way.
+// goblins over the towers, to a later stretch of the way. A throw only moves them: they still
+// have to visit every checkpoint, in order.
 import { UNITS } from "./config.js";
 import { WAIT_STEP } from "./orders.js";
 import { cellIndex } from "./path.js";
@@ -16,7 +17,8 @@ export const THROW_EVERY = .5;
 const LEAST_GAIN = 4;
 
 // Every place on the way of `field` a throw is worth it, in walking order: {at, leg, to,
-// toLeg, gain, far}, cells as [c, r]; `far` tiles into the way. A goblin lands as far along the way as the throw reaches.
+// gain, far}, cells as [c, r]; `far` tiles into the way. A goblin lands as far along the way
+// as the throw reaches, but never past the checkpoint it has yet to visit.
 export function throwPlaces(field) {
   if (field.throwWay === field.legDist && field.throwList) return field.throwList;
   let leg = 0;
@@ -24,22 +26,26 @@ export function throwPlaces(field) {
     while (leg < field.checkpoints.length && field.checkpoints[leg] === cellIndex(c, r)) leg++;
     return { c, r, leg };
   });
+  // Where each leg ends: on its checkpoint, the last one at the exit.
+  const ends = way.reduce((ends, { leg }, i) => (ends[leg] = Math.min(i + 1, way.length - 1), ends), []);
   const places = [];
   way.forEach((at, i) => {
-    let j = way.length - 1;
+    let j = ends[at.leg];
     while (j > i && Math.hypot(way[j].c - at.c, way[j].r - at.r) > THROW_REACH) j--;
-    if (j - i >= LEAST_GAIN) places.push({ at: [at.c, at.r], leg: at.leg, to: [way[j].c, way[j].r], toLeg: way[j].leg, gain: j - i, far: i });
+    if (j - i >= LEAST_GAIN) places.push({ at: [at.c, at.r], leg: at.leg, to: [way[j].c, way[j].r], gain: j - i, far: i });
   });
   field.throwWay = field.legDist;
   return field.throwList = places;
 }
 // Where a Troll told to throw at `spot` does so: the nearest place to it, as the way may
-// have changed since. Without a spot (a solo wave) it takes the best one that goblins get to
-// in time when they wait THROW_LEAD seconds.
+// have changed since, and of those only what is still ahead of `troll` once it is on its way.
+// Without a spot (a solo wave) it takes the best one that goblins get to in time when they
+// wait THROW_LEAD seconds.
 export const THROW_LEAD = 10;
-export function throwPlace(field, spot) {
+export function throwPlace(field, spot, troll) {
   const worth = spot ? ({ at: [c, r] }) => -Math.hypot(c - spot[0], r - spot[1]) : ({ gain }) => gain;
-  return throwPlaces(field).filter(place => spot || goblinWait(place) <= THROW_LEAD).reduce((best, place) => !best || worth(place) > worth(best) ? place : best, null);
+  const ahead = place => !troll || place.leg > troll.leg || place.leg === troll.leg && field.wayLeft(...place.at, place.leg) <= field.wayLeft(troll.tc, troll.tr, troll.leg);
+  return throwPlaces(field).filter(place => ahead(place) && (spot || goblinWait(place) <= THROW_LEAD)).reduce((best, place) => !best || worth(place) > worth(best) ? place : best, null);
 }
 // How long goblins that set out right after a Troll have to wait so as not to be past the
 // place before it: they are twice as fast.
