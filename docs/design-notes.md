@@ -589,6 +589,35 @@ does not pay, and did not before either.
 What to send stayed as it was, as those plans never throw: only goblins 72%, only trolls 70%, only
 orcs 8%, goblins and orcs 56%, all three 43%.
 
+Then a balance pass: only orcs hardly ever won, not training won most, and throwing lost. The same
+maps before and after, 48 games a pairing and 1680 matches each for bots, sends and training; throws 400
+matches each:
+
+| Wins | before | after |
+| --- | --- | --- |
+| Easy / Normal / Hard | 7 / 40 / 70% | 5 / 38 / 73% |
+| only goblins / only orcs / only trolls | 78 / 9 / 67% | 63 / 43 / 59% |
+| goblins and orcs / all three | 57 / 39% | 55 / 30% |
+| training: none / a tenth / a fifth | 81 / 60 / 48% | 55 / 61 / 48% |
+| training: three tenths / two fifths | 32 / 17% | 41 / 17% |
+| trolls that throw / that do not | 34 / 64% | 46 / 51% |
+
+- Orcs: the numbers. They had too little health for their gold: 350 now (was 290). A Troll has 570 (was 590).
+- Training: both. Lesson prices came from matches of 25 rounds, and matches now end around round 9, so a
+  tenth of the gold bought little more than the spell. First lessons in health now give two to three
+  times as much, and most lessons cost about half. Bots took the cheapest lesson, which was the spell, and
+  put a shaman into every small wave in place of an Orc or half a Troll. Now they buy what gives
+  most for its price, and learn a spell and send a shaman only once a wave is worth 320 gold.
+- Throws: the bots. They held one pack of goblins back, which came last and alone, with every tower
+  free for it. Now all goblins wait and meet the Troll in one crowd. That makes throwing about even.
+  Waiting like that without the throw does at least as well, so the throw itself is still no advantage as bots use it.
+
+A tenth into training wins more than none. Head to head they are level in the run above (50 to 48), and with
+one kind of unit sent a tenth won 63% of 180. A fifth is about even or a little worse (46% of 180). A tenth paid for goblins (49 of 60) and orcs (42);
+who sends only trolls does better without (22). Cheaper health lessons (15 to 380) were tried: a fifth then
+drew level with none, but all three units together fell to 19%, so prices stayed. The median match
+takes 6.5 minutes, tower mixes won 38 to 56%, every match ended.
+
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:
 

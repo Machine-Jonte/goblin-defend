@@ -58,6 +58,15 @@ const ANSWERS = {
   area: {goblin: 1.5, orc: .4, troll: 1, shaman: 1},
   single: {goblin: .7, orc: 1.5, troll: 1.1, shaman: 1}
 };
+// About how much stronger one lesson makes a unit's packs, and the send gold from which a
+// shaman does more for the others than the fighter it takes the place of.
+const LESSON_WORTH = {
+  "goblin.health": .16, "goblin.count": .25, "goblin.speed": .04,
+  "orc.health": .15, "orc.armor": .03, "orc.splash": .05,
+  "troll.health": .13, "troll.armor": .03, "troll.regrowth": .08,
+  "shaman.health": .04, "shaman.power": .04, "shaman.casting": .03
+};
+const SHAMAN_FROM = 320;
 const hitsArea = (type, level) => level.splash || level.pierce || type === "quake";
 
 // The maze: walls across the board with the gap at alternating ends, so the
@@ -154,7 +163,7 @@ export const Bot = class {
     const wave = [];
     // What a weaker bot leaves out it does not catch up on with what was kept.
     let gold = L.sends < 1 ? Math.min(f.sendGold, sendAllowance(f.round) * L.sends) : f.sendGold;
-    const shaman = f.trained.spell && gold >= UNITS.shaman.cost * 3;
+    const shaman = f.trained.spell && gold >= SHAMAN_FROM;
     let room = WAVE_LIMIT;
     if (shaman) gold -= UNITS.shaman.cost, room--;
     const pack = key => packSize(key, f.trained), dearest = Math.max(...Object.keys(weights).map(key => UNITS[key].cost / pack(key)));
@@ -186,8 +195,8 @@ export const Bot = class {
     f.markSpells(goodMarks(alive[Math.floor(this.rand() * alive.length)], known, {rand: () => this.rand(), avoid: L.sly ? this.breakers : []}));
   }
   // Has a troll throw goblins over one rival's towers, from one of the better places: which
-  // is up to chance, or a net would soon be there. The goblins go last and set out late
-  // enough for it, as a wait holds back all that comes behind it.
+  // is up to chance, or a net would soon be there. All the goblins set out late enough to meet
+  // it there, in one crowd: a single pack coming last had every tower to itself, and died.
   aimThrow(rivals) {
     const f = this.f, alive = rivals.filter(field => !field.dead), first = unit => f.outbox.findIndex(([key]) => key === unit);
     if (!alive.length || first("troll") < 0 || first("goblin") < 0) return;
@@ -195,10 +204,9 @@ export const Bot = class {
     const place = this.pickThrow(throwPlaces(alive[Math.floor(this.rand() * alive.length)]).filter(place => goblinWait(place) <= Math.min(free, 12)));
     if (!place) return;
     f.arrangeWave({at: first("troll"), unit: "troll", to: 0, job: "throw", spot: place.at});
-    const goblins = f.outbox.findLastIndex(([key]) => key === "goblin");
-    const ahead = f.outbox.reduce((sum, entry, i) => sum + (i && i !== goblins ? marchTime(entry) : 0), 0);
+    const goblins = first("goblin"), ahead = f.outbox.slice(1, goblins).reduce((sum, entry) => sum + marchTime(entry), 0);
     const wait = Math.max(0, Math.ceil((goblinWait(place) - ahead) / WAIT_STEP) * WAIT_STEP);
-    f.arrangeWave({at: goblins, unit: "goblin", to: f.outbox.length - 1, wait});
+    f.arrangeWave({at: goblins, unit: "goblin", wait});
   }
   pickThrow(places) {
     const most = Math.max(...places.map(({gain}) => gain)), good = places.filter(({gain}) => gain >= most * .6);
@@ -242,21 +250,22 @@ export const Bot = class {
     for (let round = 1; round <= this.f.round; round++) earned += buildAllowance(round);
     return earned;
   }
-  // Trains its units within its share of the build gold: the spell first, then whatever is
-  // cheapest for its favourites, every seventh time for the shamans. Returns true while
-  // saving up for a lesson.
+  // Trains its units within its share of the build gold: whatever does the most for its
+  // favourites at its price, the spell once waves are big enough for a shaman, and every
+  // seventh time something for the shamans. Returns true while saving up for a lesson.
   drill() {
     const f = this.f, {weights, spell} = this.liking;
     if (!f.building("training") || f.T - this.leakAt < 45) return false;
     for (;;) {
       const taught = Object.values(f.trained).reduce((sum, level) => sum + (+level || 0), 0);
       const heaviest = Math.max(...Object.values(weights)), favourites = Object.keys(weights).filter(key => weights[key] === heaviest);
-      const cheapest = units => TRAINING_KEYS.filter(key => units.includes(key.split(".")[0]) && trainingCost(f.trained, key) !== null)
-        .sort((a, b) => trainingCost(f.trained, a) - trainingCost(f.trained, b))[0];
+      const value = key => LESSON_WORTH[key] / trainingCost(f.trained, key);
+      const best = units => TRAINING_KEYS.filter(key => units.includes(key.split(".")[0]) && trainingCost(f.trained, key) !== null)
+        .sort((a, b) => value(b) - value(a))[0];
       // The more spells its shamans know, the more they can do with their circles.
       const known = spellsOf(f.trained), another = taught >= known.length * 5 && known.length < this.skill.spells && SPELL_KEYS.find(key => !known.includes(key));
-      const wish = !f.trained.spell || spell === "ward" && f.trained.spell !== spell ? `spell.${spell}` : another ? `spell.${another}` :
-        taught % 7 === 6 && cheapest(["shaman"]) || cheapest(favourites);
+      const wish = sendAllowance(f.round) < SHAMAN_FROM ? best(favourites) : !f.trained.spell || spell === "ward" && f.trained.spell !== spell ? `spell.${spell}` : another ? `spell.${another}` :
+        taught % 7 === 6 && best(["shaman"]) || best(favourites);
       if (!wish) return false;
       const cost = trainingCost(f.trained, wish);
       if (this.drilled + cost > (this.earned - buildAllowance(1)) * this.skill.trains) return false;

@@ -1,13 +1,13 @@
 // The Training Ground: what each unit of the send menu can be trained in, and
 // the spell of the shamans. Paid from build gold, like towers and research: send gold
 // buys units and nothing else. First lessons are a bargain, last ones hardly pay, so that
-// neither training everything nor nothing is best.
+// neither training everything nor nothing is best. Prices fit matches of about ten rounds.
 import { UNITS, unitGrowth } from "./config.js";
 
 const percent = value => Math.round(value * 100) + "%";
 const step = (name, costs, text) => ({ name, costs, text });
-const HEALTH_STEP = { goblin: .05, orc: .07, troll: .07, shaman: .1 };
-const health = unit => step("Health", [30, 65, 110, 165, 220, 285, 350, 420, 485, 550], level => `+${percent(level * HEALTH_STEP[unit])} health`);
+const HEALTH_STEP = { goblin: .16, orc: .15, troll: .13, shaman: .2 };
+const health = unit => step("Health", [20, 60, 110, 165, 220, 285, 350, 420, 485, 550], level => `+${percent(level * HEALTH_STEP[unit])} health`);
 const ARMOR_STEP = .15;
 const SPEED_STEP = .04;
 const RESIST_STEP = .05;
@@ -15,29 +15,29 @@ const REGROWTH_STEP = .0025;
 const HASTE_CASTING = .1;
 const CASTING_REACH = .4;
 const POWER_STEP = .15;
-const armor = step("Armour", [75, 165, 275, 400, 550], level => `+${percent(level * ARMOR_STEP)} armour`);
+const armor = step("Armour", [35, 80, 135, 200, 275], level => `+${percent(level * ARMOR_STEP)} armour`);
 
 // Each text says what the unit has at that level.
 export const TRAINING = {
   goblin: {
     health: health("goblin"),
-    count: step("Count", [180, 380], level => `${UNITS.goblin.n + level} for the price of ${UNITS.goblin.n}`),
-    speed: step("Speed", [75, 160, 270, 390], level => `+${percent(level * SPEED_STEP)} speed`)
+    count: step("Count", [90, 190], level => `${UNITS.goblin.n + level} for the price of ${UNITS.goblin.n}`),
+    speed: step("Speed", [35, 80, 135, 195], level => `+${percent(level * SPEED_STEP)} speed`)
   },
   orc: {
     health: health("orc"),
     armor,
-    splash: step("Splash resistance", [110, 245, 395], level => `takes ${percent(UNITS.orc.resist + level * RESIST_STEP)} less from splash`)
+    splash: step("Splash resistance", [55, 120, 195], level => `takes ${percent(UNITS.orc.resist + level * RESIST_STEP)} less from splash`)
   },
   troll: {
     health: health("troll"),
     armor,
-    regrowth: step("Regrowth", [110, 245, 395], level => `heals ${+(100 * (UNITS.troll.regrowth + level * REGROWTH_STEP)).toFixed(2)}% of its health a second`)
+    regrowth: step("Regrowth", [55, 120, 195], level => `heals ${+(100 * (UNITS.troll.regrowth + level * REGROWTH_STEP)).toFixed(2)}% of its health a second`)
   },
   shaman: {
     health: health("shaman"),
-    power: step("Spell power", [75, 160, 270, 390], level => `spell +${percent(level * POWER_STEP)} stronger`),
-    casting: step("Quick casting", [80, 180, 320], level => `casts every ${castEvery(level).toFixed(1)}s, ${(level * CASTING_REACH).toFixed(1)} tiles further`)
+    power: step("Spell power", [35, 80, 135, 195], level => `spell +${percent(level * POWER_STEP)} stronger`),
+    casting: step("Quick casting", [40, 90, 160], level => `casts every ${castEvery(level).toFixed(1)}s, ${(level * CASTING_REACH).toFixed(1)} tiles further`)
   }
 };
 const castEvery = level => 6 * (1 - level * HASTE_CASTING);
