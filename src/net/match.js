@@ -570,13 +570,8 @@ export const Match = class {
     }
     this.publish();
   }
-  // Everyone is ready before the building time is over: the clock jumps to 0:00, and
-  // research still takes as long as it would have.
-  skipSetup() {
-    const skipped = -this.hostT();
-    this.setupDeadline -= skipped * 1000;
-    for (const field of this.authoritativeFields.values()) if (field.researching) field.researching[1] += skipped;
-  }
+  // Everyone is ready before the building time is over: the clock jumps to 0:00.
+  skipSetup() { this.setupDeadline += this.hostT() * 1000; }
   validCell(c, r) { return Number.isInteger(c) && Number.isInteger(r) && c >= 0 && c < 11 && r >= 0 && r < 15; }
   actionError(seat, action, field = this.authoritativeFields.get(seat)) {
     if (this.closedReason !== null) return "game ended";
@@ -620,7 +615,7 @@ export const Match = class {
     else if (action.op === "repeat") field.repeatWave();
     else if (action.op === "clear") field.clearWave();
     else if (action.op === "train") field.train(action.k);
-    else if (action.op === "research") field.research(action.k, Math.min(this.T, 0) || field.T);
+    else if (action.op === "research") field.research(action.k);
     else if (action.op === "build") field.build(action.c, action.r, action.k);
     else if (action.op === "upgrade") field.upgrade(action.c, action.r);
     else if (action.op === "sell") field.sell(action.c, action.r);
@@ -706,7 +701,7 @@ export const Match = class {
     if (!["build", "upgrade", "sell", "send", "unsend", "arrange", "mark", "repeat", "clear", "train", "research"].includes(action.op) || !this.field?.readOnly) return;
     if (this.actionError(this.mySeat, action, this.field)) return;
     const tower = this.field.towers.get(action.r * 11 + action.c);
-    const prediction = {...action, type: tower?.type, lvl: tower?.lvl, now: this.T, since: this.now(), T: null};
+    const prediction = {...action, type: tower?.type, lvl: tower?.lvl, since: this.now(), T: null};
     if (this.field.predict(prediction)) this.predictions.set(action.id, prediction);
   }
   // The snapshot holding the result normally comes just before the answer; until
@@ -1444,14 +1439,13 @@ export const Match = class {
         continue;
       }
       if (T >= 0) field.advance(T);
-      else field.study(T);
       if (field.dead) { this.checkOut(seat, {d: 1}); continue; }
       const player = this.seatOf(seat);
       const bot = this.controller(player);
       if (bot) {
         const send = key => this.applyAction(seat, {op: "send", k: key}) === null;
         const rivals = [...this.authoritativeFields.values()].filter(other => other !== field && !other.dead);
-        if (T < 0) bot.prepare(send, T, rivals);
+        if (T < 0) bot.prepare(send, rivals);
         else if (this.phase === "play") bot.think(send, rivals);
       }
     }

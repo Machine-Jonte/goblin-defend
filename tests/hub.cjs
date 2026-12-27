@@ -35,19 +35,17 @@ const cells = (c, r) => [r * 11 + c, r * 11 + c + 1, (r + 1) * 11 + c, (r + 1) *
   const copy = new Field(1, {obstacles: [5 * 11 + 3], checkpoints: [7 * 11 + 8]});
   copy.restore(JSON.parse(JSON.stringify(field.snapshot(true, true))));
   assert.deepEqual([...copy.blocked], [...field.blocked]);
-  // Sold, it gives back the research it was busy with; what it found out stays.
+  // Sold, what it found out stays.
   field.researched.add("level3");
-  const before = field.gold;
   assert(field.research("mage"));
+  const before = field.gold;
   assert(field.sell(5, 9));
   assert.equal(field.gold, before + sellValue(hub));
-  assert.equal(field.researching, null);
   assert(cells(5, 9).every(cell => !field.blocked[cell]));
-  assert.equal(field.whyNotResearch("mage"), "build an Engineering Hub first");
+  assert.equal(field.whyNotResearch("siege"), "build an Engineering Hub first");
   assert.equal(field.build(0, 2, "hub").lvl, 1, "A new one starts as grown as the last");
   field.gold = RESEARCH.level4.cost;
   assert(field.research("level4"));
-  field.advance(RESEARCH.level4.time + .1);
   assert.equal(field.building("hub").lvl, 2);
 }
 {

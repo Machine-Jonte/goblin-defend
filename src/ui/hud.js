@@ -196,12 +196,8 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 .lock::before { content:""; position:absolute; left:1.5px; top:-6px; width:8px; height:7px; box-sizing:border-box; border:2px solid var(--gold); border-bottom:0; border-radius:5px 5px 0 0; }
 
 /* ---- research in the Engineering Hub ---- */
-#hub-sign { position:absolute; z-index:1; transform:translate(-50%,-50%); padding:0; border-width:2px; font-size:11px; text-align:center; line-height:1.15; pointer-events:none; }
+#hub-sign { position:absolute; z-index:1; transform:translate(-50%,-50%); padding:0; border-width:2px; font-size:11px; text-align:center; line-height:1.15; pointer-events:none; filter:drop-shadow(0 0 5px var(--gold)); }
 #hub-sign[hidden], .study[hidden] { display:none; }
-#hub-sign.ready { filter:drop-shadow(0 0 5px var(--gold)); }
-#hub-sign .bar, #research .bar { display:block; height:6px; margin-top:2px; border-radius:3px; overflow:hidden; background:#1c0f16; }
-#hub-sign .bar { width:40px; margin:1px 0 0; }
-#hub-sign .bar i, #research .bar i { display:block; height:100%; background:#9ac23f; }
 /* The two panels: research and the Training Ground. */
 .study { position:absolute; z-index:4; display:flex; flex-direction:column; gap:7px; width:min(480px, calc(100% - 12px)); transform:translateX(-50%) scale(var(--fit,1)); transform-origin:top; padding:4px 4px 2px; color:var(--cream); touch-action:manipulation; }
 .study .sign { align-self:center; margin-top:-22px; font-size:21px; min-width:190px; }
@@ -223,10 +219,8 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
 #research .node.linked::before { background:#9ac23f !important; }
 #research .node.done { background:#a9c66d; }
 #research .node.wait { background:#6f5450; color:#eadbc8; } #research .node.wait img { filter:grayscale(1) brightness(.7); }
-#research .node.busy { background:#f0cf74; }
 #research .node.on { outline:3px solid var(--gold); outline-offset:1px; }
 #research .node:focus-visible { outline:3px solid #fff; outline-offset:1px; }
-#research .node .bar { position:absolute; left:4px; right:4px; bottom:-4px; border:1px solid var(--ink); }
 #research .node span { max-width:100%; letter-spacing:-.2px; }
 @media (max-width:370px) { #research .branch .node { font-size:9px; } #research .levels .node { gap:4px; font-size:11px; } }
 #training > .purse { flex:none; margin:0; display:flex; align-items:center; justify-content:center; gap:4px; font:800 12px/1.2 var(--plain); }
@@ -391,7 +385,7 @@ export const Hud = class {
       <div id="feed"></div>
       <div id="banner" class="txt"></div>
       <div id="watching" class="hx txt"></div>
-      <div id="hub-sign" class="hx slab" hidden></div>
+      <div id="hub-sign" class="hx slab" hidden>Research</div>
       <section id="research" class="study hx wood-frame" aria-label="Research" hidden><h2 class="sign">Engineering Hub</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><div class="tree"></div><div class="about"></div></section>
       <section id="training" class="study hx wood-frame" aria-label="Training Ground" hidden><h2 class="sign">Training Ground</h2><button type="button" class="cross" aria-label="Close"></button><button type="button" class="slab red sell" hidden></button><p class="purse">Paid from <b>Build</b> gold: <span class="coin s"></span><span class="g">0</span></p><div class="roster"></div><div class="about"></div></section>
       <div id="popup" class="hx paper"></div><div id="card-tip" class="paper" role="tooltip"></div>
@@ -788,7 +782,7 @@ export const Hud = class {
       this.wave(t);
       this.stage(t, stage, e, n === "count");
       this.army = { trained: this.solo ? soloWave(t.round).trained : t.trained, round: t.round };
-      this.study(t, e);
+      this.study(t);
       this.train(t);
       for (let [d, f] of this.cards) if (this.tab === "build") {
         const locked = !towerUnlocked(t.researched, d), { name, blurb, single, lv: [{ cost }] } = buildSpec(d);
@@ -986,41 +980,34 @@ export const Hud = class {
     const sign = this.q("#hub-sign");
     sign.style.left = point.x + "px", sign.style.top = point.y + "px";
   }
-  // `now` is the match clock, below zero during the building time.
-  study(field, now) {
-    const busy = field.researching, { tower, level, name, cost, time } = RESEARCH[this.studySel];
-    const left = busy ? Math.max(0, Math.ceil(busy[1] - now)) : 0;
+  study(field) {
+    const { tower, level, name, cost } = RESEARCH[this.studySel];
     const why = field.whyNotResearch(this.studySel);
-    const ready = !busy && RESEARCH_BRANCHES.flat().some(key => !field.whyNotResearch(key));
-    const sign = this.q("#hub-sign");
+    const ready = RESEARCH_BRANCHES.flat().some(key => !field.whyNotResearch(key));
     const hub = field.building("hub");
     this.q(`[data-group="${TOWERS.hub.category}"]`).classList.toggle("call", !field.dead && !(hub && (this.solo || field.building("training"))));
-    sign.hidden = !hub || !busy && !ready || field.dead || !this.ownArena || this.panelOpen;
-    const key = JSON.stringify([[...field.researched], busy, left, why, ready, !!hub, !hub && field.gold < TOWERS.hub.lv[0].cost, this.studySel]);
-    if (key === this.studyKey) return this.studyBars(busy, now);
+    this.q("#hub-sign").hidden = !hub || !ready || field.dead || !this.ownArena || this.panelOpen;
+    const key = JSON.stringify([[...field.researched], why, !!hub, !hub && field.gold < TOWERS.hub.lv[0].cost, this.studySel]);
+    if (key === this.studyKey) return;
     this.studyKey = key;
-    sign.classList.toggle("ready", ready);
-    sign.innerHTML = busy ? `${left}s<span class="bar"><i></i></span>` : "Research";
     for (const button of this.root.querySelectorAll("[data-study]")) {
       const id = button.dataset.study, { needs, name } = RESEARCH[id];
-      const state = field.researched.has(id) ? "done" : busy?.[0] === id ? "busy" : needs && !field.researched.has(needs) ? "wait" : "open";
-      for (const other of ["done", "busy", "wait", "open"]) button.classList.toggle(other, other === state);
+      const state = field.researched.has(id) ? "done" : needs && !field.researched.has(needs) ? "wait" : "open";
+      for (const other of ["done", "wait", "open"]) button.classList.toggle(other, other === state);
       button.classList.toggle("linked", !!needs && field.researched.has(needs));
       button.classList.toggle("on", id === this.studySel);
-      button.setAttribute("aria-label", `${name}, ${{ done: "researched", busy: "in progress", wait: "locked", open: "can be researched" }[state]}`);
-      button.querySelector(".mark, .bar")?.remove();
-      if (state !== "open") button.append(state === "busy" ? el("span", "bar", "<i></i>") : el("i", state === "done" ? "mark tick" : "mark lock"));
+      button.setAttribute("aria-label", `${name}, ${{ done: "researched", wait: "locked", open: "can be researched" }[state]}`);
+      button.querySelector(".mark")?.remove();
+      if (state !== "open") button.append(el("i", state === "done" ? "mark tick" : "mark lock"));
     }
-    const done = field.researched.has(this.studySel), active = busy?.[0] === this.studySel;
+    const done = field.researched.has(this.studySel);
     const missing = missingFor(field.researched, this.studySel);
-    // What is missing is said in full; there is nothing to press while it is on its way.
-    const coming = missing[0] && busy?.[0] === missing[0], names = missing.map(id => RESEARCH[id].name);
+    const names = missing.map(id => RESEARCH[id].name);
     const say = words => `<p><b>${escapeHtml(words)}.</b></p>`;
     const about = `<h3>${name}</h3><p>${escapeHtml(tower ? TOWERS[tower].blurb : `Every tower can be raised to level ${level}. The Hub grows with it.`)}</p>` +
-      (done ? say("Researched") : !hub ? this.placeButton("hub", field) : active ? say(`Ready in ${left}s`) :
-        missing.length ? `<p class="locked"><i class="lock"></i><b>Locked. ${coming ? `${names[0]} is ready in ${left}s${names[1] ? `, then research ${names[1]}` : ""}` : `Research ${names.join(", then ")} first`}.</b></p>` +
-          (coming ? "" : `<button type="button" class="slab green go">Go to ${names[0]}</button>`) :
-        `${busy ? say(`The Hub is busy. ${RESEARCH[busy[0]].name} is ready in ${left}s`) : why && why !== "not enough gold" ? say(why[0].toUpperCase() + why.slice(1)) : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : `Research, ${time}s`}</small></button>`);
+      (done ? say("Researched") : !hub ? this.placeButton("hub", field) :
+        missing.length ? `<p class="locked"><i class="lock"></i><b>Locked. Research ${names.join(", then ")} first.</b></p><button type="button" class="slab green go">Go to ${names[0]}</button>` :
+        `${why && why !== "not enough gold" ? say(why[0].toUpperCase() + why.slice(1)) : ""}<button type="button" class="slab green begin"${why ? " disabled" : ""}><span class="price"><span class="coin s"></span>${cost}</span><small>${why === "not enough gold" ? "Not enough gold" : "Research"}</small></button>`);
     if (about !== this.studyAbout) patch(this.q("#research .about"), this.studyAbout = about);
     this.bindBuilding("#research", "hub", field);
     const begin = this.q("#research .begin");
@@ -1028,12 +1015,6 @@ export const Hud = class {
     const go = this.q("#research .go");
     if (go) go.onclick = () => this.showResearch(true, missing[0]);
     this.fit(this.q("#research"));
-    this.studyBars(busy, now);
-  }
-  studyBars(busy, now) {
-    if (!busy) return;
-    const done = Math.max(0, Math.min(100, 100 - (busy[1] - now) / RESEARCH[busy[0]].time * 100));
-    for (const bar of this.root.querySelectorAll("#hub-sign .bar i, #research .node .bar i")) bar.style.width = done + "%";
   }
   // Each tab carries the gold it spends.
   purses(field) {

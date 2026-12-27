@@ -1,26 +1,26 @@
 // What has to be found out in the Engineering Hub before it can be built. Paid
-// from build gold, one thing at a time. A branch runs from left to right; the
+// from build gold, and known at once. A branch runs from left to right; the
 // Hub's own line opens the later levels of every tower, and the Hub grows with it.
 import { TOWERS } from "./towers.js";
 
-const entry = (needs, cost, time, unlocks) => ({needs, cost, time, ...unlocks});
+const entry = (needs, cost, unlocks) => ({needs, cost, ...unlocks});
 export const RESEARCH = {
-  level3: entry(null, 120, 25, {name: "Stonework", level: 3}),
-  level4: entry("level3", 500, 40, {name: "Steelwork", level: 4}),
-  level5: entry("level4", 1500, 60, {name: "Masterwork", level: 5}),
-  mage: entry(null, 40, 15, {tower: "mage"}),
-  chain: entry("mage", 110, 30, {tower: "chain"}),
-  prism: entry("chain", 220, 45, {tower: "prism"}),
-  poison: entry(null, 45, 15, {tower: "poison"}),
-  flame: entry("poison", 80, 25, {tower: "flame"}),
-  curse: entry("flame", 150, 35, {tower: "curse"}),
-  siege: entry(null, 50, 20, {tower: "siege"}),
-  cannon: entry("siege", 100, 30, {tower: "cannon"}),
-  quake: entry("cannon", 180, 40, {tower: "quake"}),
-  sniper: entry(null, 90, 25, {tower: "sniper"}),
-  executioner: entry("sniper", 140, 35, {tower: "executioner"}),
-  drum: entry(null, 80, 25, {tower: "drum"}),
-  totem: entry("drum", 130, 30, {tower: "totem"})
+  level3: entry(null, 120, {name: "Stonework", level: 3}),
+  level4: entry("level3", 500, {name: "Steelwork", level: 4}),
+  level5: entry("level4", 1500, {name: "Masterwork", level: 5}),
+  mage: entry(null, 40, {tower: "mage"}),
+  chain: entry("mage", 110, {tower: "chain"}),
+  prism: entry("chain", 220, {tower: "prism"}),
+  poison: entry(null, 45, {tower: "poison"}),
+  flame: entry("poison", 80, {tower: "flame"}),
+  curse: entry("flame", 150, {tower: "curse"}),
+  siege: entry(null, 50, {tower: "siege"}),
+  cannon: entry("siege", 100, {tower: "cannon"}),
+  quake: entry("cannon", 180, {tower: "quake"}),
+  sniper: entry(null, 90, {tower: "sniper"}),
+  executioner: entry("sniper", 140, {tower: "executioner"}),
+  drum: entry(null, 80, {tower: "drum"}),
+  totem: entry("drum", 130, {tower: "totem"})
 };
 for (const item of Object.values(RESEARCH)) item.name ||= TOWERS[item.tower].name;
 export const RESEARCH_KEYS = Object.keys(RESEARCH);

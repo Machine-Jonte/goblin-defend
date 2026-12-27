@@ -66,7 +66,7 @@ function play(level) {
       match.pause(true), clock += 500, match.tick(), match.pause(false), match.tick();
       assert(Math.abs(match.T - T) < .01, "So does the game");
     }
-    if (bot) match.T < 0 ? bot.prepare(() => false, match.T, []) : bot.think(() => false, []);
+    if (bot) match.T < 0 ? bot.prepare(() => false, []) : bot.think(() => false, []);
   }
   assert.equal(match.phase, "end", "It ends");
   assert.equal(match.winner, null, "Nobody wins alone");

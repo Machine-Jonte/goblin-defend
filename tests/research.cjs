@@ -12,7 +12,7 @@ const {createPeers} = require("./host-authority.cjs");
   assert.deepEqual(TOWER_KEYS.filter(key => !RESEARCH[key]).sort(), ["archer", "barricade", "breaker", "hub", "mud", "net", "snare", "training", "watch"]);
   assert.deepEqual(RESEARCH_BRANCHES.flat().sort(), [...RESEARCH_KEYS].sort());
   for (const branch of RESEARCH_BRANCHES) for (let i = 1; i < branch.length; i++) {
-    assert(RESEARCH[branch[i]].cost > RESEARCH[branch[i - 1]].cost && RESEARCH[branch[i]].time > RESEARCH[branch[i - 1]].time);
+    assert(RESEARCH[branch[i]].cost > RESEARCH[branch[i - 1]].cost);
   }
 }
 {
@@ -25,30 +25,22 @@ const {createPeers} = require("./host-authority.cjs");
   field.gold = 1e5;
   assert.equal(field.research("chain"), false, "Frost comes before lightning");
   assert.equal(field.research("toString"), false);
-  // During the building time the match clock runs up to zero.
-  assert(field.research("mage", -40));
+  // Known at once, also in the building time, when the arena's clock stands still.
+  assert(field.research("mage"));
   assert.equal(field.gold, 1e5 - RESEARCH.mage.cost);
-  assert.equal(field.research("siege", -39), false, "One thing at a time");
-  field.study(-26);
-  assert(!field.researched.has("mage"));
-  field.study(-25);
+  assert(field.researched.has("mage"));
   assert.deepEqual(events, ["mage"]);
+  assert(field.research("siege") && field.research("chain"), "One after the other, without a wait");
   assert(field.build(3, 3, "mage"));
   assert.equal(field.research("mage"), false, "Only once");
-  // While the clock runs, time does it.
-  field.advance(1);
-  assert(field.research("level3"));
   const tower = field.build(5, 5, "archer");
   assert(field.upgrade(5, 5));
   assert.equal(field.upgrade(5, 5), false);
   assert.equal(field.whyNotUpgrade(tower), "research Stonework first");
-  field.advance(1 + RESEARCH.level3.time - .1);
-  assert(!field.researched.has("level3"));
-  field.advance(1 + RESEARCH.level3.time + .1);
+  assert(field.research("level3"));
   assert(field.upgrade(5, 5) && !field.upgrade(5, 5));
   for (const key of ["level4", "level5"]) {
     assert(field.research(key));
-    field.advance(field.T + RESEARCH[key].time + .1);
     assert(field.upgrade(5, 5));
   }
   assert.equal(field.whyNotUpgrade(tower), "already fully upgraded");
@@ -63,12 +55,24 @@ const {createPeers} = require("./host-authority.cjs");
   // A later host carries on where this one stopped.
   const copy = new Field(1);
   copy.restore(JSON.parse(JSON.stringify(field.snapshot(true, true))));
-  assert.deepEqual([[...copy.researched], copy.researching], [[...field.researched], field.researching]);
-  copy.advance(copy.T + RESEARCH.poison.time + .1);
-  assert(copy.researched.has("poison") && !copy.researching);
+  assert.deepEqual([...copy.researched], [...field.researched]);
 }
 {
-  // A guest sees its research start at once, and the host decides.
+  // Saved while research took time: what was under way is paid for, so it is known at once.
+  const field = new Field(1);
+  field.gold = 1e4;
+  field.build(8, 2, "hub"), field.research("mage");
+  const saved = JSON.parse(JSON.stringify(field.snapshot(true, true))), copy = new Field(1);
+  copy.restore({...saved, rn: ["level3", 40]});
+  assert.deepEqual([...copy.researched], ["mage", "level3"]);
+  assert.equal(copy.gold, field.gold);
+  assert.equal(copy.building("hub").lvl, 1);
+  assert(copy.tv > field.tv, "Guests hear that the Hub has grown");
+  copy.restore({...saved, rn: null});
+  assert.deepEqual([...copy.researched], ["mage"]);
+}
+{
+  // A guest has its research at once, and the host decides.
   const room = createPeers([1, 2]);
   room.start();
   room.play();
@@ -78,24 +82,27 @@ const {createPeers} = require("./host-authority.cjs");
   room.now += 1, host.broadcastFields(false), room.drain();
   assert.equal(guest.field.building("hub").c, 8);
   assert.equal(guest.submit("research", {k: "siege"}), null);
-  assert.equal(guest.field.researching[0], "siege", "Shown before the host answers");
+  assert(guest.field.researched.has("siege"), "Shown before the host answers");
   const gold = field.gold;
   room.drain();
-  assert.equal(field.researching[0], "siege");
+  assert(field.researched.has("siege"));
   assert.equal(field.gold, gold - RESEARCH.siege.cost);
-  guest.submit("research", {k: "poison"});
-  room.drain();
-  assert.equal(room.results(2).at(-1).error, "the Engineering Hub is busy");
-  guest.submit("build", {c: 4, r: 7, k: "siege"});
+  guest.submit("build", {c: 4, r: 7, k: "poison"});
   room.drain();
   assert.equal(room.results(2).at(-1).error, "research it in the Engineering Hub first");
-  field.study(field.researching[1]);
   room.now += 1, host.broadcastFields(false), room.drain();
-  assert(guest.field.researched.has("siege") && !guest.field.researching);
+  assert.deepEqual([...guest.field.researched], ["siege"]);
+  // The host has less gold than the guest thought: what it showed is taken back.
+  field.gold = 0;
+  assert.equal(guest.submit("research", {k: "level3"}), null);
+  assert.equal(guest.field.building("hub").lvl, 1);
+  room.drain();
+  assert.equal(room.results(2).at(-1).error, "not enough gold");
+  assert.deepEqual([[...guest.field.researched], guest.field.building("hub").lvl], [["siege"], 0]);
 }
 {
   // Executioner, from an empty board to a tower that stands: Sniper opens it, and
-  // until then the reason is Sniper, also while the Hub is at work on it.
+  // until then the reason is Sniper.
   const room = createPeers([1, 2]);
   room.start();
   room.play();
@@ -113,15 +120,9 @@ const {createPeers} = require("./host-authority.cjs");
   assert.equal(guest.field.whyNotResearch("executioner"), "research Sniper first");
   assert.equal(act("research", {k: "executioner"}), "research Sniper first");
   assert.equal(act("research", {k: "sniper"}), null);
-  assert.equal(guest.field.whyNotResearch("executioner"), "research Sniper first");
-  field.study(field.researching[1]);
-  room.now += 1, host.broadcastFields(false), room.drain();
   assert.deepEqual(missingFor(guest.field.researched, "executioner"), []);
   assert.equal(guest.field.whyNotResearch("executioner"), null);
   assert.equal(act("research", {k: "executioner"}), null);
-  assert.equal(field.researching[0], "executioner");
-  field.study(field.researching[1]);
-  room.now += 1, host.broadcastFields(false), room.drain();
   assert(guest.field.researched.has("executioner"));
   assert.equal(act("build", {c: 4, r: 7, k: "executioner"}), null);
   assert.equal(field.towers.get(7 * 11 + 4).type, "executioner");

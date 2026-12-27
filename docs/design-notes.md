@@ -369,7 +369,7 @@ model). It may be built over barricades, which are paid back. Their models live 
 A match starts with the barricade, the watchtower, the crossbow and tower levels
 1 and 2. Everything else is opened in the Engineering Hub, a
 large building each player places first, from the build pot
-(`src/rules/research.js` holds costs, times and what needs what):
+(`src/rules/research.js` holds costs and what needs what):
 
 - Levels: Stonework (3), Steelwork (4), Masterwork (5), one after the other.
   The Hub itself grows a stage with each.
@@ -377,10 +377,11 @@ large building each player places first, from the build pot
   Tower, Flame, Curse; Siege Tower, Cannon, Earthquake; Sniper, Executioner;
   War Drum, Power Totem.
 
-One thing is researched at a time, at any moment of the match, the building time
-included. Selling the Hub cancels it and pays it back; what was found out stays. The host decides, as it does for building; the
-snapshot carries `rs` (what is researched) and `rn` (what is under way and when it
-is ready, on the match clock, which runs below zero during the building time).
+Research is known the moment it is paid for, at any time of the match, the building time
+included; only gold and what comes before it hold it back. What was found out outlives
+a sale of the Hub. The host decides, as it does for building, and a guest sees its own at once;
+the snapshot carries `rs` (what is researched). Research used to take 15 to 60 seconds, one thing at a time:
+a field saved then may hold `rn` (what was under way), which `restore` counts as found out.
 
 The panel opens from the Hub, the sign on it, or a locked tower's card. Without a
 Hub its button picks the Hub's card, and the Base tab glows. What still waits for
