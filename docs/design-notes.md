@@ -568,6 +568,12 @@ goblins cost no life against six level 2 Siege towers and 11 against as many Arc
 cost 21 and none. Hard beats Normal in 68 of 80, Normal beats Easy in 48 of 60.
 Solo games end around round 10, after 9 to 10 minutes (was round 21, 19 minutes).
 
+Then research came to be known at once (it took 15 to 60 seconds). The same maps before and after, 600
+matches of the bots and 840 of the rest: Easy won 12% before and 8% after, Normal 39% and 41%, Hard 72% and
+70%; no tower mix, unit mix or share of training moved by more than 7 points, about what chance does
+in so many games. The median match stayed at 6.8 minutes, the first leak around round 7, solo games ended around
+round 10. Research prices stayed as they are.
+
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:
 
