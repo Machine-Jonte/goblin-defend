@@ -294,6 +294,60 @@ const heard = (field, counts = {}) => {
   field.sell(5, 6), field.reroute();
   assert.notDeepEqual(throwPlaces(field), places);
 }
+// Checkpoints on both sides of the walls, and the tiles of them a creature has stood on.
+const POINTS = [[5, 4], [2, 8], [8, 11]].map(([c, r]) => r * 11 + c);
+const visits = (field, seen = new Map()) => () => {
+  for (const c of field.creeps) {
+    if (!seen.has(c.id)) seen.set(c.id, []);
+    const list = seen.get(c.id), point = POINTS.findIndex(cell => Math.hypot(c.x - cell % 11 - .5, c.y - Math.floor(cell / 11) - .5) < .1);
+    if (!c.flight && point >= 0 && list.at(-1) !== point) list.push(point);
+  }
+  return seen;
+};
+{
+  // A throw is worth what is left of the way through the checkpoints, and never lands past the next one.
+  const field = winding({checkpoints: POINTS}), places = throwPlaces(field), plain = throwPlaces(winding()), way = field.route().map(String);
+  assert.deepEqual([...new Set(places.map(({leg}) => leg))], [0, 1, 2, 3]);
+  for (const {at, to, leg, gain, far} of places) {
+    assert(gain >= 4), assert.equal(field.wayLeft(...at, leg) - field.wayLeft(...to, leg), gain);
+    if (leg < POINTS.length) assert(far + gain <= way.indexOf(String([POINTS[leg] % 11, Math.floor(POINTS[leg] / 11)])), "Not past the checkpoint");
+  }
+  // Worth it without checkpoints, but the next one is too near now.
+  const near = plain.filter(({at}) => !places.some(place => String(place.at) === String(at)) && way.includes(String(at)));
+  assert(near.length, "Spots that no longer save enough are gone");
+  // Whatever the spot, thrown goblins keep their leg and visit 1, 2 and 3 in order.
+  for (const spot of places.filter(({far}, i) => i % 3 === 0 && far < 60)) {
+    const field = winding({checkpoints: POINTS}), counts = heard(field), track = visits(field), legs = new Map(), wait = Math.min(goblinWait(spot), WAVE_WAIT);
+    field.receiveWave([["troll", 1, {job: "throw", spot: spot.at}], ["goblin", 1, {wait}]], 2);
+    for (let t = 0; (field.queue.length || field.creeps.length) && t < 120; t += TICK) {
+      field.step(), track();
+      for (const c of field.creeps) {
+        if (c.flight) assert.equal(c.leg, legs.get(c.id), "A throw does not visit a checkpoint");
+        legs.set(c.id, c.leg);
+      }
+    }
+    assert.equal(field.creeps.length, 0), assert(counts.throw > 0, `Nothing thrown at ${spot.at}`);
+    for (const list of track().values()) assert.deepEqual(list, [0, 1, 2], `Thrown from ${spot.at}`);
+  }
+}
+{
+  // The way changes while the troll walks: it throws from the nearest place still ahead of it.
+  const field = winding({checkpoints: POINTS}), counts = heard(field), track = visits(field), spot = throwPlace(field, [9, 5]);
+  field.receiveWave([["troll", 1, {job: "throw", spot: spot.at}], ["goblin", 1, {wait: 10}]], 2);
+  while (!field.creeps.some(c => c.tr >= 1)) field.step(), track();
+  field.sell(8, 3), field.reroute();
+  assert(!throwPlaces(field).some(({at, leg}) => leg === spot.leg && String(at) === String(spot.at)), "The spot is gone");
+  const [troll] = only(field, "troll"), next = throwPlace(field, spot.at, troll);
+  let stood = null;
+  for (let t = 0; (field.queue.length || field.creeps.length) && t < 120; t += TICK) field.step(), track(), troll.standUntil && (stood = [troll.tc, troll.tr]);
+  assert.deepEqual(stood, next.at), assert(counts.throw > 0);
+  for (const list of track().values()) assert.deepEqual(list, [0, 1, 2]);
+  // What lies behind it is no choice any more.
+  const board = winding({checkpoints: POINTS}), first = throwPlaces(board)[0], late = throwPlaces(board).at(-1);
+  assert.deepEqual(throwPlace(board, first.at), first);
+  const left = throwPlace(board, first.at, {leg: late.leg, tc: late.at[0], tr: late.at[1]});
+  assert.deepEqual(left, late);
+}
 {
   // The troll walks to the spot, waits for its goblins, throws them over and walks on.
   const field = winding(), spot = throwPlace(field, null), counts = heard(field), wait = goblinWait(spot);

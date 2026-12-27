@@ -625,7 +625,7 @@ export const Field = class {
   inMud(creep) { return creep.flight ? undefined : this.trapUnder(creep, "mud"); }
   // A troll that has come to where it throws stops there, unless there is a net.
   takeStand(troll) {
-    const place = throwPlace(this, troll.throwAt === "best" ? null : troll.throwAt);
+    const place = throwPlace(this, troll.throwAt === "best" ? null : troll.throwAt, troll);
     if (place?.leg !== troll.leg || place.at[0] !== troll.tc || place.at[1] !== troll.tr) return false;
     troll.throwAt = null;
     if (this.netted(place, troll)) return false;
@@ -653,7 +653,8 @@ export const Field = class {
     if (!spot || this.netted(spot, troll)) return void (troll.standUntil = 0);
     troll.throws--, troll.throwNext = this.T + THROW_EVERY;
     goblin.flight = {x: goblin.x, y: goblin.y, at: this.T};
-    goblin.leg = spot.toLeg, [goblin.tc, goblin.tr] = spot.to, goblin.dc = 0, goblin.dr = 1;
+    // It is moved and nothing else: the checkpoint it was on its way to is still ahead of it.
+    [goblin.tc, goblin.tr] = spot.to, goblin.dc = 0, goblin.dr = 1;
     goblin.left = this.remaining(goblin);
     this.emit("throw", {...place(troll), to: spot.to});
   }
@@ -758,7 +759,11 @@ export const Field = class {
     return bits;
   }
   remaining(e) {
-    return e.tr >= 15 ? 0 : this.legDist[e.leg][cellIndex(e.tc, e.tr)] + this.legTail[e.leg] + 1;
+    return e.tr >= 15 ? 0 : this.wayLeft(e.tc, e.tr, e.leg) + 1;
+  }
+  // Tiles from a cell to the exit, through every checkpoint from `leg` on.
+  wayLeft(c, r, leg) {
+    return this.legDist[leg][cellIndex(c, r)] + this.legTail[leg];
   }
   leak(e) {
     e.gone = true, !this.dead && (this.lives -= e.lives, this.leaked += e.lives, this.emit("leak", e), this.lives <= 0 && !this.dead && (this.lives = 0, this.dead = true, this.diedAt = this.T, this.emit("dead", {id: this.id, lives: 0, T: this.T})));

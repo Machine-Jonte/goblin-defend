@@ -273,7 +273,7 @@ export const Game = class {
   aimAt(cell) {
     if (this.aiming === "spells") return this.markAt(cell);
     const place = cell && throwPlace(this.scratch, [cell.c, cell.r]);
-    if (!place) return this.hud.hint(cell ? "Nothing to throw over on this board yet: the way is too straight." : "Tap the tile your Troll should throw from.");
+    if (!place) return this.hud.hint(cell ? "No throw saves enough on this board yet. Goblins still have to visit every checkpoint." : "Tap the tile your Troll should throw from.");
     this.hud.queue.throwFrom(place);
   }
   // A circle for the picked spell on this tile, or away with the one that is there.
