@@ -214,7 +214,8 @@ New-game creators choose 0-4 checkpoints, 2 by default. `matchCheckpoints`
 deals them from the match seed, so every player has the same ones, and the
 lobby state carries them like the rocks. Creatures visit them in order on the
 way to the exit; `Field.next(c, r, leg)` steers by one distance field per leg.
-Passing the exit on an early leg does no harm.
+Passing the exit on an early leg does no harm. Only standing on a checkpoint
+counts: a goblin thrown over one still has to go there.
 
 Nothing can be built on a checkpoint, and a build that cuts one off is
 refused. The map is undirected, so the exit reaching the start, every
@@ -316,12 +317,14 @@ of a wave are in `src/rules/orders.js`, those of the traps in `Field.tread`.
   does, and whoever is in it (`DUTY.wading`) throws up clods (`src/render/afflictions.js`).
 
 - A Troll can throw goblins over the towers, from the tile its player picks on the rival's way
-  (`src/rules/throws.js`). They land as far along the way as `THROW_REACH` allows; a spot that
-  saves fewer than `LEAST_GAIN` tiles is not offered. The Troll walks there, stands still, throws
+  (`src/rules/throws.js`). A throw only moves them, and they keep the checkpoint they are on their
+  way to. They land as far along the way as `THROW_REACH` allows, but never past that checkpoint
+  (on it at most), so nobody has to walk back. A spot that saves fewer than `LEAST_GAIN` tiles of
+  the way through the checkpoints is not offered, to players, bots or solo waves. The Troll walks there, stands still, throws
   the first four goblins that reach it and walks on. It walks on after `THROW_WAIT` = 30 seconds
   in any case, and at once when no goblin is left that could come. Goblins are twice as fast, so
   aiming also sets the wait they need to meet it there. When the way has changed since, it throws
-  from the nearest place that is still worth it. A solo wave, without a spot, takes the best place
+  from the nearest place ahead of it that is still worth it. A solo wave, without a spot, takes the best place
   goblins reach in time.
 - A Net stops every throw from its tile or onto it, for the whole wave. Like the other traps it
   is bought with build gold, two at most, laid again for every wave, and hidden until it catches.
@@ -573,6 +576,15 @@ matches of the bots and 840 of the rest: Easy won 12% before and 8% after, Norma
 70%; no tower mix, unit mix or share of training moved by more than 7 points, about what chance does
 in so many games. The median match stayed at 6.8 minutes, the first leak around round 7, solo games ended around
 round 10. Research prices stayed as they are.
+
+Then throws stopped at the next checkpoint (before, they could skip it). Between two Hard bots the
+best throw saves 14 tiles in the middle (was 26), and every board they aimed at still had one. The same
+maps before and after, 600 matches of the bots: Easy won 10% before and 9% after, Normal 44% and 43%, Hard 72%
+and 73%. `npm run balance throws` plays goblins and trolls against the same without the throw: with it
+they won 37% of 200 matches before and 34% after, both within chance of each other. So as bots use it a throw
+does not pay, and did not before either.
+What to send stayed as it was, as those plans never throw: only goblins 72%, only trolls 70%, only
+orcs 8%, goblins and orcs 56%, all three 43%.
 
 The last full run, from when a wave left every 30 seconds, 24 games a pairing, 7128
 matches:
