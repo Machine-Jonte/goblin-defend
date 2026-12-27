@@ -133,7 +133,7 @@ const HUD_CSS = `
 .wave .unit.out { opacity:.65; border-style:dashed; }
 .wave .unit small { margin-left:3px; font-size:10px; line-height:10px; color:#ff9a86; }
 .wave .unit .wait { margin:0 3px 0 5px; font-size:12px; color:var(--gold); }
-.wave .unit span { display:flex; margin-left:3px; } .wave .unit .idle { opacity:.4; }
+.wave .unit span { display:flex; margin-left:3px; } .wave .unit .idle { opacity:.4; } .wave .unit .number { margin-left:1px; color:var(--gold); }
 .job { width:17px; height:17px; fill:#fff; stroke:var(--ink); stroke-width:1.2; stroke-linejoin:round; flex:none; }
 .job.goblin { fill:#e0a24e; } .job.shaman { fill:#9c84e8; } .job.troll { fill:#5fb3b4; } .job.plank { fill:#c98d4f; } .job.spells { fill:#b27cf0; } .job.dot { stroke-width:1.6; } .job.throw { fill:none; stroke:#ffd04d; stroke-width:2.4; stroke-linecap:round; }
 .orders { height:112px; padding:4px 2px 8px; display:flex; flex-direction:column; justify-content:center; gap:8px; box-sizing:border-box; }
@@ -146,6 +146,7 @@ const HUD_CSS = `
 .orders .waits { display:flex; align-items:center; gap:5px; font-size:13px; white-space:nowrap; } .orders .waits button { font-size:18px; }
 .orders .waits b { display:inline-block; min-width:26px; color:var(--gold); }
 .orders .jobs button { flex:1 1 0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; font-size:11px; line-height:11px; }
+.orders .ends button { font-size:13px; line-height:14px; } .orders .ends b { color:var(--gold); } .orders .ends [data-pick=back] { flex:0 0 40px; font-size:24px; }
 .wave .again { flex:none; font-size:13px; min-height:36px; padding:0 4px 1px; border-width:5px 9px; border-image-width:10px 18px; }
 .wave .again[hidden] { display:none; }
 .wave .again:disabled { opacity:.5; cursor:default; }
@@ -333,7 +334,7 @@ unit-face canvas { position:absolute; inset:0; width:100%; height:100%; }
   #tray .wave { height:auto; padding-bottom:8px; flex-direction:column; align-items:stretch; flex:none; }
   #tray .wave .units { flex-wrap:wrap; max-height:122px; overflow:hidden auto; touch-action:pan-y; }
   #tray .orders { height:auto; padding:0 0 10px; flex:none; } #tray .orders:not([hidden]) + .cards { display:none; }
-  #tray .orders .line { flex-wrap:wrap; } #tray .orders .waits { flex:1 0 100%; order:-1; justify-content:space-between; } #tray .orders .jobs button { flex:1 0 40%; }
+  #tray .orders .line { flex-wrap:wrap; } #tray .orders .waits { flex:1 0 100%; order:-1; justify-content:space-between; } #tray .orders .jobs button { flex:1 0 40%; } #tray .orders .ends button { flex:1 1 0; } #tray .orders .ends [data-pick=back] { flex:0 0 40px; }
   #tray .tabs { width:100%; }
   #tray .tab[data-tab] { flex:1; text-align:center; min-height:36px; }
   #tray .tower-groups { height:auto; flex-wrap:wrap; overflow:visible; flex:none; padding:2px 0 8px; }

@@ -597,8 +597,8 @@ export const ArenaView = class {
     this.routeCells = e;
     layRoute(this.route, e);
   }
-  // Where a troll would throw from and to, on the way shown.
-  showThrow(place) { this.throwMark.show(place); }
+  // Where the trolls of a wave would throw from and to, on the way shown, and what can be tapped.
+  showThrow(aim) { this.throwMark.show(aim); }
   // The circles of the player looking at this rival's board.
   showMarks(marks) { this.spellMarks.show(marks); }
   setCheckpoints(cells) {
