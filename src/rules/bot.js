@@ -58,15 +58,15 @@ const ANSWERS = {
   area: {goblin: 1.5, orc: .4, troll: 1, shaman: 1},
   single: {goblin: .7, orc: 1.5, troll: 1.1, shaman: 1}
 };
-// About how much stronger one lesson makes a unit's packs, and how many lessons come before
-// the shamans' first spell.
+// About how much stronger one lesson makes a unit's packs, and the send gold from which a
+// shaman does more for the others than the fighter it takes the place of.
 const LESSON_WORTH = {
-  "goblin.health": .1, "goblin.count": .25, "goblin.speed": .04,
-  "orc.health": .14, "orc.armor": .03, "orc.splash": .05,
-  "troll.health": .14, "troll.armor": .03, "troll.regrowth": .08,
+  "goblin.health": .16, "goblin.count": .25, "goblin.speed": .04,
+  "orc.health": .15, "orc.armor": .03, "orc.splash": .05,
+  "troll.health": .13, "troll.armor": .03, "troll.regrowth": .08,
   "shaman.health": .04, "shaman.power": .04, "shaman.casting": .03
 };
-const SPELL_AFTER = 2;
+const SHAMAN_FROM = 320;
 const hitsArea = (type, level) => level.splash || level.pierce || type === "quake";
 
 // The maze: walls across the board with the gap at alternating ends, so the
@@ -163,7 +163,7 @@ export const Bot = class {
     const wave = [];
     // What a weaker bot leaves out it does not catch up on with what was kept.
     let gold = L.sends < 1 ? Math.min(f.sendGold, sendAllowance(f.round) * L.sends) : f.sendGold;
-    const shaman = f.trained.spell && gold >= UNITS.shaman.cost * 3;
+    const shaman = f.trained.spell && gold >= SHAMAN_FROM;
     let room = WAVE_LIMIT;
     if (shaman) gold -= UNITS.shaman.cost, room--;
     const pack = key => packSize(key, f.trained), dearest = Math.max(...Object.keys(weights).map(key => UNITS[key].cost / pack(key)));
@@ -250,10 +250,9 @@ export const Bot = class {
     for (let round = 1; round <= this.f.round; round++) earned += buildAllowance(round);
     return earned;
   }
-  // Trains its units within its share of the build gold: a few lessons for its favourites, then
-  // the spell, then more of what does the most for its price, every seventh time for the
-  // shamans. The spell can wait, as a shaman takes the place of a fighter in every wave from
-  // then on, which only big waves make up for. Returns true while saving up for a lesson.
+  // Trains its units within its share of the build gold: whatever does the most for its
+  // favourites at its price, the spell once waves are big enough for a shaman, and every
+  // seventh time something for the shamans. Returns true while saving up for a lesson.
   drill() {
     const f = this.f, {weights, spell} = this.liking;
     if (!f.building("training") || f.T - this.leakAt < 45) return false;
@@ -265,7 +264,7 @@ export const Bot = class {
         .sort((a, b) => value(b) - value(a))[0];
       // The more spells its shamans know, the more they can do with their circles.
       const known = spellsOf(f.trained), another = taught >= known.length * 5 && known.length < this.skill.spells && SPELL_KEYS.find(key => !known.includes(key));
-      const wish = taught < SPELL_AFTER ? best(favourites) : !f.trained.spell || spell === "ward" && f.trained.spell !== spell ? `spell.${spell}` : another ? `spell.${another}` :
+      const wish = sendAllowance(f.round) < SHAMAN_FROM ? best(favourites) : !f.trained.spell || spell === "ward" && f.trained.spell !== spell ? `spell.${spell}` : another ? `spell.${another}` :
         taught % 7 === 6 && best(["shaman"]) || best(favourites);
       if (!wish) return false;
       const cost = trainingCost(f.trained, wish);

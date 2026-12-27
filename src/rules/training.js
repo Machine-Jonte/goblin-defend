@@ -6,8 +6,8 @@ import { UNITS, unitGrowth } from "./config.js";
 
 const percent = value => Math.round(value * 100) + "%";
 const step = (name, costs, text) => ({ name, costs, text });
-const HEALTH_STEP = { goblin: .1, orc: .14, troll: .14, shaman: .2 };
-const health = unit => step("Health", [15, 30, 55, 80, 110, 140, 175, 210, 240, 275], level => `+${percent(level * HEALTH_STEP[unit])} health`);
+const HEALTH_STEP = { goblin: .16, orc: .15, troll: .13, shaman: .2 };
+const health = unit => step("Health", [20, 60, 110, 165, 220, 285, 350, 420, 485, 550], level => `+${percent(level * HEALTH_STEP[unit])} health`);
 const ARMOR_STEP = .15;
 const SPEED_STEP = .04;
 const RESIST_STEP = .05;
