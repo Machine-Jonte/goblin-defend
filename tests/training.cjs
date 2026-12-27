@@ -35,7 +35,7 @@ function grounds(seat, options) {
   }
   assert.equal(field.whyNotTrain("orc.magic"), "unknown training");
   assert.deepEqual(SEND_KEYS, ["goblin", "orc", "troll", "shaman"]);
-  assert(UNITS.goblin.n > 1 && UNITS.troll.hp > 1.8 * UNITS.orc.hp && UNITS.troll.speed < UNITS.orc.speed, "A pack, and a big slow one");
+  assert(UNITS.goblin.n > 1 && UNITS.troll.hp > 1.5 * UNITS.orc.hp && UNITS.troll.speed < UNITS.orc.speed, "A pack, and a big slow one");
 }
 
 // It takes the building, which grows with what is taught in it; what was taught

@@ -50,15 +50,15 @@ const {createPeers} = require("./host-authority.cjs");
   let clock = 1000;
   performance.now = () => clock;
   try {
-    own.build(9, 12, "training"), own.gold = 130, own.sendGold = 70;
+    own.build(9, 12, "training"), own.gold = 90, own.sendGold = 70;
     room.time += 1, host.broadcastFields(true), room.drain();
     game.frame(.016);
-    assert.deepEqual(last(drawn), [130, 70, 0]);
+    assert.deepEqual(last(drawn), [90, 70, 0]);
 
     // The very next frame shows what was spent.
     const next = () => (clock += 16, game.frame(.016), last(drawn));
     tap.train("spell.haste");
-    assert.deepEqual(next(), [90, 70, 0]);
+    assert.deepEqual(next(), [50, 70, 0]);
     tap.train("shaman.power");
     assert.deepEqual(next(), [15, 70, 0]);
     tap.card("send", "shaman");
