@@ -23,10 +23,11 @@ import { Game } from "./src/input/game.js";
 import "./src/net/snapshot.js";
 import "./src/rules/bot.js";
 import { SEAT_COLORS, Match, MAX_SEATS } from "./src/net/match.js";
-import { wrapRoom, soloRoom } from "./src/net/rooms.js";
+import { wrapRoom, gamesRoom, soloRoom } from "./src/net/rooms.js";
 import { savedGame, rememberGame, forgetGame, seatIdentity } from "./src/net/reconnect.js";
 import { Sound } from "./src/sound.js";
 import { Menu } from "./src/ui/menu.js";
+import { loadBest } from "./src/ui/best.js";
 import { LoadingScreen } from "./src/ui/loading.js";
 const canvas = document.getElementById("c");
 const threadedDrawing = typeof Worker !== "undefined" && !!canvas.transferControlToOffscreen;
@@ -60,7 +61,7 @@ async function boot() {
   } catch (n) {
     console.warn("AppFold not ready", n);
   }
-  await Promise.all([loadAll(), sound.loadSettings(sdk?.kv)]);
+  await Promise.all([loadAll(), sound.loadSettings(sdk?.kv), loadBest(sdk?.kv)]);
   world.dress(SEAT_COLORS[0]);
   world.lightPortalMaterials(world.scene);
   world.portalMaterialsReady = true;
@@ -93,7 +94,8 @@ async function boot() {
       solo: startSolo,
       reconnect: reconnectRoom,
       savedGame,
-      start: () => match && match.start(),
+      start: startSetUp,
+      rules: rules => match && match.setRules(rules),
       addBot: () => match && match.addBot(),
       removeBot: () => match && match.removeBot(),
       cycleBot: seat => match && match.cycleBot(seat),
@@ -103,12 +105,30 @@ async function boot() {
   }), addEventListener("resize", () => {
     world.resize(), game.relayout();
     renderedMenuVersion = -1;
-  }), requestAnimationFrame(frame), menu.title();
+  }), requestAnimationFrame(frame);
   sound.load(models.readAsset);
+  await enter();
   // The camp behind the menu takes most of the start. Where it cannot be drawn, the
   // menu has its paintings.
   if (!await menu.scene.settled) await menu.paintings;
   if (!arenaOpening) loading.reveal();
+}
+// Through the match AppFold Games opened the game for, or the title anywhere else.
+async function enter() {
+  let room;
+  const here = loading.waitFor("Waiting for the others to load.");
+  try {
+    room = await sdk?.rooms.match?.();
+  } catch (error) {
+    console.warn("No match", error);
+    menu.notice("The match did not open", "It may have ended before it began.", enter);
+    return;
+  } finally {
+    here();
+  }
+  if (!room) return menu.title();
+  menu.el.classList.add("games"), hud.root.classList.add("games");
+  startMatch(gamesRoom(room, seatIdentity()));
 }
 // The match went elsewhere before its arena was up.
 function dropOpening() {
@@ -121,6 +141,11 @@ function startMatch(r, coverage = obstacleCoverageDefault, rules = {}) {
     on: (e, t) => {
       if (e === "identity") {
         if (!match || match.net !== r) return;
+        if (r.games) {
+          if (!t.error) return;
+          r.leave(), match = null, soundPhase(), game.attach(null), hud.show(false);
+          return menu.notice("Cannot join", t.error);
+        }
         if (t.error) {
           if (!t.moved) forgetGame(r.id);
           r.leave();
@@ -134,7 +159,7 @@ function startMatch(r, coverage = obstacleCoverageDefault, rules = {}) {
         return;
       }
       if (e === "closed") {
-        if (t.closedReason !== "disconnected") forgetGame(r.id);
+        if (!r.games && t.closedReason !== "disconnected") forgetGame(r.id);
         if (match && match.net === r) onMatchState();
         return;
       }
@@ -143,6 +168,7 @@ function startMatch(r, coverage = obstacleCoverageDefault, rules = {}) {
     }
   }, coverage, rules), game.attach(match), game.on("state", match), game.view.root.visible = true, window.goblinDefend.match = match, onMatchState();
   if (r.local) return;
+  if (r.games) return void (r.isHost || match.identify());
   if (r.isHost && r.identity) rememberGame({id: r.id, token: r.identity.token});
   else match.identify();
 }
@@ -169,10 +195,10 @@ function onMatchState() {
   if (!match) return;
   if (match.phase === "lobby") {
     dropOpening();
-    hud.show(false), match.net.local || menu.lobby(match);
+    hud.show(false), match.net.local || (match.net.games ? menu.setup(match) : menu.lobby(match));
   } else if (match.phase === "end") {
     dropOpening();
-    match.net.local || forgetGame(match.net.id), hud.show(true), menu.end(match);
+    match.net.local || match.net.games || forgetGame(match.net.id), hud.show(true), menu.end(match);
   } else {
     hud.show(true), game.relayout();
     if (menu.el.classList.contains("on")) {
@@ -185,6 +211,12 @@ function onMatchState() {
       if (start) start.disabled = true;
     }
   }
+}
+// Alone in AppFold Games, without a bot, it is the solo game.
+function startSetUp() {
+  if (!match) return;
+  if (match.net.games && match.seats.length === 1) match.setRules({solo: true}), game.attach(match);
+  match.start();
 }
 function startSolo() {
   startMatch(soloRoom(username), undefined, {solo: true});

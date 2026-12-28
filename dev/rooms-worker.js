@@ -58,6 +58,27 @@ function handle(port, msg) {
       leave(port);
       return enter(port, r);
     }
+    // The match of AppFold Games, for tabs opened with ?match=<players>: numbers go by
+    // person, the first is the host and has its place back when its page reloads.
+    case "match": {
+      const id = "match-" + msg.size;
+      const r = rooms.get(id) || { id, code: null, maxPlayers: msg.size, open: false, players: [], hostId: 1, nextId: 1, seats: new Map(), begun: false };
+      rooms.set(id, r);
+      if (!r.seats.has(c.user.id)) r.seats.set(c.user.id, r.nextId++);
+      const me = r.seats.get(c.user.id);
+      if (me > msg.size) throw new Error("The match is full.");
+      const entered = enter(port, r, me);
+      if (me === 1 && r.hostId === null) {
+        r.hostId = 1;
+        emit(r, "host", [player(r, 1), { previous: null, reason: "returned" }], 1);
+      }
+      if (r.players.length === r.maxPlayers) r.begun = true;
+      if (r.begun) emit(r, "begin", []);
+      return { ...entered, begun: r.begun, room: view(r) };
+    }
+    case "finish":
+      if (host) emit(room, "finished", [{ winners: msg.winners, reason: "finished" }]);
+      return;
     case "send": // to the host
       return room && room.hostId && deliver(room, room.hostId, msg.data, c.me);
     case "broadcast":
@@ -77,13 +98,12 @@ function handle(port, msg) {
       room.hostId = c.me;
       emit(room, "host", [player(room, c.me), { previous: null, reason: "claimed" }]);
       return true;
-    case "leave": return leave(port);
+    case "leave": return leave(port, msg.reason);
   }
 }
 
-function enter(port, room) {
+function enter(port, room, me = room.nextId++) {
   const c = clients.get(port);
-  const me = room.nextId++;
   const { id, username, name } = c.user;
   room.players.push({ id: me, userId: id, username, name, port });
   c.room = room.id;

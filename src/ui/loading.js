@@ -9,6 +9,15 @@ export class LoadingScreen {
     this.covered = !el.hidden;
     this.turn = 0;
   }
+  // What it is waiting for, once that takes a moment.
+  waitFor(text) {
+    const timer = setTimeout(() => {
+      const note = this.el.querySelector(".slow");
+      note.textContent = text;
+      note.style.animationDelay = "0s";
+    }, 1500);
+    return () => clearTimeout(timer);
+  }
   async cover() {
     const turn = ++this.turn, from = this.el.hidden ? 0 : getComputedStyle(this.el).opacity;
     this.el.hidden = false;

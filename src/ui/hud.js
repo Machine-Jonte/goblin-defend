@@ -62,6 +62,8 @@ const HUD_CSS = `
 #exit-confirm .actions { display:flex; gap:10px; }
 #exit-confirm button { flex:1; min-width:0; min-height:50px; padding:0 0 3px; font-size:19px; touch-action:manipulation; }
 #exit-confirm .vine.top { top:-38px; left:-24px; width:80px; height:59px; } #exit-confirm .vine.side { right:-20px; bottom:-14px; }
+/* AppFold Games has its own way out, over the game. */
+.games #exit-game { display:none; }
 #exit-game .exit-symbol { font:900 19px/1 var(--plain); }
 .seat .tag .target-icon { display:none; }
 @media (min-width:600px) {

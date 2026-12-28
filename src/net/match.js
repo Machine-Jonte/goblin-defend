@@ -22,6 +22,10 @@ const RETRY_INTERVAL = 1.1;
 // what is said while the host's own line is down.
 const IDENTIFY_INTERVAL = 2;
 const UNANSWERED_SECONDS = 15;
+// In AppFold Games a host's phone in the background stops the match for everyone.
+const AWAY_SECONDS = 3;
+// How long the host waits for the last updates to go out before it says who won.
+const FINISH_SECONDS = 3;
 // An arena nobody here is looking at: its minimap and seat card.
 const AWAY_INTERVAL = 0.25;
 const MAX_UPDATE_INTERVAL = 0.25;
@@ -67,6 +71,9 @@ export const Match = class {
     this.soloRound = 1;
     this.pausedAt = null;
     this.closedReason = null;
+    this.finished = false;
+    this.endedAt = null;
+    this.lastTick = null;
     this.phase = "lobby";
     this.seats = [];
     this.winner = null;
@@ -148,6 +155,7 @@ export const Match = class {
     net.on("host-left", () => this.onHostLeft());
     net.on("host", () => {
       if (net.isHost) this.becomeHost();
+      else if (net.games) this.identify();
       else if (!this.confirmed && this.connectionReady) this.identify();
     });
     net.on("error", error => this.onTransportError(error));
@@ -177,24 +185,27 @@ export const Match = class {
       else { this.needsResync = true; this.lastResync = -Infinity; this.identify(); }
       if (this.transportReady) this.waitingSince = null;
     });
-    net.on("closed", reason => {
-      if (this.closedReason !== null) return;
-      this.closedReason = reason || "ended";
-      if (this.phase !== "end") this.phase = "closed";
-      this.pendingIntents.clear();
-      this.predictions.clear();
-      this.pendingReplies.clear();
-      this.outbox.length = 0;
-      this.assemblies.clear();
-      this.recentGroups.length = 0;
-      this.ui.on("closed", this);
-    });
+    net.on("closed", reason => this.close(reason));
+    // The host's word that it is over: news only to a player whose match had not ended.
+    net.on("finished", reason => { if (this.phase !== "end") this.close(reason === "finished" ? "host-gone" : reason); });
     if (net.isHost) {
       for (const player of net.players) this.addSeat(player.id, player.username || "Player " + player.id);
       const own = net.players.find(player => player.id === net.me);
       if (net.identity && own?.userId) this.seatClaims.set(this.mySeat, {userId: own.userId});
       this.publish();
     }
+  }
+  close(reason) {
+    if (this.closedReason !== null) return;
+    this.closedReason = reason || "ended";
+    if (this.phase !== "end") this.phase = "closed";
+    this.pendingIntents.clear();
+    this.predictions.clear();
+    this.pendingReplies.clear();
+    this.outbox.length = 0;
+    this.assemblies.clear();
+    this.recentGroups.length = 0;
+    this.ui.on("closed", this);
   }
   get mySeat() { return this.seats.find(seat => seat.pid === this.net.me && !seat.bot)?.seat ?? null; }
   seatOf(seat) { return this.seats.find(player => player.seat === seat) || null; }
@@ -216,6 +227,9 @@ export const Match = class {
     if (on) return void (this.pausedAt = this.now());
     const gap = this.now() - this.pausedAt;
     this.pausedAt = null;
+    this.stopClock(gap);
+  }
+  stopClock(gap) {
     if (this.setupDeadline !== null) this.setupDeadline += gap * 1000;
     if (this.clock.off !== null) this.clock.off -= gap;
   }
@@ -398,6 +412,15 @@ export const Match = class {
     seat.level = BOT_LEVELS[(BOT_LEVELS.indexOf(botLevel(seat.level)) + 1) % BOT_LEVELS.length];
     this.publish();
   }
+  // The host's choices on the setup card of AppFold Games.
+  setRules({coverage, checkpointCount, rockRemoval, solo}) {
+    if (!this.net.isHost || this.phase !== "lobby") return;
+    if (coverage !== undefined) this.obstacleCoverage = safeObstacleCoverage(coverage);
+    if (checkpointCount !== undefined) this.checkpointCount = safeCheckpointCount(checkpointCount);
+    if (rockRemoval !== undefined) this.rockRemoval = !!rockRemoval;
+    if (solo !== undefined) this.solo = !!solo;
+    this.publish();
+  }
   removeBot() {
     if (!this.net.isHost || this.phase !== "lobby") return;
     const player = [...this.seats].reverse().find(seat => seat.bot);
@@ -424,7 +447,7 @@ export const Match = class {
   }
   identify(resume = this.seated || this.net.identity?.resume) {
     this.identifiedAt = this.now();
-    if (this.net.identity) this.wire({t: "H", token: this.net.identity.token, resume: !!resume, version: this.version}, "host", "H");
+    if (this.net.identity) this.wire({t: "H", token: this.net.identity.token, resume: !!resume, version: this.version, ...this.net.games && this.gen > 0 && {playing: true}}, "host", "H");
     else this.wire({t: "R", gen: this.gen}, "host");
   }
   // Goes with every whole copy of the game, so a player whose question was lost
@@ -450,6 +473,12 @@ export const Match = class {
   receiveIdentity(message, sender) {
     const player = this.net.players.find(player => player.id === sender);
     if (!player?.userId || this.closedReason !== null) return;
+    // This page opened again after the match began, and the arenas went with the old one.
+    if (message.playing && this.phase === "lobby") {
+      this.net.finish([]);
+      this.close("host-gone");
+      return;
+    }
     let seat = this.claimedSeat(player.userId);
     const returning = !!seat;
     let error = null;
@@ -1058,6 +1087,13 @@ export const Match = class {
     this.forgetBases();
     this.displayBases.clear();
     this.recentGroups.length = 0;
+    if (this.net.games) {
+      // Nobody takes over: the match waits for its host, or the relay closes it.
+      this.confirmed = this.transportReady = false;
+      this.needsResync = true;
+      this.waitingSince ??= this.now();
+      return;
+    }
     const candidate = this.net.players.map(player => player.id).filter(id => id !== this.net.hostId).sort((a, b) => String(a).localeCompare(String(b), undefined, {numeric: true}))[0];
     if (candidate === this.net.me) this.net.claimHost();
     else setTimeout(() => {
@@ -1065,7 +1101,7 @@ export const Match = class {
     }, 2500 + Math.random() * 1500);
   }
   async handOff() {
-    if (!this.net.isHost || this.net.local || this.closedReason !== null) return;
+    if (!this.net.isHost || this.net.local || this.net.games || this.closedReason !== null) return;
     const next = this.net.players.map(player => player.id).filter(id => id !== this.net.me).sort((a, b) => String(a).localeCompare(String(b), undefined, {numeric: true}))[0];
     if (next === undefined || this.handingOff) return;
     this.handingOff = true;
@@ -1186,6 +1222,8 @@ export const Match = class {
     if (message.t === "f" || message.t === "u" || message.t === "U") return;
     if (message.t === "X") { this.receiveChunk(message, sender); return; }
     if (message.t === "L") {
+      // The host's page opened again without this match: say so.
+      if (this.net.games && message.phase === "lobby" && this.gen > 0) return this.identify();
       if (!Number.isSafeInteger(message.gen) || message.gen < this.gen || (message.epoch ?? 0) < this.epoch) return;
       const changed = message.gen !== this.gen;
       const changedHost = (message.epoch ?? 0) !== this.epoch;
@@ -1386,8 +1424,25 @@ export const Match = class {
     }
     this.ui.on("snap", seat);
   }
+  // Every arena stands still while the host's own page did.
+  waitForHost() {
+    const now = this.now(), gap = now - (this.lastTick ?? now);
+    this.lastTick = now;
+    if (!this.net.games || !this.net.isHost || gap < AWAY_SECONDS || !["count", "play"].includes(this.phase)) return;
+    this.stopClock(gap);
+    this.publish();
+  }
+  // Once, after everyone has been sent how it ended.
+  sayFinished() {
+    if (!this.net.games || this.finished) return;
+    this.endedAt ??= this.now();
+    if (!this.connectionReady || this.outbox.length && this.now() - this.endedAt < FINISH_SECONDS) return;
+    const winner = this.seatOf(this.winner);
+    this.finished = this.net.finish(winner && !winner.bot ? [winner.pid] : []);
+  }
   tick() {
     if (this.closedReason !== null || this.pausedAt !== null) return;
+    this.waitForHost();
     this.expireChunks();
     this.flush();
     if (!this.net.isHost) {
@@ -1403,6 +1458,7 @@ export const Match = class {
     }
     if (this.net.isHost && this.phase === "end") {
       for (const player of this.net.players) if (this.peers.get(player.id)?.copy || this.peers.get(player.id)?.copyDue) this.updatePeer(player.id, new Map());
+      this.sayFinished();
     }
     if (!["count", "play"].includes(this.phase)) return;
     if (!this.net.isHost) {
