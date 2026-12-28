@@ -185,7 +185,8 @@ export const Match = class {
       else { this.needsResync = true; this.lastResync = -Infinity; this.identify(); }
       if (this.transportReady) this.waitingSince = null;
     });
-    net.on("closed", reason => this.close(reason));
+    // A match of AppFold Games may close its room once it is over: the result stays.
+    net.on("closed", reason => { if (!net.games || this.phase !== "end") this.close(reason); });
     // The host's word that it is over: news only to a player whose match had not ended.
     net.on("finished", reason => { if (this.phase !== "end") this.close(reason === "finished" ? "host-gone" : reason); });
     if (net.isHost) {

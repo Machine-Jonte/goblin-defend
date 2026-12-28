@@ -41,7 +41,7 @@ function lobby(names) {
         host: {
           broadcast(data) { for (const to of pages.keys()) if (to !== id) post(to, data); },
           send: post, handoff: never,
-          finish({winners}) { finishes.push(winners); queue.push(() => relay.emit("finished", {winners, reason: "finished"})); }
+          finish({winners}) { finishes.push(winners); queue.push(() => { relay.emit("finished", {winners, reason: "finished"}), relay.emit("closed", "finished"); }); }
         },
         claimHost: never, leave() {}
       };
