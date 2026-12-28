@@ -479,6 +479,8 @@ rooms work as before.
 - The host's page runs the game, as in rooms. The role never moves: when the
   host leaves, the match ends for everyone. A dropped line has a minute to
   come back.
+- A host in another tab keeps the game going: a small worker in `index.jsx`
+  beats while the page is hidden, whose own timers slow to one a second.
 - The host tells Games who won, once. A solo run ends without a winner, and a
   bot is never named as one.
 - The frame has no localStorage, so the best solo score is in `AppFold.kv`.

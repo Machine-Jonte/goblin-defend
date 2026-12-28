@@ -311,9 +311,16 @@ document.addEventListener("visibilitychange", () => {
 });
 // Room simulation must also progress when the browser delays animation frames
 // behind GPU compositing, and while an original host is reloading.
-setInterval(() => {
+const tick = () => {
   if (match && !match.closedReason) match.tick();
-}, 1000 / 30);
+};
+setInterval(tick, 1000 / 30);
+// A hidden page's own timers slow to one a second, a worker's keep time. On
+// AppFold Games the host stays the host, and the others play on meanwhile.
+try {
+  const beat = new Worker(URL.createObjectURL(new Blob(["setInterval(() => postMessage(0), 1000 / 30)"], {type: "text/javascript"})));
+  beat.onmessage = () => document.hidden && tick();
+} catch {}
 window.goblinDefend = {
   Field: Field,
   towerTypes: TOWERS,
