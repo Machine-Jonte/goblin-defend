@@ -109,6 +109,7 @@ const MENU_CSS = `${SOUND_CSS}
   #menu:is([data-mode="lobby"],[data-mode="setup"]) .seat .pf { width:36px; height:36px; }
 }
 /* AppFold Games lays its way back to the lobby over the bottom of the last screen. */
+#menu[data-mode="setup"] #bGo { position:sticky; bottom:0; z-index:2; }
 #menu.games:is([data-mode="end"],[data-mode="closed"]) { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 96px); }
 @media (min-width:768px) {
   #menu { justify-content:flex-start; padding-left:5%; }

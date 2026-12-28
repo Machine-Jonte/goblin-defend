@@ -134,8 +134,6 @@ onconnect = (e) => {
 // A closed tab says goodbye on pagehide; one that crashed or was killed just
 // stops pinging, and is dropped like a lost connection.
 setInterval(() => {
-  for (const [port, c] of clients) if (Date.now() - c.seen > 6000) {
-    leave(port, "disconnected");
-    clients.delete(port);
-  }
+  // Known still: a page busy loading may only have been slow to ping.
+  for (const [port, c] of clients) if (Date.now() - c.seen > 15000) leave(port, "disconnected");
 }, 2000);

@@ -11,12 +11,10 @@ export class LoadingScreen {
   }
   // What it is waiting for, once that takes a moment.
   waitFor(text) {
-    const timer = setTimeout(() => {
-      const note = this.el.querySelector(".slow");
-      note.textContent = text;
-      note.style.animationDelay = "0s";
-    }, 1500);
-    return () => clearTimeout(timer);
+    const note = this.el.querySelector(".slow"), usual = note.textContent;
+    const say = (words, delay) => { note.textContent = words; note.style.animationDelay = delay; };
+    const timer = setTimeout(say, 1500, text, "0s");
+    return () => { clearTimeout(timer); say(usual, ""); };
   }
   async cover() {
     const turn = ++this.turn, from = this.el.hidden ? 0 : getComputedStyle(this.el).opacity;
