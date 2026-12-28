@@ -9,7 +9,7 @@ let time = 1000;
 performance.now = () => time * 1000;
 
 // The relay's side of a match: who is in, and messages in the order they were sent.
-function lobby(names) {
+function lobby(names, late = false) {
   const queue = [], pages = new Map(), finishes = [];
   let hostId = 1;
   const relay = {
@@ -33,7 +33,8 @@ function lobby(names) {
       const never = () => assert.fail("The host never moves");
       const room = {
         me: id, id: "m", code: "X",
-        get hostId() { return hostId; },
+        // Whoever is in before the host is not told who that is.
+        get hostId() { return late && id !== 1 ? null : hostId; },
         get isHost() { return hostId === id; },
         get players() { return [...pages.keys()].sort().map(n => ({id: n, userId: "u" + n, username: names[n - 1]})); },
         on(event, fn) { (listeners[event] ||= []).push(fn); },
@@ -101,6 +102,11 @@ const begin = relay => {
   assert.deepEqual(relay.finishes, [[2]]);
   assert.equal(guest.closedReason, null, "The result stays");
 }
+{ // The host's page loads last.
+  const relay = lobby(["User 1", "User 2"], true), guest = relay.pages.get(2).match;
+  begin(relay);
+  assert.equal(guest.phase, "count", "Who speaks to it is the host");
+}
 { // A bot that wins is nobody's win.
   const relay = lobby(["User 1"]), host = relay.pages.get(1).match;
   host.addBot();
@@ -127,6 +133,7 @@ const begin = relay => {
 }
 { // The host's line drops and comes back: the same match, and the clock stood still.
   const relay = lobby(["User 1", "User 2"]), page = relay.pages.get(1), host = page.match, guest = relay.pages.get(2).match;
+  host.setRules({coverage: 0}); // No rock where it builds.
   begin(relay);
   const before = host.hostT();
   relay.lose(1, "disconnected");

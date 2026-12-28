@@ -47,6 +47,10 @@ export function soloRoom(r) {
 // The match AppFold Games opened this page for. Its lobby seats the players and the
 // match ends with its host, so the role never moves; the host says how it ended.
 export function gamesRoom(r, identity) {
+  // Who is in before the host is not told who that is, but only the host's messages reach the others.
+  let host = null;
+  r.on("message", (_, from) => host = from);
+  r.on("host-left", () => host = null);
   const net = wrapRoom(r, identity), heard = net.on, listeners = {};
   let said = -Infinity;
   const emit = (event, ...args) => { for (const fn of listeners[event] || []) fn(...args); };
@@ -57,6 +61,7 @@ export function gamesRoom(r, identity) {
   r.on("finished", result => emit("finished", result?.reason));
   return Object.defineProperties(net, Object.getOwnPropertyDescriptors({
     games: true,
+    get hostId() { return r.hostId ?? host; },
     on(event, fn) {
       if (event === "host-left" || event === "finished") (listeners[event] ||= []).push(fn);
       else {
