@@ -41,6 +41,10 @@ Open `http://localhost:8080/?name=Grub` and `http://localhost:8080/?name=Snag`
 in two tabs, host in one and join from the other. `dev/` stands in for
 AppFold's rooms locally.
 
+`http://localhost:8080/?match=2&name=User+1` and `?match=2&name=User+2` open
+the match of two that AppFold Games would, without the title screen; `?match=1`
+is a player alone.
+
 ## Licenses
 
 Goblin Defend is released under the [MIT License](LICENSE). That covers the

@@ -9,6 +9,9 @@
   let username = params.get("name") || sessionStorage.getItem("gd-dev-name");
   if (!username) username = names[Math.floor(Math.random() * names.length)] + Math.floor(Math.random() * 90 + 10);
   sessionStorage.setItem("gd-dev-name", username);
+  // How many tabs with ?match= make up one match of AppFold Games.
+  const matchSize = Number(params.get("match")) || 0;
+  let match = null;
   const user = { id: "local-" + username, username, name: username };
 
   const worker = new SharedWorker("/appfold-rooms-worker.js", { name: "goblin-defend-rooms" });
@@ -34,7 +37,7 @@
   port.start();
   port.postMessage({ op: "hello", user });
   setInterval(() => port.postMessage({ op: "ping" }), 2000);
-  addEventListener("pagehide", () => port.postMessage({ op: "leave" }));
+  addEventListener("pagehide", () => port.postMessage({ op: "leave", reason: matchSize ? "disconnected" : "left" }));
 
   function makeRoom({ me, room }) {
     const listeners = {};
@@ -56,6 +59,7 @@
         broadcast(data) { port.postMessage({ op: "broadcast", data }); },
         send(to, data) { port.postMessage({ op: "sendTo", to, data }); },
         handoff(to) { port.postMessage({ op: "handoff", to }); },
+        finish({ winners }) { port.postMessage({ op: "finish", winners }); },
       },
       claimHost() { return call("claimHost"); },
       leave() {
@@ -73,7 +77,13 @@
     return r;
   }
 
+  const kv = {
+    get: async (key) => JSON.parse(localStorage.getItem("gd-dev-kv." + key)),
+    set: async (key, value) => localStorage.setItem("gd-dev-kv." + key, JSON.stringify(value)),
+  };
+
   window.AppFold = {
+    kv,
     ready: async () => ({ user }),
     openUrl: (url) => window.open(url, "_blank", "noopener"),
     assets: {
@@ -88,6 +98,14 @@
       },
     },
     rooms: {
+      match: () => match ||= !matchSize ? Promise.resolve(null) : new Promise((resolve, reject) => {
+        // Its room is there before the word that everyone is in it.
+        call("match", { size: matchSize }).then((entered) => {
+          const room = makeRoom(entered);
+          if (entered.room.players.length === matchSize || entered.begun) resolve(room);
+          else room.on("begin", () => resolve(room));
+        }, reject);
+      }),
       list: () => call("list"),
       create: async (opts = {}) => makeRoom(await call("create", opts)),
       join: async ({ id, code } = {}) => makeRoom(await call("join", { id, code })),

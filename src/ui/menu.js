@@ -1,6 +1,7 @@
 // The main menu: solo, create and join rooms, the lobby and seat picking.
 import { playerPortrait } from "../render/face-thread.js";
 import { escapeHtml } from "./hud.js";
+import { MAX_SEATS } from "../net/match.js";
 import { bestRounds, keepBest } from "./best.js";
 import { checkpointsDefault, checkpointsMax, obstacleCoverageDefault, obstacleCoverageMax, safeObstacleCoverage } from "../rules/catalog.js";
 import { BOT_LEVEL_NAMES, botLevel } from "../rules/bot.js";
@@ -102,11 +103,14 @@ const MENU_CSS = `${SOUND_CSS}
   #menu { align-items:flex-end; }
   #menu.demo-home > .box { max-height:50vh; }
   #menu:not(.demo-home) > .box { max-height:68vh; }
-  #menu[data-mode="lobby"] > .box { max-height:76vh; }
-  #menu[data-mode="lobby"] .sub { margin-bottom:8px; font-size:12px; }
-  #menu[data-mode="lobby"] .seat { margin:3px 0; }
-  #menu[data-mode="lobby"] .seat .pf { width:36px; height:36px; }
+  #menu:is([data-mode="lobby"],[data-mode="setup"]) > .box { max-height:76vh; }
+  #menu:is([data-mode="lobby"],[data-mode="setup"]) .sub { margin-bottom:8px; font-size:12px; }
+  #menu:is([data-mode="lobby"],[data-mode="setup"]) .seat { margin:3px 0; }
+  #menu:is([data-mode="lobby"],[data-mode="setup"]) .seat .pf { width:36px; height:36px; }
 }
+/* AppFold Games lays its way back to the lobby over the bottom of the last screen. */
+#menu[data-mode="setup"] #bGo { position:sticky; bottom:0; z-index:2; }
+#menu.games:is([data-mode="end"],[data-mode="closed"]) { padding-bottom:calc(env(safe-area-inset-bottom,0px) + 96px); }
 @media (min-width:768px) {
   #menu { justify-content:flex-start; padding-left:5%; }
 }
@@ -225,14 +229,14 @@ export const Menu = class {
     this.el.classList.toggle("camp-scene", this.mode !== "title");
     clearTimeout(this.pollT), this.menuVersion = (this.menuVersion || 0) + 1;
     while (this.el.lastChild !== this.scenery) this.el.lastChild.remove();
-    this.el.insertAdjacentHTML("beforeend", `<div class="box wood-frame"><h1 class="box-title sign${painted ? " painted" : ""}">${title}</h1>${close ? `<button class="cross" id="${close}" aria-label="Back"></button>` : '<i class="vine top right"></i>'}<i class="vine top"></i><i class="vine side"></i><i class="potion ${this.mode === "title" ? "lime" : this.mode === "lobby" ? "blue" : this.mode === "end" ? "amber" : "rosy"}"></i><div class="box-in">${e}</div></div>`);
+    this.el.insertAdjacentHTML("beforeend", `<div class="box wood-frame"><h1 class="box-title sign${painted ? " painted" : ""}">${title}</h1>${close ? `<button class="cross" id="${close}" aria-label="Back"></button>` : '<i class="vine top right"></i>'}<i class="vine top"></i><i class="vine side"></i><i class="potion ${this.mode === "title" ? "lime" : ["lobby", "setup"].includes(this.mode) ? "blue" : this.mode === "end" ? "amber" : "rosy"}"></i><div class="box-in">${e}</div></div>`);
     this.layoutScenery();
     this.el.classList.add("on");
     this.boxWatch?.disconnect();
     this.boxWatch?.observe(this.el.querySelector(".box"));
     this.framed = this.freeSpace();
     this.scene.show({
-      mode: this.mode,
+      mode: this.mode === "setup" ? "lobby" : this.mode,
       free: this.framed,
       ...scene
     });
@@ -277,20 +281,35 @@ export const Menu = class {
   }
   create() {
     this.mode = "create";
+    const rules = {coverage: obstacleCoverageDefault, checkpointCount: checkpointsDefault, rockRemoval: false};
     const bind = this.show("New game", `
-      <div class="rules paper"><div class="coverage">
-        <div class="coverage-heading txt"><label for="obstacleCoverage">Obstacle coverage</label><output id="coverageValue" for="obstacleCoverage">${obstacleCoverageDefault}%</output></div>
-        <input id="obstacleCoverage" class="rope" type="range" min="0" max="${obstacleCoverageMax}" step="1" value="${obstacleCoverageDefault}" aria-describedby="coverageBounds">
-        <div class="coverage-bounds txt" id="coverageBounds"><span>0% · No rocks</span><span>${obstacleCoverageMax}% · More rocks</span></div>
-      </div>
-      <div class="choice txt" role="group" aria-label="Checkpoints"><span>Checkpoints</span><div class="switch numbers" data-choice="checkpointCount">${Array.from({length: checkpointsMax + 1}, (_, n) => `<button type="button" value="${n}" class="${n === checkpointsDefault ? "lit" : ""}" aria-pressed="${n === checkpointsDefault}">${n}</button>`).join("")}</div></div>
-      <div class="choice txt" role="group" aria-label="Rock removal"><span>Rock removal</span><div class="switch" data-choice="rockRemoval"><button type="button" value="1" aria-pressed="false">On</button><button type="button" value="0" class="lit off" aria-pressed="true">Off</button></div></div></div>
+      ${this.rulesHtml(rules)}
       <div class="sub txt">Creatures visit every checkpoint, in order.<br>Every player gets the same map.</div>
       <button class="btn slab slimy" id="bCreateGame">Host game</button>
       <div class="err txt"></div>`, { close: "bBack" });
+    this.bindRules(rules);
+    bind("bCreateGame", async () => {
+      const button = this.el.querySelector("#bCreateGame");
+      button.disabled = true;
+      await this.h.create(rules.coverage, rules);
+      button.disabled = false;
+    });
+    bind("bBack", () => this.title());
+  }
+  rulesHtml({coverage, checkpointCount, rockRemoval}) {
+    return `<div class="rules paper"><div class="coverage">
+        <div class="coverage-heading txt"><label for="obstacleCoverage">Obstacle coverage</label><output id="coverageValue" for="obstacleCoverage">${coverage}%</output></div>
+        <input id="obstacleCoverage" class="rope" type="range" min="0" max="${obstacleCoverageMax}" step="1" value="${coverage}" aria-describedby="coverageBounds">
+        <div class="coverage-bounds txt" id="coverageBounds"><span>0% · No rocks</span><span>${obstacleCoverageMax}% · More rocks</span></div>
+      </div>
+      <div class="choice txt" role="group" aria-label="Checkpoints"><span>Checkpoints</span><div class="switch numbers" data-choice="checkpointCount">${Array.from({length: checkpointsMax + 1}, (_, n) => `<button type="button" value="${n}" class="${n === checkpointCount ? "lit" : ""}" aria-pressed="${n === checkpointCount}">${n}</button>`).join("")}</div></div>
+      <div class="choice txt" role="group" aria-label="Rock removal"><span>Rock removal</span><div class="switch" data-choice="rockRemoval"><button type="button" value="1" class="${rockRemoval ? "lit" : ""}" aria-pressed="${rockRemoval}">On</button><button type="button" value="0" class="${rockRemoval ? "" : "lit off"}" aria-pressed="${!rockRemoval}">Off</button></div></div></div>`;
+  }
+  // Keeps `rules` as the controls show it, and tells of every choice made.
+  bindRules(rules, changed) {
     const slider = this.el.querySelector("#obstacleCoverage");
     slider.oninput = () => {
-      const coverage = safeObstacleCoverage(Number(slider.value));
+      const coverage = rules.coverage = safeObstacleCoverage(Number(slider.value));
       this.scene.tell({
         coverage
       });
@@ -298,7 +317,7 @@ export const Menu = class {
       slider.setAttribute("aria-valuetext", coverage + " percent");
     };
     slider.oninput();
-    const rules = {checkpointCount: checkpointsDefault, rockRemoval: false};
+    slider.onchange = () => changed?.();
     this.scene.tell({ checkpointCount: rules.checkpointCount });
     for (const group of this.el.querySelectorAll("[data-choice]")) for (const button of group.children) button.onclick = () => {
       for (const other of group.children) {
@@ -307,14 +326,8 @@ export const Menu = class {
       }
       rules[group.dataset.choice] = group.dataset.choice === "rockRemoval" ? button.value === "1" : Number(button.value);
       this.scene.tell({ checkpointCount: rules.checkpointCount });
+      changed?.();
     };
-    bind("bCreateGame", async () => {
-      const button = this.el.querySelector("#bCreateGame");
-      button.disabled = true;
-      await this.h.create(safeObstacleCoverage(Number(slider.value)), rules);
-      button.disabled = false;
-    });
-    bind("bBack", () => this.title());
   }
   async poll() {
     if (this.mode !== "title") return;
@@ -363,10 +376,34 @@ export const Menu = class {
       }
     }
   }
+  seatRows(match) {
+    const host = match.net.isHost;
+    return match.seats.map(a => `<div class="seat paper" style="--c:${hexColor(a.color)}">${playerPortrait(a.seat)}<div class="n txt">${escapeHtml(a.name)}${a.pid === match.net.me && !a.bot ? " (you)" : ""}</div>${a.bot && host ? `<button class="lvl slab" data-bot="${a.seat}" aria-label="Bot difficulty: ${BOT_LEVEL_NAMES[botLevel(a.level)]}. Tap to change.">${BOT_LEVEL_NAMES[botLevel(a.level)]}</button>` : `<div class="k txt">${a.bot ? "bot " + BOT_LEVEL_NAMES[botLevel(a.level)].toLowerCase() : a.pid === match.net.hostId || host && a.pid === match.net.me ? "host" : ""}</div>`}</div>`).join("");
+  }
+  // The lobby of AppFold Games has seated everyone already. Its host makes the
+  // last choices here, and the others see them.
+  setup(match) {
+    const host = match.net.isHost, alone = match.seats.length < 2, bots = match.seats.filter(seat => seat.bot).length,
+      top = this.mode === "setup" ? this.el.querySelector(".box-in").scrollTop : 0,
+      rules = {coverage: match.obstacleCoverage, checkpointCount: match.checkpointCount, rockRemoval: match.rockRemoval};
+    this.mode = "setup";
+    const free = MAX_SEATS - match.seats.length, bind = this.show(host ? "New game" : "Get ready", `
+      ${host ? alone ? '<div class="sub txt">Alone you hold out against wave after wave.<br>Add a bot to fight a rival instead.</div>' : this.rulesHtml(rules)
+        : `<div class="sub txt" role="status">The host is setting up the game\u2026</div>
+      <div class="sub txt">Rocks ${rules.coverage}% \xB7 ${rules.checkpointCount} checkpoint${rules.checkpointCount === 1 ? "" : "s"} \xB7 Rock removal ${rules.rockRemoval ? "on" : "off"}</div>`}
+      ${this.seatRows(match)}
+      ${host ? `<div class="row"><button class="btn g slab" id="bAdd" ${free > 0 ? "" : "disabled"}>+ Bot</button><button class="btn g slab" id="bRem" ${bots ? "" : "disabled"}>\u2212 Bot</button></div>
+      <button class="btn slab slimy" id="bGo">${alone ? "Start the waves" : "Start"}</button>` : ""}`, { seats: match.seats.map(seat => seat.color) });
+    this.el.querySelector(".box-in").scrollTop = top;
+    if (!host) return;
+    if (!alone) this.bindRules(rules, () => this.h.rules(rules));
+    bind("bAdd", () => this.h.addBot()), bind("bRem", () => this.h.removeBot()), bind("bGo", () => this.h.start());
+    for (const button of this.el.querySelectorAll("[data-bot]")) button.onclick = () => this.h.cycleBot(+button.dataset.bot);
+  }
   lobby(e) {
     this.mode = "lobby";
     let t = e.net.isHost,
-      n = e.seats.map(a => `<div class="seat paper" style="--c:${hexColor(a.color)}">${playerPortrait(a.seat)}<div class="n txt">${escapeHtml(a.name)}${a.pid === e.net.me && !a.bot ? " (you)" : ""}</div>${a.bot && t ? `<button class="lvl slab" data-bot="${a.seat}" aria-label="Bot difficulty: ${BOT_LEVEL_NAMES[botLevel(a.level)]}. Tap to change.">${BOT_LEVEL_NAMES[botLevel(a.level)]}</button>` : `<div class="k txt">${a.bot ? "bot " + BOT_LEVEL_NAMES[botLevel(a.level)].toLowerCase() : a.pid === e.net.hostId || t && a.pid === e.net.me ? "host" : ""}</div>`}</div>`).join(""),
+      n = this.seatRows(e),
       i = 4 - e.seats.length,
       s = this.show("Game lobby", `
       <div class="sub txt">Friends select this game from the main menu.<br>2 to 4 seats; bots fill in.</div>
@@ -382,7 +419,7 @@ export const Menu = class {
     for (const button of this.el.querySelectorAll("[data-bot]")) button.onclick = () => this.h.cycleBot(+button.dataset.bot);
   }
   end(e) {
-    if (this.mode === "end" && this.endGen === e.gen && this.endClosed === e.closedReason) return;
+    if (this.mode === "end" && this.endGen === e.gen && (this.endClosed === e.closedReason || e.net.games)) return;
     this.mode = "end", this.endGen = e.gen, this.endClosed = e.closedReason;
     if (e.solo) return this.soloEnd(e);
     let t = e.mySeat,
@@ -393,8 +430,8 @@ export const Menu = class {
       o = this.show(n ? "Victory!" : t ? "Defeat" : "Game over", `
       <div class="sub txt">${clock(a)} played</div>
       ${i}
-      ${e.closedReason !== null ? `<div class="sub txt" role="status"><b>Game ended.</b> ${this.closureText(e.closedReason)}</div>` : s ? '<button class="btn slab slimy" id="bAgain">Play again</button>' : '<div class="sub txt">The host can start another round.</div>'}
-      <button class="btn slab ${e.closedReason !== null ? "slimy" : "g"}" id="bLeave">${e.closedReason !== null ? "Return to main menu" : "Back to the title"}</button>`, {
+      ${e.net.games ? "" : `${e.closedReason !== null ? `<div class="sub txt" role="status"><b>Game ended.</b> ${this.closureText(e.closedReason)}</div>` : s ? '<button class="btn slab slimy" id="bAgain">Play again</button>' : '<div class="sub txt">The host can start another round.</div>'}
+      <button class="btn slab ${e.closedReason !== null ? "slimy" : "g"}" id="bLeave">${e.closedReason !== null ? "Return to main menu" : "Back to the title"}</button>`}`, {
         painted: n,
         won: !!n || !t,
         winner: e.seats.find(c => c.seat === e.winner)?.color
@@ -406,20 +443,29 @@ export const Menu = class {
     const bind = this.show(record ? "New best!" : "Overrun!", `
       <div class="score paper txt"><b>${rounds}</b><span>round${rounds === 1 ? "" : "s"} survived</span></div>
       <div class="sub txt">${clock(match.T)} played \xB7 ${match.field.kills} creatures stopped<br>${record ? before ? `Your best was ${before}` : "Your first score to beat" : `Your best: ${before}`}</div>
-      <button class="btn slab slimy" id="bAgain">Play again</button>
-      <button class="btn slab g" id="bLeave">Back to the title</button>`, { painted: record, won: record });
+      ${match.net.games ? "" : `<button class="btn slab slimy" id="bAgain">Play again</button>
+      <button class="btn slab g" id="bLeave">Back to the title</button>`}`, { painted: record, won: record });
     bind("bAgain", () => this.h.again()), bind("bLeave", () => this.h.leave());
   }
   closureText(reason) {
     return {
+      "host-left": "The host left, and the game ended with them.",
       "host-gone": "The host is no longer available and this game has closed.",
       idle: "This game closed after being inactive.",
       restart: "The game service restarted and this game has closed.",
       ended: "This hosted game has been closed."
     }[reason] || "This hosted game has been closed.";
   }
+  // In AppFold Games the way on is the page's own, around the game.
+  notice(title, text, again) {
+    this.mode = "closed";
+    this.show(title, `
+      <div class="sub txt" role="status">${escapeHtml(text)}</div>
+      ${again ? '<button class="btn slab slimy" id="bRetry">Try again</button>' : ""}`)("bRetry", again);
+  }
   closed(e) {
     if (e.phase === "end") return this.end(e);
+    if (e.net.games) return this.notice("Game ended", this.closureText(e.closedReason));
     this.mode = "closed";
     const disconnected = e.closedReason === "disconnected";
     const bind = this.show(disconnected ? "Connection lost" : "Game ended", `

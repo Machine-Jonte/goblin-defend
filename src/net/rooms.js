@@ -44,6 +44,41 @@ export function soloRoom(r) {
     leave() {}
   };
 }
+// The match AppFold Games opened this page for. Its lobby seats the players and the
+// match ends with its host, so the role never moves; the host says how it ended.
+export function gamesRoom(r, identity) {
+  // Who is in before the host is not told who that is, but only the host's messages reach the others.
+  let host = null;
+  r.on("message", (_, from) => host = from);
+  r.on("host-left", () => host = null);
+  const net = wrapRoom(r, identity), heard = net.on, listeners = {};
+  let said = -Infinity;
+  const emit = (event, ...args) => { for (const fn of listeners[event] || []) fn(...args); };
+  heard("host-left", info => {
+    // A dropped line has a minute to come back.
+    if (info?.reason === "left") emit("closed", "host-left"); else emit("host-left", info);
+  });
+  r.on("finished", result => emit("finished", result?.reason));
+  return Object.defineProperties(net, Object.getOwnPropertyDescriptors({
+    games: true,
+    get hostId() { return r.hostId ?? host; },
+    on(event, fn) {
+      if (event === "host-left" || event === "finished") (listeners[event] ||= []).push(fn);
+      else {
+        if (event === "closed") (listeners.closed ||= []).push(fn);
+        heard(event, fn);
+      }
+    },
+    all(message) {
+      // Alone there is nobody to tell, but a silent room is closed after ten minutes.
+      if (r.players.length > 1 || performance.now() - said > 60e3) said = performance.now(), r.host.broadcast(message);
+    },
+    // False while the line is down: ask again.
+    finish: winners => r.isHost && r.host.finish({winners}) !== false,
+    claimHost() {},
+    handoff() {}
+  }));
+}
 export function wrapRoom(r, identity = null) {
   let e = emitter(),
     metrics = {rateLimited: 0, lastError: null, lastRateLimitedAt: null},

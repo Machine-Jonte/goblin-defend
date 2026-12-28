@@ -466,6 +466,29 @@ moment it sets out. There is no Training Ground, as there is nobody to send to.
 The score is the rounds survived; the best is kept on the device
 (`src/ui/best.js`). The game waits while the page is hidden.
 
+## In AppFold Games
+
+Opened from appfold.ai/games, the game is one match: `AppFold.rooms.match()`
+gives the room, already seated by the Games lobby, and `gamesRoom` in
+`src/net/rooms.js` adapts it. Anywhere else `match()` is null and the menu and
+rooms work as before.
+
+- The host sees the setup card first (rocks, checkpoints, rock removal, bots) and
+  starts the game; the others see the picks as they change. Alone, the host
+  plays solo waves or adds bots.
+- The host's page runs the game, as in rooms. The role never moves: when the
+  host leaves, the match ends for everyone. A dropped line has a minute to
+  come back.
+- A host in another tab keeps the game going: a small worker in `index.jsx`
+  beats while the page is hidden, whose own timers slow to one a second.
+- The host tells Games who won, once. A solo run ends without a winner, and a
+  bot is never named as one.
+- The frame has no localStorage, so the best solo score is in `AppFold.kv`.
+- Games draws its menu dots at the top right and "Back to the lobby" at the
+  bottom, so the game bar and the result card leave room for them. The Exit
+  button is hidden: leaving is in the dots menu.
+- No database, no game functions, no `claimHost` and no `handoff`.
+
 ## Compact game bar
 
 Menu, the four portraits and the setup/live timer share one fixed row.
