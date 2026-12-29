@@ -119,6 +119,8 @@ const MENU_CSS = `${SOUND_CSS}
 }
 `;
 const hexColor = r => "#" + r.toString(16).padStart(6, "0");
+const gamesNote = text => `<p class="games-note paper txt" role="status">${text}</p>`;
+const notPlayable = "Open in AppFold to play with friends.";
 const clock = r => (r = Math.max(0, Math.floor(r)), `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`);
 export const Menu = class {
   constructor({
@@ -265,7 +267,7 @@ export const Menu = class {
       <button class="btn slab ${saved ? "g" : "slimy"}" id="bCr" ${e ? "" : "disabled"}>Host a game</button>
       <button class="btn slab g solo" id="bSolo">Play solo<small>${best ? `Best: ${best} round${best === 1 ? "" : "s"}` : "Hold out against wave after wave"}</small></button>
       <h2 class="games-heading">Hosted games</h2>
-      <div class="games" aria-label="Hosted games"><p class="games-note paper txt" role="status">${e ? "Finding games..." : "Open in AppFold to play with friends."}</p></div>
+      <div class="games" aria-label="Hosted games">${gamesNote(e ? "Finding games..." : notPlayable)}</div>
       <div class="err txt" role="status"></div>`, { painted: true });
     t("bCr", () => this.create()), t("bSolo", () => this.h.solo()), e && this.poll();
     if (this.el.querySelector("#bReconnect")) t("bReconnect", async () => {
@@ -343,19 +345,31 @@ export const Menu = class {
           const name = host ? `${host}'s game` : `Hosted game ${index + 1}`;
           const full = game.players >= game.maxPlayers;
           return `<button class="game paper txt" data-game-id="${escapeHtml(game.id)}" ${full ? "disabled" : ""}><span class="game-name">${escapeHtml(name)}</span><span class="game-status">${Number(game.players)}/${Number(game.maxPlayers)} players<br>${full ? "Full" : "Join"}</span></button>`;
-        }).join("") : '<p class="games-note paper txt" role="status">No games hosted right now.</p>';
-        if (container._gamesHtml !== html) {
-          container.innerHTML = html;
-          container._gamesHtml = html;
+        }).join("") : gamesNote("No games hosted right now.");
+        if (this.showGames(html)) {
           for (const button of container.querySelectorAll("[data-game-id]")) button.onclick = () => this.joinGame(button);
         }
       }
-    } catch {
+    } catch (error) {
       if (this.mode === "title" && this.menuVersion === version && !this.joining) {
-        this.el.querySelector(".games").innerHTML = '<p class="games-note paper txt" role="status">Could not load games. Retrying...</p>';
+        // AppFold's live view in a chat only draws the app: it has no rooms, however often it is asked.
+        if (error?.code === "preview_only") {
+          this.showGames(gamesNote(notPlayable));
+          this.el.querySelector("#bCr").disabled = true;
+          return;
+        }
+        this.showGames(gamesNote("Could not load games. Retrying..."));
       }
     }
     if (this.mode === "title" && this.menuVersion === version) this.pollT = setTimeout(() => this.poll(), 4e3);
+  }
+  // Whether that was a change: a list that stays the same keeps its buttons.
+  showGames(html) {
+    const container = this.el.querySelector(".games");
+    if (container._gamesHtml === html) return false;
+    container.innerHTML = html;
+    container._gamesHtml = html;
+    return true;
   }
   async joinGame(button) {
     if (this.joining) return;
