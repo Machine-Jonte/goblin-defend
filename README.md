@@ -3,7 +3,11 @@
 A real-time multiplayer tower defence for 2–4 players, built on
 [AppFold](https://appfold.ai) with no game server.
 
-![Two players side by side: setup, then each one's sends arriving on the other's board](docs/multiplayer.gif)
+![Two players side by side: the lobby, building towers, then each one's wave walking through the other's maze](docs/multiplayer.gif)
+
+| Host or join a game | Research new towers | Train your creatures |
+| :---: | :---: | :---: |
+| ![The main menu, with creatures around a camp fire](docs/menu.webp) | ![The Engineering Hub, where towers are researched](docs/research.webp) | ![The Training Ground, where goblins, orcs, trolls and shamans are trained](docs/training.webp) |
 
 ## Multiplayer with AppFold rooms
 
