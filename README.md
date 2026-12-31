@@ -9,6 +9,17 @@ A real-time multiplayer tower defence for 2–4 players, built on
 | :---: | :---: | :---: |
 | ![The main menu, with creatures around a camp fire](docs/menu.webp) | ![The Engineering Hub, where towers are researched](docs/research.webp) | ![The Training Ground, where goblins, orcs, trolls and shamans are trained](docs/training.webp) |
 
+## How a match goes
+
+| Build a maze | Hold off the wave | Towers follow their targets |
+| :---: | :---: | :---: |
+| ![A wall of Watchtowers and three Crossbows going up on the board](docs/build.gif) | ![Goblins and an orc walking round the wall and past the Crossbows](docs/defend.gif) | ![The Crossbows up close, turning after the goblins as they pass](docs/aim.gif) |
+
+Everyone builds and picks creatures to send, then all waves set out at once. The
+next ones follow when every board is clear:
+
+![Two players side by side: picking a first wave, round 1, and the start of round 2](docs/phases.gif)
+
 ## Multiplayer with AppFold rooms
 
 One player's copy of the game hosts the match, and AppFold relays messages
