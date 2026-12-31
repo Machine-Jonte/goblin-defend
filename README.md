@@ -20,32 +20,6 @@ next ones follow when every board is clear:
 
 ![Two players side by side: picking a first wave, round 1, and the start of round 2](docs/phases.gif)
 
-## Multiplayer with AppFold rooms
-
-One player's copy of the game hosts the match, and AppFold relays messages
-between the players:
-
-```js
-// Host a game, listed for others to find
-const hosted = await AppFold.rooms.create({ maxPlayers: 4, open: true });
-
-// Or join one from the list
-const games = await AppFold.rooms.list();
-const room = await AppFold.rooms.join({ id: games[0].id });
-
-// Players send to the host, and the host broadcasts to everyone
-room.send({ t: "u", k: creature });
-hosted.host.broadcast({ t: "U", from: seat, k: creature, T: matchTime });
-room.on("message", (data, from) => { /* from = sender's player number */ });
-```
-
-AppFold sign-in identifies the players (`room.players` is
-`[{ id, userId, username }]`), so the game has no login or auth code.
-
-Claude, ChatGPT (through the `https://appfold.ai/mcp` connector) or Bean,
-AppFold's own agent, can build a multiplayer game like this through AppFold.
-This one was built with Bean.
-
 ## Try it
 
 Play Goblin Defend on AppFold: find it in [Explore](https://appfold.ai/explore).
